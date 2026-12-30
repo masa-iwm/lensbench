@@ -151,7 +151,7 @@ impl Core {
         if self.d.p.runs.running(kind).is_none() {
             return Value::Null;
         }
-        crate::worker::progress::run(&self.d.worker, kind)
+        crate::worker::progress::run(&self.d.lanes.main, kind)
     }
 
     /// 回っている実行の進み具合

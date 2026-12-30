@@ -8,7 +8,7 @@ impl App {
     /// 今の様子。busy は、計算と下書きの要求（裏の文書の計算も）か、開けなかったタブの片付けを待っている間 true
     pub(crate) fn test_state(&self) -> Value {
         let c = &self.c;
-        let behind = c.others.iter().any(|d| d.worker.busy()) || c.unsettled();
+        let behind = c.others.iter().any(|d| d.lanes.main.busy()) || c.unsettled();
         let name = |p: &Option<PathBuf>| {
             p.as_ref()
                 .and_then(|p| p.file_name())
@@ -32,7 +32,7 @@ impl App {
         analyses.sort_by_key(|a| a["panel"].as_u64());
         json!({
             "busy": c.busy() || c.preview_busy() || c.catalog_busy() || behind,
-            "pending": c.pending() + c.d.preview.pending() + c.catalog.pending(),
+            "pending": c.pending() + c.d.lanes.draft.pending() + c.catalog.pending(),
             // 開いた文書を待っている間に各区画が出す文（無ければ null）
             "opening": c.opening(),
             "file": name(&c.d.loc.file),

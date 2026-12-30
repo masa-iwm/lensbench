@@ -23,7 +23,7 @@ impl Core {
         if let Some(p) = &self.d.reading {
             return Some(trf("Reading {}…", &[&file_name(p)]));
         }
-        let building = self.busy_core() || self.d.load_stale;
+        let building = self.load_pending();
         (building && !self.d.doc.view().is_empty()).then(|| tr("Building the system…").into())
     }
 

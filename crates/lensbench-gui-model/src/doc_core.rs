@@ -12,6 +12,7 @@ mod load;
 mod loc;
 mod steps;
 mod sys;
+mod turn;
 
 pub use back::{PasteRest, RowEdit, RowEdits, TakeBack};
 pub use held::{Held, ReadFace};
@@ -51,6 +52,10 @@ pub struct DocCore {
     sent_undo: Option<(bool, usize)>,
     /// 次に文書が変わるのは、元に戻す・やり直す（名前を付いて行かせるとき、前の名前に戻す）
     pub name_undone: bool,
+    /// 書いた文書の読み込みを、前の返事が来るまで待たせている（[`DocCore::reads_now`]）
+    load_stale: bool,
+    /// 系を変える要求（読込・値の変更・編集・元に戻す）の返事を受け取った回数（結果が今の系の物か）
+    pub sys_gen: u64,
     /// 前の画面の要素・状態・面の上書きの数（[`DocCore::lost_text`]）
     census: Option<[usize; 3]>,
 }

@@ -28,7 +28,7 @@ impl Core {
         }
         let key = (self.d.doc.rev, self.d.sys_gen);
         // 場の系がまだ今の文書でない（組み直しを待つ・読み込み中）
-        let behind = self.d.load_stale || !self.d.is_built();
+        let behind = !self.d.caught_up(self.busy_core());
         if self.d.sys.notices.asked == Some(key)
             || behind
             || self.d.rerun.is_some()

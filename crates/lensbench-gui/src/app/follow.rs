@@ -73,7 +73,7 @@ impl Core {
     pub(super) fn follow_serve(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let r = self.d.worker.engine().rev();
+            let r = self.d.lanes.main.engine().rev();
             if r == self.d.follow_rev
                 || self.d.following
                 || self.busy_core()
@@ -92,7 +92,7 @@ impl Core {
     pub(super) fn absorb_rev(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.d.follow_rev = self.d.worker.engine().rev();
+            self.d.follow_rev = self.d.lanes.main.engine().rev();
         }
     }
 

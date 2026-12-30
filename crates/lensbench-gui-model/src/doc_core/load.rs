@@ -102,6 +102,8 @@ impl DocCore {
     /// 段を空から読むなら serve の段より前の段に移す。どちらも読めたら [`DocCore::end_load`] で）。読ませ方と、前の読み込みを
     /// 待つ間に続けた変更（1 つずつの段として積ませる。まとめて 1 段にすると、最後の変更を戻したときに前の変更まで戻る）を返す
     pub fn begin_load(&mut self, p: &Path) -> (LoadPlan, Vec<PassedStep>) {
+        // 別のファイルを開いたら、待たせていた組合せの読み直しはやめる（後から組合せで上書きしない）
+        self.load_stale &= self.is_combo(p);
         self.combo_hist.land(false);
         let plan = self.load_plan(p);
         let built = (self.loc.built_combo.get().cloned()).filter(|_| self.is_combo(p));

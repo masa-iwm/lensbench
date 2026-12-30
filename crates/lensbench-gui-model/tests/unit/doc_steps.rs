@@ -141,7 +141,7 @@ impl Rig {
 
     /// 待たせた分を続ける
     fn send(&mut self) -> Moved {
-        self.c.send_undo(self.out.is_some(), false)
+        self.c.send_undo(self.out.is_some())
     }
 
     /// serve に頼んだ分の返事を渡し、頼まれれば組み直す

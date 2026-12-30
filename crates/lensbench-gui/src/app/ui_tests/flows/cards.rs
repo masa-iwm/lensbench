@@ -706,15 +706,15 @@ fn flow_board_keep_withdraws_an_old_alignment() {
     let asked = |d: &Drive| cmp(d, &|c| c.inflight && c.aligned.is_some());
     // 待っている頼みは、取り下げたか、今の系で頼んだもの
     let not_old = |d: &Drive| {
-        let now = d.app().c.d.worker.gen();
+        let now = d.app().c.d.lanes.main.gen();
         cmp(d, &|c| !c.inflight || c.withdrawn || c.asked == now)
     };
     close(&mut d, 0.7);
     step_until(&mut d, "request on the new axis", &asked);
-    let gen = d.app().c.d.worker.gen();
+    let gen = d.app().c.d.lanes.main.gen();
     close(&mut d, 0.8);
     step_until(&mut d, "change of the system", &|d| {
-        d.app().c.d.worker.gen() != gen
+        d.app().c.d.lanes.main.gen() != gen
     });
     d.h.step();
     assert!(not_old(&d), "the old alignment still runs");

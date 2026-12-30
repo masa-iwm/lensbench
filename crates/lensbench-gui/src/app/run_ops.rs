@@ -196,7 +196,7 @@ impl Core {
             RunAct::Stop(RunKind::Script) => self.p.scripts.stop(),
             RunAct::Stop(k) => {
                 // まだ始まっていない実行は、回さずに終わらせる（結果は来ない）
-                if self.d.worker.stop_run(k) == crate::worker::run_queue::Stop::Withdrawn {
+                if self.d.lanes.main.stop_run(k) == crate::worker::run_queue::Stop::Withdrawn {
                     self.run_stopped(k, 0.0);
                     self.info(trf("{}: stopped", &[&tr(k.label())]));
                 }

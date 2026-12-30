@@ -40,7 +40,7 @@ fn settle_doc(h: &mut Harness<'static, App>, id: u64) {
     loop {
         settle(h);
         let d = h.state().c.doc_by_id(id).expect("doc");
-        if d.sys.summary.is_some() && !d.worker.busy() && !results(d).is_empty() {
+        if d.sys.summary.is_some() && !d.lanes.main.busy() && !results(d).is_empty() {
             return;
         }
         assert!(
@@ -48,7 +48,7 @@ fn settle_doc(h: &mut Harness<'static, App>, id: u64) {
             "doc {id} not loaded: cur {} summary {} busy {} results {} status {:?} {}",
             h.state().c.d.id,
             d.sys.summary.is_some(),
-            d.worker.busy(),
+            d.lanes.main.busy(),
             results(d).len(),
             d.status.text,
             h.state().test_state()
@@ -81,8 +81,8 @@ fn two_tabs_keep_their_own_system_results_and_edits() {
     assert_ne!(results(&h.state().c.d), res_a);
     {
         let c = &h.state().c;
-        let a = c.doc_by_id(first).unwrap().worker.engine();
-        assert!(!std::sync::Arc::ptr_eq(a, c.d.worker.engine()));
+        let a = c.doc_by_id(first).unwrap().lanes.main.engine();
+        assert!(!std::sync::Arc::ptr_eq(a, c.d.lanes.main.engine()));
         assert_ne!(c.d.work, c.doc_by_id(first).unwrap().work);
         // パネルの id も文書ごとに別（別の窓・図の矩形は id で引く）
         let ids_a = c.doc_by_id(first).unwrap().lay.ids();
@@ -181,7 +181,7 @@ fn closing_a_tab_drops_its_session() {
     settle(&mut h);
     let second = h.state().c.d.id;
     settle_doc(&mut h, second);
-    let weak = std::sync::Arc::downgrade(h.state().c.d.worker.engine());
+    let weak = std::sync::Arc::downgrade(h.state().c.d.lanes.main.engine());
     doc_act(&mut h, DocAct::Close(second));
     assert_eq!(h.state().c.doc_count(), 1);
     assert_eq!(h.state().c.d.id, first);
@@ -734,10 +734,10 @@ fn light_analyses_run_while_moving() {
     let sent = |fx: &[msg::Effect]| -> Vec<u64> {
         fx.iter()
             .filter_map(|e| match e {
-                msg::Effect::Calc {
+                msg::Effect::Ask(msg::Ask::Calc {
                     tag: Tag::Analyze(x),
                     ..
-                } => Some(*x),
+                }) => Some(*x),
                 _ => None,
             })
             .collect()
@@ -799,11 +799,11 @@ fn settle_rest(h: &mut Harness<'static, App>) {
 fn asked_points(app: &mut App, id: u64) -> Option<serde_json::Value> {
     let fx = app.c.fx.take();
     let n = fx.iter().find_map(|e| match e {
-        msg::Effect::Calc {
+        msg::Effect::Ask(msg::Ask::Calc {
             tag: Tag::Analyze(x),
             calls: msg::Calls::One(Call::Analyze(r)),
             ..
-        } if *x == id => r.args.get("n").cloned(),
+        }) if *x == id => r.args.get("n").cloned(),
         _ => None,
     });
     for e in fx {

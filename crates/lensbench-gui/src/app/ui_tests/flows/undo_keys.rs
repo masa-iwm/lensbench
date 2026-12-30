@@ -607,7 +607,7 @@ fn flow_steps_newer_than_the_build_stay() {
         docs.push(d.doc());
     }
     // 1 つ目の返事が来て、2 つ目のファイルを読み終えるまで、今の文書は組まない（自動で更新を切る）
-    assert!(d.app().c.d.load_stale);
+    assert!(d.app().c.d.load_stale());
     d.h.state_mut().c.d.hold_build = true;
     d.settle();
     d.h.state_mut().c.d.hold_build = false;
@@ -840,7 +840,7 @@ fn flow_a_drag_right_after_an_edit_is_its_own_step() {
     let c = &mut d.h.state_mut().c;
     c.d.commit();
     c.build_doc();
-    assert!(c.d.load_stale);
+    assert!(c.d.load_stale());
     docs.push(d.doc());
     // すぐ次のドラッグ
     d.shift_now("M2", 0.1);
@@ -990,7 +990,7 @@ fn flow_typed_cells_show_before_the_rebuild() {
         assert_eq!(d.cells(), shown[k]);
     }
     // 途中の画面でも、組み直した後でも同じ
-    while d.app().c.busy_core() || d.app().c.d.load_stale {
+    while d.app().c.busy_core() || d.app().c.d.load_stale() {
         d.h.step();
         assert_eq!(d.cells(), shown[last - 2]);
     }

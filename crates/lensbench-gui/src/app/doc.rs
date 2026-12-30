@@ -3,8 +3,9 @@
 
 use super::*;
 use lensbench_gui_model::run_set::extras::ExtrasRef;
+use lensbench_gui_run::lanes::Lanes;
 
-/// 1 つの文書。計算の場は順番待ち（[`Worker`]）が持ち、入口が作って渡す
+/// 1 つの文書。計算の場は順番待ち（[`Lanes`]）が持ち、入口が作って渡す
 pub(super) struct Doc {
     /// 文書の番号（プロセスの中で一意。1 つ目は 0）
     pub(super) id: u64,
@@ -25,11 +26,8 @@ pub(super) struct Doc {
     /// 開いていた文書と画面の様子のうち、画面で使い続けるもの（見るパラメータ・図の面・ロック）。組合せ・並び・
     /// パネルの設定・表の見せ方は開いたときに取り出し、保存するときだけ今のものを入れる
     pub(super) ses: Session,
-    pub(super) worker: Worker,
-    /// 組合せのレイアウト図だけを先に作る（解析の順番を待たない）
-    pub(super) preview: Worker,
-    /// 系の読み込みを待っている間に組合せが変わった（読み込みが空いたら最新を読む）
-    pub(super) load_stale: bool,
+    /// 計算の順番待ち（本体と、レイアウトの図の下書き）
+    pub(super) lanes: Lanes,
     /// serve の場の版を見た値と、場の組合せを頼んでいる間（serve の外から組合せが変わったら追う、[`Core::follow_serve`]）
     pub(super) follow_rev: u64,
     pub(super) following: bool,
@@ -106,8 +104,6 @@ pub(super) struct Doc {
         std::cell::RefCell<Option<(u64, std::rc::Rc<lensbench_gui_model::run_set::names::Sys>)>>,
     /// [`Core::field_labels`] の写し
     pub(super) field_labels_cache: std::cell::RefCell<analysis_ui::FieldLabels>,
-    /// 系を変える要求（読込・値の変更・編集・元に戻す）の返事を受け取った回数（最適化の結果を当ててよいか）
-    pub(super) sys_gen: u64,
     /// Web 版: 写しを持つ別の窓に写す系・組合せ（元のタブ）と、受けた写し（別の窓）
     pub(super) popup_doc: super::calc_panel::PopupDoc,
     /// serve --gui: この文書が出している serve の文書の id（"default"・"d1" など。serve の外から開いた文書は None）
@@ -143,7 +139,10 @@ impl Doc {
         open: bool,
         status: Said,
     ) -> Doc {
-        let (worker, preview) = make_workers(repaint, engine, id);
+        let lanes = {
+            let ctx = repaint.clone();
+            Lanes::new(engine, id, move || self::repaint(&ctx))
+        };
         let doc = crate::combo_doc::ComboDoc::of_mark(std::mem::take(&mut ses.combo));
         let mut lay = ses.area_tabs.take().unwrap_or_else(layout::start);
         lay.tidy();
@@ -177,12 +176,10 @@ impl Doc {
             missing_files: None,
             ses,
             #[cfg(not(target_arch = "wasm32"))]
-            follow_rev: worker.engine().rev(),
+            follow_rev: lanes.main.engine().rev(),
             #[cfg(target_arch = "wasm32")]
             follow_rev: 0,
-            worker,
-            preview,
-            load_stale: false,
+            lanes,
             following: false,
             follow_from: None,
             load_note: None,
@@ -222,7 +219,6 @@ impl Doc {
             rev: 0,
             param_sys_cache: Default::default(),
             field_labels_cache: Default::default(),
-            sys_gen: 0,
             popup_doc: Default::default(),
             serve_id: None,
             tm: Default::default(),
@@ -233,10 +229,10 @@ impl Doc {
 impl Doc {
     /// この文書の画面で頼んだ計算を止める（順番待ちを捨てるだけでは、回っている分が終わりまで続く）
     fn stop_calcs(&self) {
-        self.worker.drop_queued();
-        self.preview.drop_queued();
+        self.lanes.main.drop_queued();
+        self.lanes.draft.drop_queued();
         for r in self.p.runs.list().iter().filter(|r| r.running()) {
-            self.worker.stop_run(r.kind);
+            self.lanes.main.stop_run(r.kind);
         }
     }
 
@@ -296,15 +292,6 @@ impl Doc {
     pub(super) fn close_loses(&self) -> bool {
         doc_save::quit_loses(self.dirty(), !self.loc.saved_combo.is_none())
     }
-}
-
-/// 計算の順番待ち（本体と下書き）。計算の場 e は入口が決めて渡す
-fn make_workers(ctx: &egui::Context, e: &Engine, doc: u64) -> (Worker, Worker) {
-    let (ctx, ctx2) = (ctx.clone(), ctx.clone());
-    (
-        Worker::new((e.clone(), doc), None, move || repaint(&ctx)),
-        Worker::preview((e.clone(), doc), move || repaint(&ctx2)),
-    )
 }
 
 /// カタログの要求の順番待ち（アプリに 1 つ）
@@ -414,7 +401,7 @@ impl Core {
     /// 新しい文書の計算の場（[`fresh_engine`]）
     pub(super) fn new_engine(&self) -> Engine {
         #[cfg(not(target_arch = "wasm32"))]
-        return fresh_engine(self.d.worker.engine());
+        return fresh_engine(self.d.lanes.main.engine());
         #[cfg(target_arch = "wasm32")]
         fresh_engine(lensbench_engine::global())
     }
@@ -488,7 +475,7 @@ impl Core {
         d.stop_calcs();
         // 比べる相手の文書に頼んだ解析も
         for o in std::iter::once(&self.d).chain(&self.others) {
-            (o.worker).withdraw(|t| matches!(t, Tag::Compare(_, owner) if *owner == d.id));
+            (o.lanes.main).withdraw(|t| matches!(t, Tag::Compare(_, owner) if *owner == d.id));
         }
         // 回している計算を止め、作業のファイル（場の作業のファイルは場を捨てたときに消える）を消す
         let work = d.work.clone();

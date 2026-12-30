@@ -201,13 +201,15 @@ fn edits_that_cannot_be_built_are_taken_back_to_the_last_built_document() {
     }
     assert!(c.fail_load());
     // 続きの変更をまだ組んでいない: その返事で決める
-    assert!(c.rows_failed("why", true).is_none());
-    assert!(c.rows_failed("why", false).is_none());
+    assert!(!c.reads_now(true));
+    assert!(c.rows_failed("why").is_none());
+    c.drop_waiting_load();
+    assert!(c.rows_failed("why").is_none());
     assert!(c.behind() && c.rows_refusal(false).contains("why"));
     assert!(!c.rows_refusal(true).contains("why"));
     ask(&mut c);
     assert!(c.fail_load());
-    let b = c.rows_failed("why", false).expect("both edits");
+    let b = c.rows_failed("why").expect("both edits");
     assert!(b.text.contains("why") && b.before == was);
     // ほかの所での変更が続いていれば残す
     c.doc.put_mark(was).unwrap();
@@ -216,7 +218,7 @@ fn edits_that_cannot_be_built_are_taken_back_to_the_last_built_document() {
     c.row_edit_done(e);
     retouch(&mut c, "L2");
     ask(&mut c);
-    assert!(c.fail_load() && c.rows_failed("why", false).is_none());
+    assert!(c.fail_load() && c.rows_failed("why").is_none());
 }
 
 /// 当てられなかった理由は、組み終わってから 1 度だけ出し直す。間に文書が変わっていれば出さない

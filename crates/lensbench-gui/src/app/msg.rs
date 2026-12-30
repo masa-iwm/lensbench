@@ -6,6 +6,8 @@
 
 use super::doc::DocAct;
 use super::*;
+use lensbench_gui_run::lanes::Queued;
+pub(super) use lensbench_gui_run::lanes::{Ask, Calls, Pool};
 
 /// パレット・メニュー・キー・パネルから出す操作
 #[derive(Clone, Debug)]
@@ -160,39 +162,11 @@ pub(super) enum Msg {
     Replayed(usize, Box<Msg>),
 }
 
-/// 計算の順番待ち: 本体（serve の系）と下書き（レイアウト図・カタログ）
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Pool {
-    Main,
-    Preview,
-}
-
-/// 1 つの要求の呼び出し
-#[derive(Clone, Debug, PartialEq)]
-pub(super) enum Calls {
-    /// 1 回（[`Worker::send`]）
-    One(Call),
-    /// 順に（[`Worker::send_batch`]）
-    Each(Vec<Call>),
-}
-
-impl Calls {
-    /// 順番待ちに入る要求か（呼び出しが空なら何も出さない）
-    fn sends(&self, _tag: &Tag) -> bool {
-        match self {
-            Calls::One(_) => true,
-            Calls::Each(v) => !v.is_empty(),
-        }
-    }
-}
-
 /// 状態の外への作用
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Effect {
-    /// 計算の要求
-    Calc { pool: Pool, tag: Tag, calls: Calls },
-    /// 待っている解析を捨て、回している解析をやめる（[`Worker::drop_queued`]）
-    DropQueued,
+    /// 計算の順番待ちに頼む
+    Ask(Ask),
     /// 色を画面に当てる
     Look,
     /// 言語を画面（字形）に当てる
@@ -231,35 +205,12 @@ impl Fx {
         std::mem::take(&mut self.0)
     }
 
-    /// 本体の順番待ちに入れる要求の数: (すべて、解析でない要求、長い要求)
-    fn queued(&self) -> (usize, usize, usize) {
-        let mut n = (0, 0, 0);
-        for e in &self.0 {
-            if let Effect::Calc {
-                pool: Pool::Main,
-                tag,
-                calls,
-            } = e
-            {
-                if !calls.sends(tag) {
-                    continue;
-                }
-                n.0 += 1;
-                if tag.long() {
-                    n.2 += 1;
-                } else if !tag.skippable() {
-                    n.1 += 1;
-                }
-            }
-        }
-        n
-    }
-
-    /// 下書き（catalog ならカタログ）の順番待ちに入れる要求がある
-    fn preview_queued(&self, catalog: bool) -> bool {
-        self.0.iter().any(
-            |e| matches!(e, Effect::Calc { pool: Pool::Preview, tag, calls } if calls.sends(tag) && tag.catalog() == catalog),
-        )
+    /// まだ順番待ちに渡していない要求
+    fn queued(&self) -> Queued {
+        Queued::of(self.0.iter().filter_map(|e| match e {
+            Effect::Ask(a) => Some(a),
+            _ => None,
+        }))
     }
 }
 
@@ -276,20 +227,20 @@ impl Core {
 
     /// 本体に型の要求を出す（JSON を通さない）
     pub(super) fn call(&mut self, tag: Tag, c: Call) {
-        self.fx.push(Effect::Calc {
+        self.fx.push(Effect::Ask(Ask::Calc {
             pool: Pool::Main,
             tag,
             calls: Calls::One(c),
-        });
+        }));
     }
 
     /// 本体に型の呼び出しを 1 つの要求として出す
     pub(super) fn call_each(&mut self, tag: Tag, calls: Vec<Call>) {
-        self.fx.push(Effect::Calc {
+        self.fx.push(Effect::Ask(Ask::Calc {
             pool: Pool::Main,
             tag,
             calls: Calls::Each(calls),
-        });
+        }));
     }
 
     /// 下書きの順番待ちに要求を出す
@@ -300,11 +251,11 @@ impl Core {
 
     /// 下書きの worker に型の要求を出す
     pub(super) fn draft_call(&mut self, tag: Tag, c: Call) {
-        self.fx.push(Effect::Calc {
-            pool: Pool::Preview,
+        self.fx.push(Effect::Ask(Ask::Calc {
+            pool: Pool::Draft,
             tag,
             calls: Calls::One(c),
-        });
+        }));
     }
 
     /// ファイルを開く窓を出す（答えは同じ id の [`crate::files::open`] が返す）
@@ -318,38 +269,42 @@ impl Core {
 
     /// 待っている解析を捨て、回している解析をやめる
     pub(super) fn drop_queued(&mut self) {
-        self.fx.push(Effect::DropQueued);
+        self.fx.push(Effect::Ask(Ask::DropQueued));
     }
 
     /// 何か待っている（まだ出していない要求も）
     pub(super) fn busy(&self) -> bool {
-        self.d.worker.busy() || self.fx.queued().0 > 0
+        self.d.lanes.busy(self.fx.queued())
     }
 
     /// 待っている要求の数
     pub(super) fn pending(&self) -> usize {
-        self.d.worker.pending() + self.fx.queued().0
+        self.d.lanes.pending(self.fx.queued())
     }
 
     /// 長い要求（最適化など）のほかに待っている
     pub(super) fn busy_short(&self) -> bool {
-        let q = self.fx.queued();
-        self.d.worker.busy_short() || q.0 > q.2
+        self.d.lanes.busy_short(self.fx.queued())
     }
 
     /// 解析でない要求（系の読み込み・レイアウトなど）を待っている
     pub(super) fn busy_core(&self) -> bool {
-        self.d.worker.busy_core() || self.fx.queued().1 > 0
+        self.d.lanes.busy_core(self.fx.queued())
+    }
+
+    /// 系の読み込みを待っている（返事待ちか、待たせている）
+    pub(super) fn load_pending(&self) -> bool {
+        self.d.load_pending(self.busy_core())
     }
 
     /// 下書きの順番待ちに何かある
     pub(super) fn preview_busy(&self) -> bool {
-        self.d.preview.busy() || self.fx.preview_queued(false)
+        self.d.lanes.busy_draft(self.fx.queued())
     }
 
     /// カタログの要求の返事を待っている
     pub(super) fn catalog_busy(&self) -> bool {
-        self.catalog.busy() || self.fx.preview_queued(true)
+        self.catalog.busy() || self.fx.queued().catalog()
     }
 
     /// 計算の作用を順番待ちに渡す（画面に当てる作用は返す）
@@ -357,26 +312,22 @@ impl Core {
         let mut rest = Vec::new();
         for e in fx {
             match e {
-                Effect::Calc { pool, tag, calls } => {
+                Effect::Ask(a) => {
                     // 値を変えてから結果までの時間（計測の表示）の起点
-                    if matches!(pool, Pool::Main) && tag.changes_system() {
+                    if a.changes_system() {
                         self.d.tm.edited_at = Some(web_time::Instant::now());
                     }
                     #[cfg(test)]
-                    if matches!(pool, Pool::Main) {
+                    if let Ask::Calc {
+                        pool: Pool::Main,
+                        tag,
+                        ..
+                    } = &a
+                    {
                         self.d.sent.push(tag.clone());
                     }
-                    let w = match pool {
-                        Pool::Main => &mut self.d.worker,
-                        Pool::Preview if tag.catalog() => &mut self.catalog,
-                        Pool::Preview => &mut self.d.preview,
-                    };
-                    match calls {
-                        Calls::One(c) => w.send(tag, c),
-                        Calls::Each(v) => w.send_batch(tag, v),
-                    }
+                    self.d.lanes.send(a, &mut self.catalog);
                 }
-                Effect::DropQueued => self.d.worker.drop_queued(),
                 e => rest.push(e),
             }
         }
@@ -437,7 +388,7 @@ impl App {
                 Effect::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
                 Effect::Repaint => ctx.request_repaint(),
                 Effect::Dialog { id, kind, dialog } => crate::files::start(&id, kind, dialog),
-                Effect::Calc { .. } | Effect::DropQueued => {}
+                Effect::Ask(_) => {}
             }
         }
     }

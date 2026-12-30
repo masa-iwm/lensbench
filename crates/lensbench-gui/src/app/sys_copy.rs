@@ -30,7 +30,7 @@ impl Core {
     /// 待てば行が今の文書のものになるか（組み直しの途中か、これから組む）
     pub(super) fn rebuilding(&mut self) -> bool {
         let blocked = self.settings_problem().is_some();
-        self.busy_core() || self.d.load_stale || !blocked && !self.d.is_built()
+        self.d.rebuilding(self.busy_core(), blocked)
     }
 
     /// 面の操作 ops を serve の write_back に頼む（返事は [`Core::take_write_back`]）。serve の系が今の文書になってから
@@ -40,12 +40,7 @@ impl Core {
         ops: Vec<lensbench_project::edit_spec::EditOp>,
     ) -> Result<(), String> {
         self.d.doc.sync();
-        // 前に頼んだ分を当てる前の文書から作った返事は、その分を消す
-        if self.d.sys.asked_back.is_some() {
-            return Err(
-                tr("The previous edit is still being applied. Try again when it is done").into(),
-            );
-        }
+        self.d.may_write_back()?;
         self.build_waiting()?;
         self.d.sys.asked_back = Some(self.d.doc.rev);
         self.call(Tag::WriteBack, Call::WriteBack { ops });
@@ -54,11 +49,7 @@ impl Core {
 
     /// 組んでいない変更があれば先に組む（この後に出す要求は今の文書の系で答える）。組み直しの途中なら断る
     fn build_waiting(&mut self) -> Result<(), String> {
-        let built = self.d.is_built();
-        if self.d.load_stale || (!built && self.busy_core()) {
-            return Err(tr("The system is being rebuilt. Try again when it is done").into());
-        }
-        if !built {
+        if self.d.before_ask(self.busy_core())? {
             self.build_doc();
         }
         Ok(())
@@ -77,9 +68,9 @@ impl Core {
 
     /// できた動きを文書に入れる。待つ間に文書が変わっていれば、前の文書の状態から作った物なので入れない
     pub(super) fn take_motion(&mut self, v: &serde_json::Value) {
-        self.d.doc.sync();
-        if self.d.sys.asked_motion != Some(self.d.doc.rev) {
-            return self.fail(tr("The document has changed; try again"));
+        let asked = self.d.sys.asked_motion;
+        if let Err(e) = self.d.answer_fits(asked) {
+            return self.fail(e);
         }
         let put = lensbench_gui_model::run_apply::motion::take(self.d.doc.truth_ref(), v)
             .and_then(|(ops, said)| self.apply_doc_ops(&ops).map(|()| said));
@@ -101,9 +92,9 @@ impl Core {
 
     /// 頼んだ値を設定に入れる。待つ間に文書が変わっていれば、前の文書の値なので入れない
     pub(super) fn take_zoom_fill(&mut self, v: &serde_json::Value) {
-        self.d.doc.sync();
-        if self.d.sys.asked_zoom != Some(self.d.doc.rev) {
-            return self.fail(tr("The document has changed; try again"));
+        let asked = self.d.sys.asked_zoom;
+        if let Err(e) = self.d.answer_fits(asked) {
+            return self.fail(e);
         }
         let said = lensbench_gui_model::run_set::zoom::fill(&mut self.d.p.zoom, v);
         self.info(said);

@@ -120,7 +120,7 @@ impl Core {
         // 待たずに回るので、文書の変更が場に届いてから頼む（先に回ると前の系の答えが残る）
         let rev = self.d.doc.rev;
         // 場の系がまだ今の文書でない（組み直しを待つ・読み込み中）
-        let behind = self.busy_core() || self.d.load_stale || !self.d.is_built();
+        let behind = !self.d.caught_up(self.busy_core());
         let w = &mut self.d.p.sys_tables.waves;
         if self.d.core.doc.truth_ref().fitted.is_empty() {
             w.check = None;
@@ -135,8 +135,7 @@ impl Core {
     /// 組んでいない変更があれば先に組み、組み終わってから頼む（足したばかりの光源が「無い」と断られない）
     fn ask_fits(&mut self) {
         let t = &self.d.p.sys_tables;
-        if !(t.waves.wants() || t.kinds.req.want.is_some()) || self.busy_core() || self.d.load_stale
-        {
+        if !(t.waves.wants() || t.kinds.req.want.is_some()) || self.load_pending() {
             return;
         }
         if !self.d.is_built() {

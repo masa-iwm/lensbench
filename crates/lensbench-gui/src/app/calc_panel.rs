@@ -183,13 +183,13 @@ impl Core {
     pub(super) fn send_popup_doc(&mut self, t: &mut crate::web_tabs::Tabs, ids: &[u64]) {
         // 動き・絞りのスライダーの位置（写しも同じ位置で計算する）
         let at = self.d.pos.at.held_list();
+        let gen = self.d.sys_gen;
         let pd = &mut self.d.popup_doc;
         pd.sent.retain(|id, _| ids.contains(id));
         pd.flat_only.retain(|id| ids.contains(id));
         if ids.is_empty() || self.d.core.loc.file.is_none() {
             return;
         }
-        let gen = self.d.sys_gen;
         let todo: Vec<u64> = ids
             .iter()
             .copied()
@@ -262,7 +262,7 @@ impl Core {
             }
         }
         self.d.popup_doc.failed = false;
-        self.d.popup_doc.since = self.d.worker.gen();
+        self.d.popup_doc.since = self.d.lanes.main.gen();
         self.drop_queued();
         self.d.sys.loading = doc_core::Loading::Other;
         self.call(Tag::Load, Call::Load(l));

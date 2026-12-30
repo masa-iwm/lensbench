@@ -21,7 +21,7 @@ impl Core {
             return;
         }
         self.sync_names();
-        let waiting = self.busy_core() || self.busy_short() || self.d.load_stale;
+        let waiting = self.busy_short() || self.load_pending();
         if waiting || self.d.sys.asked_back.is_some() || self.d.sys.paste.is_some() {
             return;
         }

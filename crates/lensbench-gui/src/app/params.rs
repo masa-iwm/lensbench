@@ -186,7 +186,7 @@ impl Core {
         }
         // 組み直し・前の書き戻し・元に戻すの返事を待つ間は、値を持っておく
         let built = self.d.is_built();
-        let wait = self.d.sys.asked_back.is_some() || self.d.load_stale || self.busy_core();
+        let wait = self.d.sys.asked_back.is_some() || self.load_pending();
         if wait || !built || (self.d.rows_current() && !self.names_ready()) {
             return self.d.pending_set.extend(rest);
         }

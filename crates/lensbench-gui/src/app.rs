@@ -583,10 +583,8 @@ impl Core {
 
     /// 読み直す（組合せから作り直す）
     fn reload(&mut self) {
-        if self.d.serve_doc() && self.busy_core() {
-            // 前の読み込みの返事が来てから（[`Core::auto_build`]。返事を待つ段は 1 組だけ持つ）
-            self.d.load_stale = true;
-        } else if let Some(f) = self.d.loc.file.clone() {
+        let busy = self.busy_core();
+        if let Some(f) = self.d.reload(busy) {
             self.open(&f);
         }
     }
@@ -777,10 +775,8 @@ impl Core {
                         layout: Box::new(self.layout_params()),
                     },
                 );
-                if self.busy_core() {
-                    self.d.load_stale = true;
-                } else {
-                    self.d.load_stale = false;
+                let busy = self.busy_core();
+                if self.d.reads_now(busy) {
                     self.drop_queued();
                     self.open(&path);
                 }
@@ -948,24 +944,16 @@ impl Core {
     /// 組合せが変わっていて系の読み込みが空いていれば、系を作り直す。待っている解析は捨てる
     /// （作り直した後にまとめて回す）
     pub(super) fn auto_build(&mut self) {
-        if self.d.load_stale && !self.busy_core() {
-            self.d.load_stale = false;
-            // 組んだ後に前へ戻ったなら、そのファイルは読まずに今の文書を組む（下）
-            if let Some(p) =
-                (self.d.loc.combo_path.clone()).filter(|_| self.d.combo_hist.can_read_built())
-            {
-                self.drop_queued();
-                self.open(&p);
-            }
+        let busy = self.busy_core();
+        if let Some(p) = self.d.next_load(busy) {
+            self.drop_queued();
+            self.open(&p);
         }
         #[cfg(test)]
         if self.d.hold_build {
             return;
         }
-        if self.preview_busy() || self.d.doc.view().is_empty() {
-            return;
-        }
-        if self.d.load_stale && self.d.combo_hist.holds_draft(&self.d.doc) {
+        if !self.d.may_build(self.preview_busy()) {
             return;
         }
         // 控えの裏の文書は、設定の問題があっても組んで、組めない理由をカードに出す（[`Self::kept_error`]）
@@ -1486,7 +1474,7 @@ impl App {
         // serve --gui の窓: 同じプロセスの serve の gui_open を受ける
         #[cfg(not(target_arch = "wasm32"))]
         if args.serve {
-            App::accept_gui_open(&cc.egui_ctx, app.c.d.worker.engine());
+            App::accept_gui_open(&cc.egui_ctx, app.c.d.lanes.main.engine());
             app.served = Some(Default::default());
             app.c.d.serve_id = Some(lensbench_engine::serve::docs::DEFAULT_DOC.into());
         }

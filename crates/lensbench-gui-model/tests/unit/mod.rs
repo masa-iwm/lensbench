@@ -10,6 +10,7 @@ mod combo_doc_rows;
 mod definitions;
 mod doc_core;
 mod doc_steps;
+mod doc_turn;
 mod elem_fields;
 /// 期待値（GUI の試験と同じ決まり。値はこのクレートの `tests/data/expect`）
 #[path = "../../../lensbench-gui/src/expect.rs"]

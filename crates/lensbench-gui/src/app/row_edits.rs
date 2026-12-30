@@ -14,15 +14,14 @@ impl Core {
 
     /// 文書を組めなかった（理由 why）。面の表からの変更を戻したら true
     pub(in crate::app) fn rows_failed(&mut self, why: &str) -> bool {
-        let stale = self.d.load_stale;
-        let back = self.d.rows_failed(why, stale);
+        let back = self.d.rows_failed(why);
         back.is_some_and(|b| self.take_back(b))
     }
 
     /// 今の文書は設定の問題（理由 why）で組みに行けない。面の表からの変更のままなら、変更の前へ戻す
     pub(in crate::app) fn rows_blocked(&mut self, why: &str) {
         // 前の変更をまだ組んでいる間は待つ
-        if self.d.load_stale || self.busy_core() {
+        if self.load_pending() {
             return;
         }
         if let Some(b) = self.d.rows_blocked(why) {

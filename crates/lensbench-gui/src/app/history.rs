@@ -124,7 +124,7 @@ impl Core {
         self.d.layout_data = None;
         self.d.layout_old = false;
         self.d.overlay = Default::default();
-        self.d.load_stale = false;
+        self.d.drop_waiting_load();
         self.d.p.ld.reset();
         self.d.sys.ld_rows.clear();
         self.d.sys.ld_units.clear();
@@ -365,8 +365,8 @@ impl Core {
 
     /// 待たせた元に戻す・やり直すを、前の組み直しを読み終えてから当てる（画面ごと）
     pub(super) fn send_undo(&mut self) {
-        let (busy, stale) = (self.busy_core(), self.d.load_stale);
-        let moved = self.d.send_undo(busy, stale);
+        let busy = self.busy_core();
+        let moved = self.d.send_undo(busy);
         self.follow_undo(moved);
     }
 

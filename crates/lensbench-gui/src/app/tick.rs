@@ -2,6 +2,7 @@
 //! 裏に回っている間の処理
 
 use super::*;
+use lensbench_gui_run::lanes::{Back, DraftBack};
 
 #[path = "table_files.rs"]
 mod table_files;
@@ -182,30 +183,30 @@ impl App {
     /// [`App::background_docs`] が今の文書にして呼ぶ）
     pub(super) fn take_replies(&mut self, ctx: &egui::Context) {
         let mut redo = Vec::new();
-        while let Some(d) = self.c.d.worker.poll() {
-            // ほかの文書のパネルが比べる相手としてこの文書で回した解析
-            if let Tag::Compare(..) = d.tag {
-                self.c.take_compare(d);
-                continue;
-            }
-            if let Tag::Analyze(id) = d.tag {
-                self.c.ana_back(id);
-            }
-            if !d.skipped {
-                self.c.take(d);
-            } else if let Tag::Analyze(id) = d.tag {
-                redo.push(id);
-            } else if d.tag == Tag::FitCheck {
-                // 系が変わって捨てた: 窓が開いていれば次の描画で頼み直す
-                self.c.d.p.sys_tables.waves.check_rev = None;
-            } else if d.tag == Tag::Notices {
-                self.c.d.sys.notices.skipped();
-            } else if d.tag == Tag::Coatings {
-                // 「システムの表のコーティングを写す」の一覧を待っている間に系が変わって捨てた: 頼み直す（待ちの印が残らない）
-                let t = &mut self.c.d.p.sys_tables;
-                if t.open && t.list.is_none() {
-                    t.want = true;
+        while let Some(b) = self.c.d.lanes.poll() {
+            match b {
+                Back::Compare(d) => self.c.take_compare(d),
+                Back::Take(d) => {
+                    if let Tag::Analyze(id) = d.tag {
+                        self.c.ana_back(id);
+                    }
+                    self.c.take(d);
                 }
+                Back::Dropped(Tag::Analyze(id)) => {
+                    self.c.ana_back(id);
+                    redo.push(id);
+                }
+                // 窓が開いていれば次の描画で頼み直す
+                Back::Dropped(Tag::FitCheck) => self.c.d.p.sys_tables.waves.check_rev = None,
+                Back::Dropped(Tag::Notices) => self.c.d.sys.notices.skipped(),
+                Back::Dropped(Tag::Coatings) => {
+                    // 「システムの表のコーティングを写す」の一覧を待っている: 頼み直す（待ちの印が残らない）
+                    let t = &mut self.c.d.p.sys_tables;
+                    if t.open && t.list.is_none() {
+                        t.want = true;
+                    }
+                }
+                Back::Dropped(_) => {}
             }
         }
         self.sync_compares(ctx);
@@ -220,16 +221,15 @@ impl App {
                 }
             }
         }
-        while let Some(mut d) = self.c.d.preview.poll() {
-            // 失敗は系の読み込みの方で出す。組合せの図は返事を複製せずに受け取る（コピー用に持つ）
-            if d.tag == Tag::Preview {
-                if d.error().is_none() && !d.skipped && !d.replies.is_empty() {
-                    let typed = d.take_typed();
-                    let (_, v) = d.take_first();
+        while let Some(b) = self.c.d.lanes.poll_draft() {
+            let d = match b {
+                // 図は返事を複製せずに受け取る（コピー用に持つ）
+                DraftBack::Figure(v, typed) => {
                     self.c.put_layout(combo::LayoutAnswer::new(v, typed));
+                    continue;
                 }
-                continue;
-            }
+                DraftBack::Other(d) => d,
+            };
             let (_, params, r) = d.first();
             match (&d.tag, r) {
                 // 読めないファイルは系の読み込みの方で誤りを出す
@@ -248,7 +248,8 @@ impl App {
         // 組合せを動かしている間は、系の作り直しとレイアウト図と軽い解析を先に回し、重い解析は止まってから。
         // 計算に settle より長くかかる系では、返事が届いたときに次の値・位置が待っているので、それも動かしている途中と見る
         let settle = super::timing::SETTLE;
-        let next = self.c.d.load_stale || self.c.d.pos.play.is_some() || self.c.d.pos.at.pending();
+        let next =
+            self.c.d.load_stale() || self.c.d.pos.play.is_some() || self.c.d.pos.at.pending();
         let moving = self.c.d.loc.file.is_some()
             && (next || self.c.d.combo_edit.is_some_and(|t| t.elapsed() < settle));
         match self.c.d.rerun {

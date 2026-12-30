@@ -177,7 +177,7 @@ impl Core {
         if !self.d.pos.at.pending()
             || self.d.sys.summary.is_none()
             || self.preview_busy()
-            || self.d.load_stale
+            || self.d.load_stale()
             || !self.d.is_built()
         {
             return;

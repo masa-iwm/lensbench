@@ -85,7 +85,7 @@ impl Core {
     /// 系を組み終えた: カードを計算し直す。「更新」の後の変更も読み終えるまでは、押したことを残す
     pub(super) fn rerun_built(&mut self) {
         let renew = self.d.renew;
-        self.d.renew &= self.d.load_stale;
+        self.d.renew &= self.d.load_stale();
         let how = match renew {
             true => Rerun::Update,
             false => Rerun::System,

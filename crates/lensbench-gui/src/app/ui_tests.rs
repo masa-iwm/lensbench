@@ -524,11 +524,11 @@ fn update_applies_a_message_and_returns_effects() {
     assert!(
         fx.iter().any(|e| matches!(
             e,
-            msg::Effect::Calc {
+            msg::Effect::Ask(msg::Ask::Calc {
                 pool: msg::Pool::Main,
                 tag: Tag::Tolerance,
                 ..
-            }
+            })
         )),
         "{fx:?}"
     );
@@ -583,7 +583,7 @@ fn panel_messages_apply_without_a_frame() {
     let fx = c.fx.take();
     assert!(matches!(
         fx.as_slice(),
-        [msg::Effect::Calc { tag: Tag::Zoom, .. }]
+        [msg::Effect::Ask(msg::Ask::Calc { tag: Tag::Zoom, .. })]
     ));
     c.run_done(z, 0.0, Err("not run".into()));
 }
@@ -632,7 +632,7 @@ fn dialogs_and_analyses_are_effects() {
     let fx = app.update(Msg::Analyze(id));
     assert!(
         fx.iter()
-            .any(|e| matches!(e, msg::Effect::Calc { tag: Tag::Analyze(x), .. } if *x == id)),
+            .any(|e| matches!(e, msg::Effect::Ask(msg::Ask::Calc { tag: Tag::Analyze(x), .. }) if *x == id)),
         "{fx:?}"
     );
     app.update(Msg::SetParam("1.t".into(), 2.5));

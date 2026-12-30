@@ -233,7 +233,7 @@ impl App {
         Self::accept_gui_open(ctx, g);
         self.served = Some(Default::default());
         for d in std::iter::once(&mut self.c.d).chain(self.c.others.iter_mut()) {
-            if std::sync::Arc::ptr_eq(d.worker.engine(), g) {
+            if std::sync::Arc::ptr_eq(d.lanes.main.engine(), g) {
                 d.serve_id = Some(DEFAULT_DOC.into());
             }
         }

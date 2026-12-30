@@ -204,7 +204,7 @@ fn close_running(at: &str, saved: Option<&std::path::Path>) {
         "{}",
         d.app().test_state()
     );
-    let engine = d.app().c.d.worker.engine().clone();
+    let engine = d.app().c.d.lanes.main.engine().clone();
     let c = &mut d.h.state_mut().c;
     let mut spec = c.run_settings(RunKind::Tolerance).unwrap();
     // 放っておくと 1 分より長くかかる数

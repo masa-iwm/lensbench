@@ -278,8 +278,8 @@ impl DocCore {
     }
 
     /// 待たせた元に戻す・やり直すを、前の組み直しを読み終えてから当てる（画面ごと。serve の段なら serve に頼む）。busy は系の
-    /// 読み込みなどの返事待ちか、stale は待たせている読み込みがあるか
-    pub fn send_undo(&mut self, busy: bool, stale: bool) -> Moved {
+    /// 読み込みなどの返事待ちか
+    pub fn send_undo(&mut self, busy: bool) -> Moved {
         let mut out = Moved::default();
         while let Some((back, n)) = self.pending_undo.filter(|_| !busy) {
             self.commit();
@@ -289,7 +289,7 @@ impl DocCore {
             let local = back && self.combo_hist.local_len(true) > later;
             if !local && !self.serve_list(back).is_empty() {
                 // 待たせた後の編集があれば、serve の場はその前の文書のまま: 組み直す前に送り、編集は返事の後に当て直す
-                if later == 0 && (stale || !self.build_done()) {
+                if later == 0 && (self.load_stale || !self.build_done()) {
                     return out;
                 }
                 let steps = n.min(self.serve_list(back).len());

@@ -286,7 +286,7 @@ impl Core {
         // 系を読み込んでいるタブは、開けた物も前からある物も待つ。片付けた後に残ったタブの読み込みが終わると、理由が
         // 「読み込み 完了」の知らせで消える
         let waits = |d: &super::doc::Doc| {
-            d.worker.busy_core()
+            d.lanes.main.busy_core()
                 || stage(d) == Some(Stage::Reading)
                     && (d.reading.is_some() || !d.put_off.is_empty())
         };
@@ -470,8 +470,6 @@ impl Core {
 
     /// 系のファイル（.zmx・プロジェクトの .json）を読む
     pub(super) fn open(&mut self, p: &Path) {
-        // 別のファイルを開いたら、待たせていた組合せの読み直しはやめる（後から組合せで上書きしない）
-        self.d.load_stale &= self.d.loc.combo_path.as_deref() == Some(p);
         let (plan, passed) = self.d.begin_load(p);
         let mut req = self.load_with(p, plan);
         // 前の読み込みを待つ間に続けた変更は、1 つずつの段として積ませる

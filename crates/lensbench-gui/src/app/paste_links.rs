@@ -55,7 +55,7 @@ impl Core {
             return Err(failed.join("\n"));
         }
         // 頼んだ後に文書が変わっていれば何も当たらない
-        let moved = self.d.sys.asked_back.is_some_and(|r| r != self.d.doc.rev);
+        let moved = self.d.write_back_late();
         let changed = match self.take_write_back(v) {
             Ok(x) => x,
             Err(e) => {
@@ -119,7 +119,7 @@ impl Core {
 
     /// 系を組み終わっていれば、当てられなかった理由をもう一度出す
     fn show_refusal(&mut self) {
-        let building = self.d.load_stale || self.busy_core();
+        let building = self.load_pending();
         if let Some(text) = self.d.take_refusal(building) {
             self.d.status = Said::error(text);
         }

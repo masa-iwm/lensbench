@@ -55,7 +55,7 @@ impl Core {
         }
         // 引いている間は計算が途切れないので、空くのを待たない（当てている位置によらない図なので、間に入れてよい）
         let key = (ends, r.plane, r.unfold);
-        if self.d.pos.ends.asked.as_ref() == Some(&key) || self.d.load_stale || !self.d.is_built() {
+        if self.d.pos.ends.asked.as_ref() == Some(&key) || !self.d.caught_up(false) {
             return;
         }
         let e = &mut self.d.pos.ends;

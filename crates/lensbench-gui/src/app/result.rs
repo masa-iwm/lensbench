@@ -144,7 +144,7 @@ impl Core {
             )
             .on_hover_text(tr("Computing…"));
             // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
-            if let Some(t) = progress_text(&self.d.worker, id) {
+            if let Some(t) = progress_text(&self.d.lanes.main, id) {
                 ui.put(
                     egui::Rect::from_center_size(
                         c + egui::vec2(0.0, 30.0),
@@ -221,7 +221,7 @@ impl Core {
                 return;
             }
             // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
-            let t = progress_text(&self.d.worker, id);
+            let t = progress_text(&self.d.lanes.main, id);
             waiting::show(ui, t.as_deref().unwrap_or(tr("Computing…")));
             return;
         };

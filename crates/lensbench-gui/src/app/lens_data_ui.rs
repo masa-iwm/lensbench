@@ -371,7 +371,7 @@ impl Core {
 
     /// 組み直しを待たせた状態の表の編集を、組み直しが終わってから当てる。組めない系なら理由を出してやめる
     pub(super) fn states_tick(&mut self) {
-        let waiting = self.busy_core() || self.busy_short() || self.d.load_stale;
+        let waiting = self.busy_short() || self.load_pending();
         if self.d.p.states.pending.is_empty() || waiting {
             return;
         }

@@ -80,11 +80,11 @@ impl DocCore {
     }
 
     /// 文書を組めなかった（理由 why）。今の文書が面の表からの変更のままなら、変更の前の文書を返す。ほかの変更が続いて
-    /// いれば（右の設定で直している途中など）None。stale は、続きの変更の読み込みを待たせているか（その返事で決める）
-    pub fn rows_failed(&mut self, why: &str, stale: bool) -> Option<TakeBack> {
+    /// いれば（右の設定で直している途中など）None。続きの変更の読み込みを待たせていれば、その返事で決める
+    pub fn rows_failed(&mut self, why: &str) -> Option<TakeBack> {
         self.sys.build_failed = Some(why.into());
         self.doc.sync();
-        if stale || !self.is_built() {
+        if self.load_stale || !self.is_built() {
             return None;
         }
         self.take_back(why)

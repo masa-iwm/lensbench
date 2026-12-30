@@ -260,7 +260,7 @@ impl App {
     /// 自分の系が変わって合わせる横軸が古くなった
     fn withdraw_compares(&mut self) {
         let (me, to) = (self.c.d.id, self.c.compare_doc());
-        let gen = self.c.d.worker.gen();
+        let gen = self.c.d.lanes.main.gen();
         // まだ要る頼み（パネルと相手の文書）
         let mut keep = std::collections::BTreeMap::new();
         for (id, r) in &mut self.c.d.results {
@@ -275,7 +275,7 @@ impl App {
             }
         }
         for o in &self.c.others {
-            o.worker.withdraw(|t| {
+            o.lanes.main.withdraw(|t| {
                 matches!(t, Tag::Compare(id, owner) if *owner == me && keep.get(id) != Some(&o.id))
             });
         }
@@ -376,7 +376,7 @@ impl App {
                     continue;
                 };
                 // 自分の系の変更を送ったところ: 終わってから決める
-                if self.c.d.worker.busy_core() {
+                if self.c.d.lanes.main.busy_core() {
                     continue;
                 }
                 if since.is_none() {
@@ -392,7 +392,7 @@ impl App {
             c.kept = same.then(|| c.aligned.take());
             c.made = Some(made);
             c.inflight = true;
-            c.asked = self.c.d.worker.gen();
+            c.asked = self.c.d.lanes.main.gen();
             // 横軸を今の結果に合わせる引数（自分の結果が同じ世代のとき）
             c.aligned = (c.extra.as_ref().filter(|e| e.0 == gen)).map(|e| e.1.clone());
             let params = match (&c.extra, params) {
@@ -409,7 +409,7 @@ impl App {
             let call = Tag::Compare(id, me).call(params);
             // 作用の列はアプリで 1 つ（当てるのは今の文書）なので、相手の順番待ちへ直に渡す
             self.c
-                .with_doc(o, |c| c.d.worker.send(Tag::Compare(id, me), call));
+                .with_doc(o, |c| c.d.lanes.main.send(Tag::Compare(id, me), call));
         }
         if let Some(t) = later {
             ctx.request_repaint_after(t);

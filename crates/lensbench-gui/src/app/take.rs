@@ -293,7 +293,7 @@ impl Core {
             }
             Tag::Analyze(id) => {
                 let cmd = params["cmd"].as_str().unwrap_or_default().to_string();
-                let gen = self.d.rev;
+                let (gen, sys_gen) = (self.d.rev, self.d.sys_gen);
                 let r = self.d.results.entry(id).or_default();
                 let coarse = std::mem::take(&mut r.coarse.arriving);
                 // 前の結果は同じ解析・同じ設定のとき（系を変えたときの差）だけ。設定を変えたら出さない。
@@ -336,7 +336,7 @@ impl Core {
                 }
                 r.error = None;
                 r.gen = gen;
-                r.sys_gen = self.d.sys_gen;
+                r.sys_gen = sys_gen;
                 r.came = Some(web_time::Instant::now());
                 self.d.tm.finished(id, ms, coarse);
             }

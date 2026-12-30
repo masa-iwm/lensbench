@@ -78,7 +78,7 @@ fn an_edit_made_while_asking_serve_is_kept() {
     // 同じ画面の中で、場の文書を頼み、編集した文書を組む（読み込みはその返事の後）
     h.run_steps(1);
     let c = &h.state().c;
-    assert!(c.d.following && c.d.load_stale);
+    assert!(c.d.following && c.d.load_stale());
     assert!(c.d.is_built());
     settle(&mut h);
     let app = h.state();
