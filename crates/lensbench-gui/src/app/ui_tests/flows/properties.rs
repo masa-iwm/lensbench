@@ -79,16 +79,19 @@ fn flow_group_on_off() {
         )
     };
     // 説明の字は読み上げの値にある
-    let told = |d: &Drive, t: &str| {
+    let told = |d: &mut Drive, t: &str| {
+        d.go_to(lensbench_gui_base::frame::Area::Settings);
+        d.settle();
         let at = (d.h).query_all(by().predicate(|n| n.value().is_some_and(|v| v == t)));
         assert!(at.count() > 0, "{t}");
     };
     let was = len(&d);
     d.select_element("G1");
-    told(&d, "To the next surface: 42 mm");
-    told(&d, "• Shift of group G2: 2 mm");
+    told(&mut d, "To the next surface: 42 mm");
+    told(&mut d, "• Shift of group G2: 2 mm");
     let pick = |d: &mut Drive| {
         d.h.state_mut().c.d.p.sel.choose(Pick::Group("G2".into()));
+        d.go_to(lensbench_gui_base::frame::Area::Settings);
         d.settle();
     };
     pick(&mut d);
@@ -102,7 +105,7 @@ fn flow_group_on_off() {
     assert_eq!(off.0, was.0 - 2);
     assert!((off.1 - (was.1 - 2.0)).abs() < 1e-9, "{off:?} {was:?}");
     d.select_element("G1");
-    told(&d, "To the next surface: 66 mm");
+    told(&mut d, "To the next surface: 66 mm");
     pick(&mut d);
     d.choose("When OFF", 0, "OFF leaves air");
     d.settle();

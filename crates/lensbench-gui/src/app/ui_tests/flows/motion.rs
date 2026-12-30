@@ -228,6 +228,8 @@ fn flow_running_at_a_position_says_what_it_leaves_out() {
         runs.shown(RunKind::Optimize).unwrap().left_out,
         Some(text.clone())
     );
+    d.go_to(lensbench_gui_base::frame::Area::Results);
+    d.settle();
     assert!(d.texts().contains(&text), "{:?}", d.texts());
     // 状態の値に戻して始めれば出さない
     d.press("State values");

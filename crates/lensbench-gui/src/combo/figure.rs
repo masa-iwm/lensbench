@@ -89,7 +89,8 @@ pub(super) fn figure(
             draw(ui, resp.rect, resp, w, d, &mut view.paper(), accent);
         });
         if fine > 1.0 {
-            halved(&img)
+            let size = resp.rect.size() * ui.ctx().pixels_per_point();
+            halved(&img, [size.x, size.y].map(|v| v.round() as usize))
         } else {
             img
         }

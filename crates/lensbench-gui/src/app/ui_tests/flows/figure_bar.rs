@@ -602,8 +602,10 @@ fn flow_the_projection_converts_the_fields_and_the_distortion() {
         assert!((a - b).abs() < 1e-4, "{a} {b}");
     }
     // 種類の名前にも方式が付く
-    let shown = |d: &Drive, t: &str| d.texts().iter().any(|x| x.contains(t));
-    assert!(shown(&d, "Ideal image height (f θ)"), "{:?}", d.texts());
+    let kinds = by().predicate(|n| {
+        n.role() == Role::ComboBox && n.value().as_deref() == Some("Ideal image height (f θ)")
+    });
+    assert!(d.h.query_all(kinds).next().is_some(), "{:?}", d.texts());
     d.add_analysis("Field curvature / distortion");
     d.settle_rest();
     let kind = |d: &Drive| d.result("field-curvature").unwrap().1.unwrap()["projection"].clone();

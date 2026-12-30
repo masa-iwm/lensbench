@@ -183,10 +183,11 @@ fn over(mut img: egui::ColorImage, back: egui::Color32) -> egui::ColorImage {
     img
 }
 
-/// 縦横とも半分の画像（2 倍で描いた物の縁をなめらかにする）
-pub fn halved(img: &egui::ColorImage) -> egui::ColorImage {
+/// 縦横とも半分の、`to` 画素の画像（2 倍で描いた物の縁をなめらかにする）。図の大きさに端数があると 2 倍の画像の画素数は
+/// ちょうど 2 倍にならないので、等倍の図の画素数を `to` に渡す（端の足りない画素は隣で埋める）
+pub fn halved(img: &egui::ColorImage, to: [usize; 2]) -> egui::ColorImage {
     let [w, h] = img.resolution();
-    let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
+    let [nw, nh] = to.map(|n| n.max(1));
     let at = |x: usize, y: usize| img.pixels()[y.min(h - 1) * w + x.min(w - 1)].to_array();
     let mut px = Vec::with_capacity(nw * nh);
     for y in 0..nh {
@@ -452,9 +453,21 @@ mod tests {
         r.next_frame(&mut px).unwrap();
         assert_eq!(px[..8], [199, 0, 0, 128, 0, 0, 0, 0]);
         let img = ColorImage::new([2, 2], [Color32::RED, Color32::TRANSPARENT].repeat(2));
-        let small = halved(&img);
+        let small = halved(&img, [1, 1]);
         assert_eq!(small.resolution(), [1, 1]);
         assert_eq!(small.pixels()[0].to_srgba_unmultiplied(), [255, 0, 0, 128]);
+    }
+
+    /// 大きさに端数のある図（高さ 989.69 と 989.3）でも、半分にした画像は等倍の図と同じ画素数になる
+    #[test]
+    fn halved_images_keep_the_size_of_the_figure() {
+        for h in [989.69_f32, 989.3] {
+            let fine = [2, (2.0 * h).round() as usize];
+            let to = [1, h.round() as usize];
+            let img = halved(&ColorImage::filled(fine, Color32::RED), to);
+            assert_eq!(img.resolution(), to, "{h}");
+            assert!(img.pixels().iter().all(|p| *p == Color32::RED));
+        }
     }
 
     /// 文は絵の下に、折り返して全部入る。絵はそのまま
