@@ -1874,6 +1874,69 @@ fn a_part_passed_twice_is_drawn_as_large_as_both_passes() {
             assert!(t.lines().any(side), "{rim}");
         }
     }
+    // 往路と復路で開口が違っても、同じレンズは 1 つ。片道だけの開口ならその形、両方なら囲む形
+    let none = Aperture::None;
+    let (big, small) = (rect(6.0, 4.0, 0.0, 0.0), rect(5.0, 4.5, 0.0, 0.0));
+    let round = rect(6.0, 6.0, 0.0, 0.0);
+    let oval = ellipse(6.0, 4.0, 0.0, 0.0);
+    let boxed = |h| scene::Outline::Rect(h);
+    for (out, back, want) in [
+        (big, big, boxed([6.0, 4.0])),
+        (big, none, boxed([6.0, 4.0])),
+        (none, big, boxed([6.0, 4.0])),
+        (big, small, boxed([6.0, 4.5])),
+        (small, big, boxed([6.0, 4.5])),
+        (big, rect(5.0, 4.0, 1.0, 0.0), boxed([6.0, 4.0])),
+        (oval, none, scene::Outline::Ellipse([6.0, 4.0])),
+        // 種類が違えば大きい方
+        (oval, round, boxed([6.0, 6.0])),
+    ] {
+        let mut s = system([7.0, 7.0], [7.0, 7.0], 9.0, 9.0);
+        for (i, ap) in [(2, out), (3, out), (5, back), (6, back)] {
+            s.edit_raw(|p| {
+                p.surfaces[i].ap = ap;
+                Ok(())
+            })
+            .unwrap();
+        }
+        // 3 回目の通過は往路と同じ
+        for i in [8, 9] {
+            s.edit_raw(|p| {
+                p.surfaces[i].ap = out;
+                Ok(())
+            })
+            .unwrap();
+        }
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        let glass: Vec<_> = (sc.solids.iter())
+            .filter(|s| s.kind == SolidKind::Glass)
+            .collect();
+        assert_eq!(glass.len(), 1, "{out:?} {back:?}");
+        for f in [&glass[0].front, &glass[0].back] {
+            let (h, w) = (f.outline.half().unwrap(), want.half().unwrap());
+            assert_eq!(
+                std::mem::discriminant(&f.outline),
+                std::mem::discriminant(&want),
+                "{out:?} {back:?}"
+            );
+            assert!(
+                (0..2).all(|i| (h[i] - w[i]).abs() < 1e-9),
+                "{out:?} {back:?} {h:?}"
+            );
+        }
+    }
+    // 1 つの親の面の離れた所を切り出した往路と復路は、別の部品
+    let mut s = system([7.0, 7.0], [7.0, 7.0], 9.0, 9.0);
+    for (i, x) in [(2, 4.0), (3, 4.0), (5, -4.0), (6, -4.0), (8, 4.0), (9, 4.0)] {
+        s.edit_raw(|p| {
+            p.surfaces[i].ap = rect(2.0, 2.0, x, 0.0);
+            Ok(())
+        })
+        .unwrap();
+    }
+    let sc = scene::build(&s, &Options::default()).unwrap();
+    let glass = sc.solids.iter().filter(|s| s.kind == SolidKind::Glass);
+    assert_eq!(glass.count(), 2);
 }
 
 /// 軸外放物面鏡は親の面の大きな円板でなく、切り出し（中心 off_axis・半径 semi の円）だけを描く。
@@ -2198,6 +2261,176 @@ fn a_shrunk_aperture_has_no_undefined_points() {
         check_step(&t);
         assert!(!t.contains("NaN") && !t.contains("inf"), "{name}");
     }
+}
+
+/// 中心厚 4 のガラス 1 枚の系。前の面は半径 1 / c の円柱面（y だけに曲がる）で、`turn` [dx, ay, az] だけ中で動かした平面が続く
+fn cylinder_system(c: f64, turn: [f64; 3], front: Aperture, back: Aperture) -> System {
+    let [dx, ay, az] = turn;
+    let txt = format!(
+        "{TOR_HEAD}SURF 1\n  STOP\n  TYPE TOROIDAL\n  CURV {c}\n  PARM 1 0\n{TOR_X}  DISZ 4\n  GLAS ___BLANK 1 0 1.5168 0 0 0 0 0 0\n  DIAM 13 1 0 0 1 \"\"\n\
+SURF 2\n  TYPE COORDBRK\n  PARM 1 {dx}\n  PARM 4 {ay}\n  PARM 5 {az}\n  DISZ 0\n\
+SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 30\n  DIAM 13 1 0 0 1 \"\"\n\
+SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+    );
+    let raw = lensbench_formats::zmx::parse_text(&txt).unwrap();
+    let mut s = lensbench_formats::zmx::build(&raw, &Default::default(), &[], None).unwrap();
+    s.edit_raw(|rx| {
+        (rx.surfaces[1].ap, rx.surfaces[3].ap) = (front, back);
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
+fn rect(hx: f64, hy: f64, dx: f64, dy: f64) -> Aperture {
+    Aperture::Rect { hx, hy, dx, dy }
+}
+
+fn ellipse(hx: f64, hy: f64, dx: f64, dy: f64) -> Aperture {
+    Aperture::Ellipse { hx, hy, dx, dy }
+}
+
+/// 2 面とも楕円・矩形の開口の玉は、開口の形で描く。辺の向きがそろった 2 面は両方の開口を囲む 1 つの柱、
+/// 傾けた・回した面は面ごとの開口の形で、2D の 2 つの断面・3D の網・場面の箱が同じ大きさになる
+#[test]
+fn lenses_are_drawn_in_the_shape_of_their_aperture() {
+    type Half = ([f64; 2], [f64; 2]);
+    let same = |h: [f64; 2]| -> Half { (h, h) };
+    // 中の面の動き、前後の開口、描く前後の面の半幅（面ごとの局所座標）・前の面の中心
+    let cases = [
+        (
+            [0.0; 3],
+            rect(10.0, 5.0, 0.0, 0.0),
+            rect(10.0, 5.0, 0.0, 0.0),
+            same([10.0, 5.0]),
+            [0.0; 2],
+        ),
+        (
+            [0.0; 3],
+            ellipse(10.0, 5.0, 0.0, 0.0),
+            ellipse(9.0, 6.0, 0.0, 0.0),
+            same([10.0, 6.0]),
+            [0.0; 2],
+        ),
+        (
+            [0.0; 3],
+            rect(6.0, 5.0, 1.0, 2.0),
+            rect(6.0, 4.0, 1.0, 2.5),
+            same([6.0, 5.0]),
+            [1.0, 2.0],
+        ),
+        // 後ろの面の x・y が入れ替わる
+        (
+            [0.0, 0.0, 90.0],
+            rect(10.0, 5.0, 0.0, 0.0),
+            rect(5.0, 9.0, 0.0, 0.0),
+            ([10.0, 5.0], [5.0, 10.0]),
+            [0.0; 2],
+        ),
+        // 後ろの面が x に 1 だけずれている: 両方を囲む
+        (
+            [1.0, 0.0, 0.0],
+            rect(8.0, 5.0, 0.0, 0.0),
+            rect(8.0, 5.0, 0.0, 0.0),
+            same([8.5, 5.0]),
+            [0.5, 0.0],
+        ),
+        // 傾けた・回した面は、それぞれの開口のまま
+        (
+            [0.0, 5.0, 0.0],
+            rect(10.0, 5.0, 0.0, 0.0),
+            rect(9.0, 4.0, 0.0, 0.0),
+            ([10.0, 5.0], [9.0, 4.0]),
+            [0.0; 2],
+        ),
+        (
+            [0.0, 0.0, 20.0],
+            ellipse(10.0, 5.0, 0.0, 0.0),
+            ellipse(9.0, 4.0, 0.0, 0.0),
+            ([10.0, 5.0], [9.0, 4.0]),
+            [0.0; 2],
+        ),
+    ];
+    for (turn, a, b, (ha, hb), off) in cases {
+        let at = format!("{turn:?} {a:?} {b:?}");
+        let sc = scene::build(&cylinder_system(0.05, turn, a, b), &Options::default()).unwrap();
+        assert_eq!(sc.solids.len(), 1, "{at}");
+        let sd = &sc.solids[0];
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{at}: {a} {b}");
+        near(sd.front.off[0], off[0]);
+        near(sd.front.off[1], off[1]);
+        for (f, h) in [(&sd.front, ha), (&sd.back, hb)] {
+            let got = f.outline.half().expect(&at);
+            near(got[0], h[0]);
+            near(got[1], h[1]);
+        }
+        // 断面の点の並びは、前の面 49 点と後ろの面 49 点
+        let (yz, xz) = (
+            scene::solid_section(sd, 48),
+            scene::solid_section_xz(sd, 48),
+        );
+        near(local_reach(&sd.front, &yz[..49])[1], ha[1]);
+        near(local_reach(&sd.front, &xz[..49])[0], ha[0]);
+        assert!(simple_polygon(&yz) && simple_polygon(&xz), "{at}");
+        let ms = mesh::meshes(&sc, &Options3D::default(), None);
+        let m = ms.iter().find(|m| m.kind == mesh::MeshKind::Glass).unwrap();
+        assert!(closed_volume(m) > 0.0, "{at}");
+        // 辺の向きのそろった柱は、どの点も前の面の開口の中
+        if turn[1] == 0.0 && turn[2] % 90.0 == 0.0 {
+            let [x, y] = local_reach(&sd.front, &m.pos);
+            near(x, ha[0]);
+            near(y, ha[1]);
+        }
+        let (lo, hi) = sc.bounds();
+        for p in &m.pos {
+            assert!(
+                (0..3).all(|i| p[i] > lo[i] - 1e-3 && p[i] < hi[i] + 1e-3),
+                "{at}"
+            );
+        }
+        let mut w = Vec::new();
+        step::write_step(&mut w, &sc, &Default::default()).unwrap();
+        let k = check_step(&String::from_utf8(w).unwrap());
+        assert_eq!(k["MANIFOLD_SOLID_BREP"], 1, "{at}");
+        if matches!(a, Aperture::Rect { .. }) {
+            let n = ["ADVANCED_FACE", "EDGE_CURVE", "VERTEX_POINT"].map(|q| k[q]);
+            assert_eq!(n, [6, 12, 8], "{at}");
+        }
+    }
+}
+
+/// 外形の決まらない玉は円のまま: 片方の面だけの開口、種類の違う開口、角で縁の厚みが無くなる開口
+#[test]
+fn lenses_without_one_shape_stay_round() {
+    let q = rect(10.0, 5.0, 0.0, 0.0);
+    for (c, a, b) in [
+        (0.05, q, Aperture::None),
+        (0.05, Aperture::None, q),
+        (0.05, q, ellipse(10.0, 5.0, 0.0, 0.0)),
+        // y = 12 のサグは 4 を超える
+        (0.06, rect(5.0, 12.0, 0.0, 0.0), rect(5.0, 12.0, 0.0, 0.0)),
+    ] {
+        let sc = scene::build(&cylinder_system(c, [0.0; 3], a, b), &Options::default()).unwrap();
+        let sd = &sc.solids[0];
+        let round = [&sd.front, &sd.back].map(|f| f.outline == scene::Outline::Circle);
+        assert_eq!((round, sd.rim), ([true; 2], 13.0), "{a:?} {b:?}");
+    }
+}
+
+/// 広げるとサグの決まらない所へ出る面は、広げずに面ごとの開口の形で描く
+#[test]
+fn a_strong_cylinder_is_not_widened_past_its_radius() {
+    let (a, b) = (rect(10.0, 2.9, 0.0, 0.0), rect(10.0, 3.5, 0.0, 0.0));
+    let sc = scene::build(
+        &cylinder_system(1.0 / 3.0, [0.0; 3], a, b),
+        &Options::default(),
+    )
+    .unwrap();
+    let sd = &sc.solids[0];
+    let half = [&sd.front, &sd.back].map(|f| f.outline.half().unwrap());
+    assert_eq!(half, [[10.0, 2.9], [10.0, 3.5]]);
+    let ms = mesh::meshes(&sc, &Options3D::default(), None);
+    assert!(closed_volume(&ms[0]) > 0.0);
 }
 
 /// 物体面・像面も、偏心した円・楕円・矩形の開口の形で描く

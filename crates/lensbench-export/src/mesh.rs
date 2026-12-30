@@ -262,18 +262,19 @@ fn solid_mesh(sd: &Solid, o: &Options3D) -> Mesh {
     let (bx, by) = sd.back_basis();
     let fb = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     let bb = (mtv(&sd.back.frame.r, bx), mtv(&sd.back.frame.r, by));
-    m.disk(&sd.front, sd.rim, -dir, o, fb);
+    let [rf, rb] = sd.rims();
+    m.disk(&sd.front, rf, -dir, o, fb);
     // 後ろの面の外向きは、後ろの面の局所 z で前の面と反対の側
     let bd = if dot(sd.back.axis(), sd.front.axis()) * dir >= 0.0 {
         1.0
     } else {
         -1.0
     };
-    m.disk(&sd.back, sd.rim, bd, o, bb);
+    m.disk(&sd.back, rb, bd, o, bb);
     // 側面
     let na = around(&sd.front, o);
     if sd.front.outline != Outline::Circle {
-        // 円でない範囲（後ろの面も同じ形）: 四角ごとに外向きの法線（長方形の角で陰影がにじまないように）
+        // 円でない範囲（後ろの面も同じ種類の形）: 四角ごとに外向きの法線（長方形の角で陰影がにじまないように）
         for a in 0..na {
             let at = |k: f64| 2.0 * std::f64::consts::PI * k / na as f64;
             let [nx, ny] = sd.front.outward(at(a as f64 + 0.5));
@@ -281,9 +282,9 @@ fn solid_mesh(sd: &Solid, o: &Options3D) -> Mesh {
             let base = m.pos.len() as u32;
             for k in [a, (a + 1) % na] {
                 let (c, s) = (at(k as f64).cos(), at(k as f64).sin());
-                m.vert(sd.front.point(sd.rim * c, sd.rim * s), n);
+                m.vert(sd.front.point(rf * c, rf * s), n);
                 let lb = add(scale(bb.0, c), scale(bb.1, s));
-                m.vert(sd.back.point(sd.rim * lb[0], sd.rim * lb[1]), n);
+                m.vert(sd.back.point(rb * lb[0], rb * lb[1]), n);
             }
             m.tri(base, base + 1, base + 3);
             m.tri(base, base + 3, base + 2);

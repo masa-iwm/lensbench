@@ -1006,8 +1006,9 @@ fn solid_spline(e: &mut Ents, sd: &Solid, o: &OptionsStep) -> usize {
     };
     let mut faces = Vec::new();
     let mut rims: Vec<(Circle, Ring, f64)> = Vec::new();
-    for (f, ax, s) in [(&sd.front, fa, -dir), (&sd.back, ba, dir)] {
-        let semi = if f.semi > 0.0 { f.semi } else { sd.rim };
+    let [rf, rb] = sd.rims();
+    for (f, ax, s, rim) in [(&sd.front, fa, -dir, rf), (&sd.back, ba, dir, rb)] {
+        let semi = if f.semi > 0.0 { f.semi } else { rim };
         let flat = Face { semi, ..f.clone() };
         let (srf, inner_ring) = polar_surface(e, &flat, &ax, semi, m, n);
         let inner = spline_edge(e, &inner_ring);
@@ -1016,9 +1017,9 @@ fn solid_spline(e: &mut Ents, sd: &Solid, o: &OptionsStep) -> usize {
         let b = bound(e, &inner, loop_sense(s, true), true);
         faces.push(face(e, &[b], srf, same));
         let zc = dot(sub(flat.point(semi, 0.0), ax.o), ax.a);
-        if sd.rim > semi * (1.0 + 1e-12) {
+        if rim > semi * (1.0 + 1e-12) {
             // 輪: 縁の曲線と、同じ高さで外径まで広げた曲線を結ぶ線織面
-            let outer_ring = polar_ring(&flat, &ax, sd.rim, m);
+            let outer_ring = polar_ring(&flat, &ax, rim, m);
             let outer = spline_edge(e, &outer_ring);
             let pl = spline_ruled(e, &inner_ring, &outer_ring);
             let bo = bound(e, &outer, loop_sense(s, true), true);
@@ -1049,22 +1050,52 @@ fn solid_spline(e: &mut Ents, sd: &Solid, o: &OptionsStep) -> usize {
     ))
 }
 
-/// 矩形の開口に切り出した鏡（前後の面は同じ軸・同じ範囲）: 前後の面、4 枚の平面の側面
-fn solid_rect(e: &mut Ents, sd: &Solid, [hx, hy]: [f64; 2], o: &OptionsStep) -> usize {
-    let (a, x) = (sd.front.axis(), col(&sd.front.frame.r, 0));
-    let y = cross(a, x);
-    // 展開で鏡映した座標系（左手系）では、局所の y は軸 × x と逆
-    let hand = dot(y, col(&sd.front.frame.r, 1)).signum();
-    let at = |f: &Face, u: f64, v: f64| f.at(u * hx, hand * v * hy);
+/// 長方形の範囲の面 1 枚の、立体の座標系（軸 a、x。どちらの面も周は軸のまわりに反時計回り）での見方
+struct RectEnd<'a> {
+    f: &'a Face,
+    a: V3,
+    x: V3,
+    /// 角へ向かう局所の x・y の半幅のベクトル（立体の x の向き、a × x の向き）
+    half: [[f64; 2]; 2],
+}
+
+impl<'a> RectEnd<'a> {
+    fn new(f: &'a Face, a: V3, x: V3) -> Self {
+        let h = f.outline.half().unwrap_or([f.semi; 2]);
+        let half = [x, cross(a, x)].map(|d| {
+            let l = mtv(&f.frame.r, d);
+            [l[0] * h[0], l[1] * h[1]]
+        });
+        RectEnd { f, a, x, half }
+    }
+
+    /// 長方形の中の割合 (u, v)（−1〜1）の点
+    fn at(&self, u: f64, v: f64) -> V3 {
+        let [p, q] = self.half;
+        self.f.at(u * p[0] + v * q[0], u * p[1] + v * q[1])
+    }
+}
+
+/// 矩形の開口に切り出した立体（鏡と玉）: 前後の面と 4 枚の側面。側面は、前後の縁が同じ平面にあれば平面、
+/// なければ（傾いた面・中で回した面の玉）縁どうしを結ぶ線織面
+fn solid_rect(e: &mut Ents, sd: &Solid, o: &OptionsStep) -> usize {
+    let a = sd.front.axis();
+    let ab = if dot(sd.back.axis(), a) < 0.0 {
+        scale(sd.back.axis(), -1.0)
+    } else {
+        sd.back.axis()
+    };
+    let front = RectEnd::new(&sd.front, a, col(&sd.front.frame.r, 0));
+    let back = RectEnd::new(&sd.back, ab, sd.back_basis().0);
     // 軸の手前の面から
     let ends = if sd.direction() > 0.0 {
-        [&sd.front, &sd.back]
+        [front, back]
     } else {
-        [&sd.back, &sd.front]
+        [back, front]
     };
     // 角（軸のまわりに反時計回り）
     let cs = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]];
-    let corner = ends.map(|f| cs.map(|c| at(f, c[0], c[1])));
+    let corner = [&ends[0], &ends[1]].map(|q| cs.map(|c| q.at(c[0], c[1])));
     let verts = corner.map(|q| {
         q.map(|p| {
             let p = e.point(p);
@@ -1074,44 +1105,72 @@ fn solid_rect(e: &mut Ents, sd: &Solid, [hx, hy]: [f64; 2], o: &OptionsStep) -> 
     // 1 辺の区間の数
     let n = (o.profile_segments / 2).max(4);
     let step = |i: usize| -1.0 + 2.0 * i as f64 / n as f64;
+    // 角 j から j + 1 への縁の点
+    let side = |q: &RectEnd, j: usize| -> Vec<V3> {
+        let j1 = (j + 1) % 4;
+        (0..=n)
+            .map(|k| {
+                let t = k as f64 / n as f64;
+                let mix = |d: usize| (1.0 - t) * cs[j][d] + t * cs[j1][d];
+                q.at(mix(0), mix(1))
+            })
+            .collect()
+    };
+    let sides = [&ends[0], &ends[1]].map(|q| [0, 1, 2, 3].map(|j| side(q, j)));
+    // 側面が平面なら、その外向きの法線
+    let normal: [Option<V3>; 4] = std::array::from_fn(|j| {
+        let (lo, hi) = (&sides[0][j], &sides[1][j]);
+        let along = sub(lo[n], lo[0]);
+        let m = cross(along, sub(hi[0], lo[0]));
+        // 縁の厚みが無い角では、軸の向きで決める
+        let m = if norm(m) > 1e-9 * dot(along, along) {
+            normalize(m)
+        } else {
+            normalize(cross(along, a))
+        };
+        let m = scale(m, dot(m, cross(along, a)).signum());
+        let tol = 1e-9 * (1.0 + sd.rim);
+        let flat = lo
+            .iter()
+            .chain(hi)
+            .all(|&p| dot(sub(p, lo[0]), m).abs() <= tol);
+        flat.then_some(m)
+    });
     let mut faces = Vec::new();
     let mut ring = [[0usize; 4]; 2];
-    for (i, f) in ends.into_iter().enumerate() {
+    let mut ctrls: [[Vec<V3>; 4]; 2] = Default::default();
+    let mut knots = Vec::new();
+    for (i, q) in ends.iter().enumerate() {
         for j in 0..4 {
             let j1 = (j + 1) % 4;
-            ring[i][j] = if f.is_flat() {
-                line_edge(e, corner[i][j], corner[i][j1], verts[i][j], verts[i][j1])
-            } else {
-                let q: Vec<V3> = (0..=n)
-                    .map(|k| {
-                        let t = k as f64 / n as f64;
-                        let mix = |d: usize| (1.0 - t) * cs[j][d] + t * cs[j1][d];
-                        at(f, mix(0), mix(1))
-                    })
-                    .collect();
-                let (ctrl, knots) = interpolate3(&q);
-                let pts: Vec<String> = ctrl.iter().map(|&p| format!("#{}", e.point(p))).collect();
-                let (m, k) = knot_lists(&knots);
-                let cu = e.add(format!(
-                    "B_SPLINE_CURVE_WITH_KNOTS('',3,({}),.UNSPECIFIED.,.F.,.F.,({m}),({k}),.UNSPECIFIED.)",
-                    pts.join(",")
-                ));
-                e.add(format!(
-                    "EDGE_CURVE('',#{},#{},#{cu},.T.)",
-                    verts[i][j], verts[i][j1]
-                ))
-            };
+            if q.f.is_flat() && normal[j].is_some() {
+                ring[i][j] = line_edge(e, corner[i][j], corner[i][j1], verts[i][j], verts[i][j1]);
+                continue;
+            }
+            let (ctrl, k) = interpolate3(&sides[i][j]);
+            let pts: Vec<String> = ctrl.iter().map(|&p| format!("#{}", e.point(p))).collect();
+            let (m, ks) = knot_lists(&k);
+            let cu = e.add(format!(
+                "B_SPLINE_CURVE_WITH_KNOTS('',3,({}),.UNSPECIFIED.,.F.,.F.,({m}),({ks}),.UNSPECIFIED.)",
+                pts.join(",")
+            ));
+            ring[i][j] = e.add(format!(
+                "EDGE_CURVE('',#{},#{},#{cu},.T.)",
+                verts[i][j], verts[i][j1]
+            ));
+            ctrls[i][j] = ctrl;
+            knots = k;
         }
-        let srf = if f.is_flat() {
-            let pa = e.axis2(at(f, 0.0, 0.0), a, x);
+        let srf = if q.f.is_flat() {
+            let pa = e.axis2(q.at(0.0, 0.0), q.a, q.x);
             e.add(format!("PLANE('',#{pa})"))
         } else {
             // 先に y の向きに補間し、制御点の列を x の向きに補間する（テンソル積。縁は辺の曲線と同じ）
             let mut vk = Vec::new();
             let cols: Vec<Vec<V3>> = (0..=n)
                 .map(|p| {
-                    let q: Vec<V3> = (0..=n).map(|r| at(f, step(p), step(r))).collect();
-                    let (c, k) = interpolate3(&q);
+                    let g: Vec<V3> = (0..=n).map(|r| q.at(step(p), step(r))).collect();
+                    let (c, k) = interpolate3(&g);
                     vk = k;
                     c
                 })
@@ -1119,8 +1178,8 @@ fn solid_rect(e: &mut Ents, sd: &Solid, [hx, hy]: [f64; 2], o: &OptionsStep) -> 
             let mut uk = Vec::new();
             let mut net = vec![vec![[0.0; 3]; n + 1]; n + 1];
             for r in 0..=n {
-                let q: Vec<V3> = cols.iter().map(|c| c[r]).collect();
-                let (c, k) = interpolate3(&q);
+                let g: Vec<V3> = cols.iter().map(|c| c[r]).collect();
+                let (c, k) = interpolate3(&g);
                 uk = k;
                 for (row, p) in net.iter_mut().zip(c) {
                     row[r] = p;
@@ -1145,10 +1204,19 @@ fn solid_rect(e: &mut Ents, sd: &Solid, [hx, hy]: [f64; 2], o: &OptionsStep) -> 
         std::array::from_fn(|j| line_edge(e, corner[0][j], corner[1][j], verts[0][j], verts[1][j]));
     for j in 0..4 {
         let j1 = (j + 1) % 4;
-        let out = [cs[j][0] + cs[j1][0], cs[j][1] + cs[j1][1]].map(|v| v / 2.0);
-        let nv = add(scale(x, out[0]), scale(y, out[1]));
-        let pa = e.axis2(corner[0][j], nv, a);
-        let pl = e.add(format!("PLANE('',#{pa})"));
+        let srf = match normal[j] {
+            Some(m) => {
+                let pa = e.axis2(corner[0][j], m, normalize(sub(corner[0][j1], corner[0][j])));
+                e.add(format!("PLANE('',#{pa})"))
+            }
+            None => {
+                // 縁に沿う向き × 軸の向きが外向き
+                let net: Vec<Vec<V3>> = (ctrls[0][j].iter().zip(&ctrls[1][j]))
+                    .map(|(&p, &q)| vec![p, q])
+                    .collect();
+                spline_surface(e, &net, &knots, &[0.0, 0.0, 1.0, 1.0], 1, false)
+            }
+        };
         let oes = [
             oriented(e, ring[0][j], true),
             oriented(e, post[j1], true),
@@ -1156,7 +1224,7 @@ fn solid_rect(e: &mut Ents, sd: &Solid, [hx, hy]: [f64; 2], o: &OptionsStep) -> 
             oriented(e, post[j], false),
         ];
         let b = edge_loop(e, &oes, true);
-        faces.push(face(e, &[b], pl, true));
+        faces.push(face(e, &[b], srf, true));
     }
     let fl: Vec<String> = faces.iter().map(|x| format!("#{x}")).collect();
     let shell = e.add(format!("CLOSED_SHELL('',({}))", fl.join(",")));
@@ -1206,8 +1274,8 @@ pub fn write_step<W: Write>(w: &mut W, sc: &Scene, o: &OptionsStep) -> std::io::
     for sd in &sc.solids {
         let tor = sd.front.asymmetric() || sd.back.asymmetric();
         items.push(
-            if let (Outline::Rect(h), None) = (sd.front.outline, &sd.poly) {
-                solid_rect(&mut e, sd, h, o)
+            if matches!(sd.front.outline, Outline::Rect(_)) && sd.poly.is_none() {
+                solid_rect(&mut e, sd, o)
             } else if tor {
                 solid_spline(&mut e, sd, o)
             } else {

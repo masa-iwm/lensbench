@@ -34,12 +34,30 @@ impl Outline {
         }
     }
 
-    fn scaled(&self, k: f64) -> Outline {
+    /// 局所の x・y の半幅（円は None）
+    pub fn half(&self) -> Option<[f64; 2]> {
+        match *self {
+            Outline::Circle => None,
+            Outline::Ellipse(h) | Outline::Rect(h) => Some(h),
+        }
+    }
+
+    /// 半幅だけを替えた同じ種類の形（円は円のまま）
+    pub(super) fn with(&self, h: [f64; 2]) -> Outline {
         match self {
             Outline::Circle => Outline::Circle,
-            Outline::Ellipse(h) => Outline::Ellipse(h.map(|v| v * k)),
-            Outline::Rect(h) => Outline::Rect(h.map(|v| v * k)),
+            Outline::Ellipse(_) => Outline::Ellipse(h),
+            Outline::Rect(_) => Outline::Rect(h),
         }
+    }
+
+    fn scaled(&self, k: f64) -> Outline {
+        self.half().map_or(*self, |h| self.with(h.map(|v| v * k)))
+    }
+
+    /// 縁を d だけ外へ広げた形（円はそのまま）
+    pub(super) fn widened(&self, d: f64) -> Outline {
+        self.half().map_or(*self, |h| self.with(h.map(|v| v + d)))
     }
 }
 
@@ -169,6 +187,33 @@ impl Face {
         self
     }
 
+    /// 切り出す前の面（親の頂点を中心にした円）
+    pub(super) fn whole(mut self) -> Face {
+        self.off = [0.0; 2];
+        self.outline = Outline::Circle;
+        self
+    }
+
+    /// 開口の形に切り出した面か
+    pub(super) fn is_cut(&self) -> bool {
+        self.off != [0.0; 2] || self.outline != Outline::Circle
+    }
+
+    /// 描く範囲の広さ（局所の x・y の平面で、π を除いた値）
+    pub(super) fn area(&self) -> f64 {
+        match self.outline {
+            Outline::Circle => self.semi * self.semi,
+            Outline::Ellipse([a, b]) => a * b,
+            Outline::Rect([a, b]) => 4.0 / std::f64::consts::PI * a * b,
+        }
+    }
+
+    /// 場面の点 p が、描く範囲の中にあるか（軸に沿って見て）
+    pub(super) fn covers(&self, p: V3) -> bool {
+        let q = mtv(&self.frame.r, sub(p, self.frame.o));
+        self.spans(q[0] - self.off[0], q[1] - self.off[1])
+    }
+
     /// 描く範囲の縁の点（中心から）。長方形の角（45° + k·90°）を含む
     fn edge(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
         (0..256).map(|a| {
@@ -278,7 +323,11 @@ impl Face {
 
     /// 親の頂点が、描く範囲の中にあるか
     fn holds_vertex(&self) -> bool {
-        let [x, y] = self.off;
+        self.spans(-self.off[0], -self.off[1])
+    }
+
+    /// 中心から (x, y) の所が、描く範囲の中にあるか
+    fn spans(&self, x: f64, y: f64) -> bool {
         match self.outline {
             Outline::Circle => x.hypot(y) <= self.semi,
             Outline::Ellipse([a, b]) => (x / a).hypot(y / b) <= 1.0,

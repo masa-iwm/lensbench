@@ -27,7 +27,7 @@ mod face;
 mod free_order;
 mod same;
 mod section;
-use cut::{cut_face, cut_out};
+use cut::{cut_face, cut_pair};
 pub use face::{Face, Outline};
 #[doc(hidden)]
 pub use free_order::free_points;
@@ -319,6 +319,40 @@ fn rect_corners(d: &Surface, f: &Face) -> Option<Vec<V3>> {
     )
 }
 
+/// [`Solid::back_basis`]
+fn back_basis(front: &Face, back: &Face) -> (V3, V3) {
+    let fx = col(&front.frame.r, 0);
+    let mut ab = back.axis();
+    if dot(ab, front.axis()) < 0.0 {
+        ab = scale(ab, -1.0);
+    }
+    // 展開の鏡映をかけた座標系は左手系（局所 y = −z × x）。前の面の局所 y と同じ側を向くよう、
+    // 手の向きを前の面の座標系に合わせる（合わせないと戻りの玉の断面が交差し、側面がねじれる）
+    let f = &front.frame.r;
+    let hand = dot(cross(col(f, 0), col(f, 1)), col(f, 2));
+    let hand = if hand < 0.0 { -1.0 } else { 1.0 };
+    let across = |v: V3| sub(v, scale(ab, dot(ab, v)));
+    let bx = across(fx);
+    let bx = if norm(bx) > 1e-6 {
+        normalize(bx)
+    } else {
+        // 後ろの面の軸が前の面の x と平行（y のまわりに 90° 傾いた面）なら x は投げられないので、y から決める
+        scale(cross(normalize(across(col(f, 1))), ab), hand)
+    };
+    let bx = if back.outline == Outline::Circle {
+        bx
+    } else {
+        let [u, v] = [0, 1].map(|i| col(&back.frame.r, i));
+        let (cu, cv) = (dot(bx, u), dot(bx, v));
+        if cu.abs() >= cv.abs() {
+            scale(u, cu.signum())
+        } else {
+            scale(v, cv.signum())
+        }
+    };
+    (bx, scale(cross(ab, bx), hand))
+}
+
 impl Solid {
     /// 前の面の局所 z で、後ろの面がある側の符号（+1 か -1）
     pub fn direction(&self) -> f64 {
@@ -334,27 +368,18 @@ impl Solid {
     /// 後ろの面の周の向きの基準（大域の x・y の単位ベクトル）。軸を前の面の軸と同じ側へ向け、前の面の x を後ろの面に
     /// 投げたものと軸 × x（前の面の座標系が左手系＝展開で鏡映したものなら −軸 × x）。
     /// 前の面の局所 x・y の角度 t の縁の点と、後ろの面のこの基準の角度 t の縁の点を側面で結ぶ
-    /// （面どうしが軸のまわりに回っていても側面がねじれない。STEP の側面・3D の網・2D の断面で同じ）
+    /// （面どうしが軸のまわりに回っていても側面がねじれない。STEP の側面・3D の網・2D の断面で同じ）。
+    /// 後ろの面が楕円・長方形なら、x をその面の局所の ±x・±y のうちいちばん近い向きにして、角どうしを結ぶ
     pub fn back_basis(&self) -> (V3, V3) {
-        let fx = col(&self.front.frame.r, 0);
-        let mut ab = self.back.axis();
-        if dot(ab, self.front.axis()) < 0.0 {
-            ab = scale(ab, -1.0);
-        }
-        // 展開の鏡映をかけた座標系は左手系（局所 y = −z × x）。前の面の局所 y と同じ側を向くよう、
-        // 手の向きを前の面の座標系に合わせる（合わせないと戻りの玉の断面が交差し、側面がねじれる）
-        let f = &self.front.frame.r;
-        let hand = dot(cross(col(f, 0), col(f, 1)), col(f, 2));
-        let hand = if hand < 0.0 { -1.0 } else { 1.0 };
-        let across = |v: V3| sub(v, scale(ab, dot(ab, v)));
-        let bx = across(fx);
-        if norm(bx) > 1e-6 {
-            let bx = normalize(bx);
-            return (bx, scale(cross(ab, bx), hand));
-        }
-        // 後ろの面の軸が前の面の x と平行（y のまわりに 90° 傾いた面）なら x は投げられないので、y から決める
-        let by = normalize(across(col(f, 1)));
-        (scale(cross(by, ab), hand), by)
+        back_basis(&self.front, &self.back)
+    }
+
+    /// 前後の面を描く外径。円の外形は 2 面とも [`Self::rim`]、楕円・長方形は面ごとの形の縁まで（形の外に輪を付けない）
+    pub fn rims(&self) -> [f64; 2] {
+        [&self.front, &self.back].map(|f| match f.outline {
+            Outline::Circle => self.rim,
+            _ => f.semi,
+        })
     }
 
     /// 後ろの面の、[`Self::back_basis`] の向きの (c, s) の点（局所 x・y で c·bx + s·by）
@@ -588,8 +613,8 @@ impl Scene {
                 p.pts.iter().for_each(|&q| put(q));
                 continue;
             }
-            for f in [&s.front, &s.back] {
-                f.extent(s.rim, &mut put);
+            for (f, rim) in [&s.front, &s.back].into_iter().zip(s.rims()) {
+                f.extent(rim, &mut put);
             }
         }
         for p in &self.plates {
@@ -913,7 +938,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         .collect();
     let mut solids: Vec<Solid> = Vec::new();
     // 立体の鍵 → solids の番号
-    let mut seen: HashMap<Vec<i64>, usize> = HashMap::new();
+    let mut seen: HashMap<Vec<i64>, Vec<usize>> = HashMap::new();
     let mut nl = 0;
     // 形を別に持つ立体（プリズム）の面は、玉・鏡としては描かない
     let drawn: Vec<usize> = s
@@ -935,15 +960,20 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         // ガラスの立体は前の面から出る区間で描く（BS の斜面で反射した後のキューブなど）
         let mut fa = Face::from_surface(da, f_out(a).expect("frame of an active surface"), sa, a);
         let mut fb = Face::from_surface(db, f_in(b).expect("frame of an active surface"), sb, b);
-        // 2 面が同じ軸外の円の切り出しなら、切り出しの円柱で描く（楕円・矩形の開口の玉は円のまま）
-        let mut cut = false;
-        if let (Some(ca), Some(cb)) = (cut_out(da), cut_out(db)) {
-            if ca == cb && ca.1 == Outline::Circle {
-                fa = fa.cut_at(ca.0, ca.2 + da.chip_zone);
-                fb = fb.cut_at(cb.0, cb.2 + db.chip_zone);
-                (sa, sb) = (fa.semi, fb.semi);
-                cut = true;
+        // 矩形の開口の平面 2 枚は、角を囲む凸多面体
+        let poly = match (rect_corners(da, &fa), rect_corners(db, &fb)) {
+            (Some(mut p), Some(q)) => {
+                p.extend(q);
+                Poly::hull(&p)
             }
+            _ => None,
+        };
+        // 2 面の開口の形が合えば、その形の柱で描く
+        let pair = cut_pair((&fa, da), (&fb, db)).filter(|_| poly.is_none());
+        let cut = pair.is_some();
+        if let Some([a, b]) = pair {
+            (fa, fb) = (a, b);
+            (sa, sb) = (fa.semi, fb.semi);
         }
         // 外径は 2 面の半径と、玉の固定した機械半径（OpticStudio の Mech Semi-Dia）の大きい方。機械半径は親の頂点からの
         // 半径なので、軸外の切り出しには使わない（切り出しの中心のまわりに大きな輪ができる）
@@ -955,21 +985,15 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         if rim <= 0.0 {
             continue;
         }
-        let poly = match (rect_corners(da, &fa), rect_corners(db, &fb)) {
-            (Some(mut p), Some(q)) => {
-                p.extend(q);
-                Poly::hull(&p)
-            }
-            _ => None,
-        };
         // 同じ玉を 2 回通る（折り返しの往路と復路）なら 1 つだけ描き、大きさは大きい方
-        match seen.entry(pair_key(&fa, &fb)) {
-            Entry::Occupied(e) => {
-                solids[*e.get()].grow(&fa, &fb, rim, poly.as_ref());
-                continue;
-            }
-            Entry::Vacant(e) => e.insert(solids.len()),
-        };
+        let same = seen.entry(pair_key(&fa, &fb)).or_default();
+        if same
+            .iter()
+            .any(|&i| solids[i].grow(&fa, &fb, rim, poly.as_ref()))
+        {
+            continue;
+        }
+        same.push(solids.len());
         nl += 1;
         let mat = medium_name(s, a);
         solids.push(Solid {

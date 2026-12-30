@@ -689,6 +689,94 @@ def test_step_of_a_mirror_cut_to_its_aperture(kind: str, off: tuple[float, float
     assert min(abs(gp.Mass() / w - 1) for w in want) < 2e-3, (gp.Mass(), want)
 
 
+def lens_zmx(tmp: Path, shape: str, front: list[float], back: list[float], turn: list[float], curv: list[float], kinds: list[str]) -> Path:
+    """中心厚 5 のガラス 1 枚の系。front・back は開口の [hx, hy, dx, dy]、turn はガラスの中の座標ブレーク [dx, dy, ax, ay, az]、
+    kinds は STANDARD か TOROIDAL（回転半径が無限の円柱面）"""
+    ap = {"rect": "SQAP", "ellipse": "ELAP"}[shape]
+
+    def surf(i: int, body: str, ap_of: list[float] | None = None) -> str:
+        cut = f"  {ap} {ap_of[0]} {ap_of[1]} 0\n  OBDC {ap_of[2]} {ap_of[3]}\n" if ap_of else ""
+        return f"SURF {i}\n{body}{cut}"
+
+    def face(i: int, ap_of: list[float]) -> str:
+        n = 0 if i == 1 else 1
+        tor = '  PARM 1 0\n  XDAT 1 0 0 0 1 0 0 ""\n  XDAT 2 100 0 0 1 0 0 ""\n' if kinds[n] == "TOROIDAL" else ""
+        glass = "  GLAS ___BLANK 1 0 1.5168 0 0 0 0 0 0\n" if n == 0 else ""
+        return surf(i, f"  TYPE {kinds[n]}\n  CURV {curv[n]}\n{tor}  DISZ {5 if n == 0 else 30}\n{glass}  DIAM 14 1 0 0 1 \"\"\n", ap_of)
+
+    brk = "".join(f"  PARM {k + 1} {v}\n" for k, v in enumerate(turn))
+    p = tmp / "lens.zmx"
+    p.write_text(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 2\nFTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.5876 1\nPWAV 1\n"
+        + surf(0, "  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n")
+        + face(1, front).replace("  TYPE", "  STOP\n  TYPE", 1)
+        + surf(2, f"  TYPE COORDBRK\n{brk}  DISZ 0\n")
+        + face(3, back)
+        + surf(4, "  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n  DIAM 1 1 0 0 1 \"\"\n"),
+        encoding="utf-8",
+    )
+    return p
+
+
+CYL, SPH = "TOROIDAL", "STANDARD"
+LENSES = {
+    # 名前: 前後の開口、中の座標ブレーク、曲率、面の種類、描く形の半幅と中心（前の面の座標。None は面ごとの開口のまま）
+    "plano-cylinder": ([10, 6, 0, 0], [10, 6, 0, 0], [0] * 5, [0.03, 0.0], [CYL, SPH], [10, 6, 0, 0]),
+    "sphere": ([8, 5, 0, 0], [8, 5, 0, 0], [0] * 5, [0.03, -0.02], [SPH, SPH], [8, 5, 0, 0]),
+    "sizes": ([8, 6, 0, 0], [9, 5, 0, 0], [0] * 5, [0.03, 0.0], [CYL, SPH], [9, 6, 0, 0]),
+    "crossed": ([10, 6, 0, 0], [6, 10, 0, 0], [0, 0, 0, 0, 90], [0.03, -0.02], [CYL, CYL], [10, 6, 0, 0]),
+    "clocked": ([10, 6, 0, 0], [10, 6, 0, 0], [0, 0, 0, 0, 3], [0.03, -0.02], [CYL, CYL], None),
+    "clocked 45": ([8, 6, 0, 0], [8, 6, 0, 0], [0, 0, 0, 0, 45], [0.03, -0.02], [CYL, CYL], None),
+    "wedge x": ([10, 6, 0, 0], [10, 6, 0, 0], [0, 0, 8, 0, 0], [0.03, 0.0], [CYL, SPH], None),
+    "wedge xy": ([10, 6, 0, 0], [10, 6, 0, 0], [0, 0, 5, -7, 2], [0.03, -0.02], [CYL, SPH], None),
+    "off axis": ([4, 5, 1, 5], [4, 4, 1, 5.5], [0] * 5, [0.02, -0.02], [SPH, SPH], [4, 5, 1, 5]),
+}
+
+
+@pytest.mark.parametrize("shape", ["rect", "ellipse"])
+@pytest.mark.parametrize("name", LENSES)
+def test_step_of_a_lens_cut_to_its_aperture(name: str, shape: str, tmp_path: Path) -> None:
+    """2 面とも楕円・矩形の開口の玉（角形のシリンドリカルレンズなど）は、開口の形の正しい立体で、体積が 3D の網と合う。
+    2 面の辺の向きがそろえば外形は 1 つの柱で、体積は面の式を開口の中で積分した値になる"""
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.TopAbs import TopAbs_SOLID
+
+    front, back, turn, curv, kinds, body = LENSES[name]
+    z = lens_zmx(tmp_path, shape, front, back, turn, curv, kinds)
+    run("layout", str(z), "--out", str(tmp_path / "m.step"))
+    run("layout", str(z), "--out", str(tmp_path / "m.glb"))
+    (solid,) = explore(read_step(tmp_path / "m.step"), TopAbs_SOLID)
+    assert BRepCheck_Analyzer(solid).IsValid()
+    gp = GProp_GProps()
+    BRepGProp.VolumeProperties_s(solid, gp, 1e-10, False)
+    scene = trimesh.load(tmp_path / "m.glb")
+    (mesh,) = [g for n, g in scene.geometry.items() if "S1-S3" in n]
+    mesh.merge_vertices(merge_norm=True, merge_tex=True)
+    assert mesh.is_watertight
+    # 網の周・輪の分割の分だけ小さい（楕円は多角形、中で回した面の側面はねじれた四角を 2 つの三角にする）
+    vol = mesh.volume * 1e9  # glTF の長さの単位は m
+    assert abs(gp.Mass() / vol - 1) < 2e-2, (gp.Mass(), vol)
+    if body is None or (shape == "ellipse" and name == "off axis"):
+        return
+    hx, hy, cx, cy = body
+    u = (np.arange(600) + 0.5) / 300 - 1
+    x, y = np.meshgrid(hx * u, hy * u)
+    inside = np.ones_like(x, bool) if shape == "rect" else (x / hx) ** 2 + (y / hy) ** 2 <= 1
+    x, y = x + cx, y + cy
+
+    def sag(c: float, kind: str, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        r2 = y * y if kind == CYL else x * x + y * y
+        return c * r2 / (1 + np.sqrt(1 - c * c * r2))
+
+    a = math.radians(turn[4])
+    xb, yb = x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)
+    th = 5 + sag(curv[1], kinds[1], xb, yb) - sag(curv[0], kinds[0], x, y)
+    want = float((th * inside).sum()) * hx * hy / 300**2
+    assert abs(gp.Mass() / want - 1) < 5e-4, (gp.Mass(), want)
+
+
 # ---------------------------------------------------------------- OBJ・STL・DXF・PNG
 
 

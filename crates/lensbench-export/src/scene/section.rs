@@ -3,26 +3,20 @@
 use super::{Face, Solid};
 use lensbench_core::math::V3;
 
+/// −r から r までを n に分けた点
+fn across(r: f64, n: usize) -> impl DoubleEndedIterator<Item = f64> {
+    (0..=n).map(move |i| -r + 2.0 * r * i as f64 / n as f64)
+}
+
 /// 2D の断面: 立体の外形（局所の yz 面で切った閉じた折れ線）を大域座標で返す。
 /// 凸多面体の立体（[`Solid::poly`]）は大域の yz 面へ投影した外形
 pub fn solid_section(sd: &Solid, n: usize) -> Vec<V3> {
     if let Some(p) = &sd.poly {
         return p.outline(2, 1);
     }
-    let mut pts = Vec::with_capacity(2 * n + 4);
-    let r = sd.rim;
-    let f = &sd.front;
-    let ys = |n: usize| -> Vec<f64> {
-        (0..=n)
-            .map(|i| -r + 2.0 * r * i as f64 / n as f64)
-            .collect()
-    };
-    for y in ys(n) {
-        pts.push(f.point(0.0, y));
-    }
-    for y in ys(n).into_iter().rev() {
-        pts.push(sd.back_point(0.0, y));
-    }
+    let [rf, rb] = sd.rims();
+    let mut pts: Vec<V3> = across(rf, n).map(|y| sd.front.point(0.0, y)).collect();
+    pts.extend(across(rb, n).rev().map(|y| sd.back_point(0.0, y)));
     pts
 }
 
@@ -75,10 +69,7 @@ pub fn solid_sections(sd: &Solid, n: usize, xz: bool) -> Vec<Vec<V3>> {
 
 /// 2D の断面: 面の線（局所の yz 面）
 pub fn face_section(f: &Face, n: usize) -> Vec<V3> {
-    let r = f.semi;
-    (0..=n)
-        .map(|i| f.point(0.0, -r + 2.0 * r * i as f64 / n as f64))
-        .collect()
+    across(f.semi, n).map(|y| f.point(0.0, y)).collect()
 }
 
 /// [`solid_section`] の局所の xz 面の版（多面体は大域の z・x へ投影した外形）
@@ -86,19 +77,13 @@ pub fn solid_section_xz(sd: &Solid, n: usize) -> Vec<V3> {
     if let Some(p) = &sd.poly {
         return p.outline(2, 0);
     }
-    let r = sd.rim;
-    let xs: Vec<f64> = (0..=n)
-        .map(|i| -r + 2.0 * r * i as f64 / n as f64)
-        .collect();
-    let mut pts: Vec<V3> = xs.iter().map(|&x| sd.front.point(x, 0.0)).collect();
-    pts.extend(xs.iter().rev().map(|&x| sd.back_point(x, 0.0)));
+    let [rf, rb] = sd.rims();
+    let mut pts: Vec<V3> = across(rf, n).map(|x| sd.front.point(x, 0.0)).collect();
+    pts.extend(across(rb, n).rev().map(|x| sd.back_point(x, 0.0)));
     pts
 }
 
 /// [`face_section`] の局所の xz 面の版
 pub fn face_section_xz(f: &Face, n: usize) -> Vec<V3> {
-    let r = f.semi;
-    (0..=n)
-        .map(|i| f.point(-r + 2.0 * r * i as f64 / n as f64, 0.0))
-        .collect()
+    across(f.semi, n).map(|x| f.point(x, 0.0)).collect()
 }
