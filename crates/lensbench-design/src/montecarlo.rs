@@ -1033,8 +1033,7 @@ fn run_full(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
         out: o.out,
         header: o.header.clone(),
         resume: o.resume,
-        stage: "",
-        keep_going: false,
+        ..Default::default()
     };
     runs::run(total, spec.seed, &ro, |k, _| {
         let deltas = deltas_of(k);

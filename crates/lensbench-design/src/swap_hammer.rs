@@ -252,26 +252,30 @@ impl SwapSearch<'_> {
                 .estimate()
                 .unwrap_or_else(|| done.load(Ordering::Relaxed) + todo.len());
             let out = par::with_threads(threads, || {
-                par::map(&todo, |a| {
-                    if par::cancelled() {
-                        return None;
-                    }
-                    let r = self.optimize(a);
-                    let d = done.fetch_add(1, Ordering::Relaxed) + 1;
-                    if par::reporting() {
-                        let el = t0.elapsed().as_secs_f64();
-                        par::report(&par::Event::Count(Progress {
-                            stage: SwapStage::Main.name(),
-                            done: d,
-                            total: total.max(d),
-                            ran: d,
-                            elapsed: el,
-                            eta: (h.rounds > 0 && d > 0)
-                                .then(|| el / d as f64 * total.saturating_sub(d) as f64),
-                        }));
-                    }
-                    Some(r)
-                })
+                lensbench_runs::map_firsts(
+                    &todo,
+                    |a| self.canon(a),
+                    |a| {
+                        if par::cancelled() {
+                            return None;
+                        }
+                        let r = self.optimize(a);
+                        let d = done.fetch_add(1, Ordering::Relaxed) + 1;
+                        if par::reporting() {
+                            let el = t0.elapsed().as_secs_f64();
+                            par::report(&par::Event::Count(Progress {
+                                stage: SwapStage::Main.name(),
+                                done: d,
+                                total: total.max(d),
+                                ran: d,
+                                elapsed: el,
+                                eta: (h.rounds > 0 && d > 0)
+                                    .then(|| el / d as f64 * total.saturating_sub(d) as f64),
+                            }));
+                        }
+                        Some(r)
+                    },
+                )
             });
             let mut ok = true;
             for (a, r) in todo.into_iter().zip(out) {

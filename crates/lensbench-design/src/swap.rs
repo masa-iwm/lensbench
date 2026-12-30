@@ -546,10 +546,8 @@ pub struct SwapSearch<'a> {
     /// 選び方の番号。同じ形の組は 1 回だけ最適化し、結果を使い回す
     same: Vec<Vec<usize>>,
     /// 同じ形の組の最適化の結果（代表の選び方 → 結果）。仲間のいる代表の組だけ覚える
-    fits: std::sync::Mutex<HashMap<Vec<Option<usize>>, SharedFit>>,
+    fits: std::sync::Mutex<HashMap<Vec<Option<usize>>, lensbench_core::Result<SwapFit>>>,
 }
-
-type SharedFit = std::sync::Arc<std::sync::OnceLock<lensbench_core::Result<SwapFit>>>;
 
 impl<'a> SwapSearch<'a> {
     /// プロジェクト p（状態は spec.state）の玉を差し替える探索を作る。env.base・glass_dirs を使い、
@@ -1018,21 +1016,25 @@ impl<'a> SwapSearch<'a> {
         }
     }
 
-    /// 選び方 a を最適化する。同じ形の選び方（[`Self::same`]）がある探索では、代表の選び方に直して 1 回だけ
-    /// 最適化し、結果を使い回す（置いた系が同じなので結果も同じ）
-    fn optimize(&self, a: &[Option<usize>]) -> lensbench_core::Result<SwapFit> {
-        if self
-            .same
-            .iter()
-            .all(|v| v.iter().enumerate().all(|(c, &r)| c == r))
-        {
-            return self.optimize_one(a);
-        }
-        let canon: Vec<Option<usize>> = a
-            .iter()
+    /// 選び方 a の代表の選び方（同じ形の選び方は同じ代表になる。[`Self::same`]）
+    fn canon(&self, a: &[Option<usize>]) -> Vec<Option<usize>> {
+        a.iter()
             .enumerate()
             .map(|(k, c)| c.map(|c| self.same[k][c]))
-            .collect();
+            .collect()
+    }
+
+    /// 組 i の代表の組の番号
+    fn canon_index(&self, i: usize) -> usize {
+        self.index_of(&self.canon(&self.assign(i))).unwrap_or(i)
+    }
+
+    /// 選び方 a を最適化する。同じ形の選び方（[`Self::same`]）がある探索では、代表の選び方に直して最適化し、結果を
+    /// 使い回す（置いた系が同じなので結果も同じ）。ほかのスレッドが求めている途中の結果は待たない（待つスレッドが
+    /// 求めるスレッドの仕事を抱えていると止まる）ので、並列に回す側が代表ごとに 1 つ目を先に終える
+    /// （[`lensbench_runs::map_firsts`]）
+    fn optimize(&self, a: &[Option<usize>]) -> lensbench_core::Result<SwapFit> {
+        let canon = self.canon(a);
         // 仲間のいない組（所ごとの仲間の数の積が 1）は使い回さないので覚えない（覚えると組の数に比例してメモリを使う）
         let mates: usize = canon
             .iter()
@@ -1042,16 +1044,13 @@ impl<'a> SwapSearch<'a> {
         if mates < 2 {
             return self.optimize_one(&canon);
         }
-        let cell = self
-            .fits
-            .lock_ok()
-            .entry(canon.clone())
-            .or_default()
-            .clone();
-        let r = cell.get_or_init(|| self.optimize_one(&canon)).clone();
-        if matches!(r, Err(lensbench_core::Error::Cancelled)) {
-            // 途中で止めた結果は覚えない（同じ探索をもう一度回せば評価し直す）
-            self.fits.lock_ok().remove(&canon);
+        if let Some(r) = self.fits.lock_ok().get(&canon) {
+            return r.clone();
+        }
+        let r = self.optimize_one(&canon);
+        // 途中で止めた結果は覚えない（同じ探索をもう一度回せば評価し直す）
+        if !matches!(r, Err(lensbench_core::Error::Cancelled)) {
+            self.fits.lock_ok().insert(canon, r.clone());
         }
         r
     }
@@ -1136,7 +1135,7 @@ impl<'a> SwapSearch<'a> {
             header: self.header_screen(),
             resume: o.resume,
             stage: SwapStage::Screen.name(),
-            keep_going: false,
+            ..Default::default()
         };
         let sum = lensbench_runs::run(n, 0, &ro, |i, _| {
             let v = self.coarse_merit(i, pre.rings);
@@ -1380,6 +1379,7 @@ impl<'a> SwapSearch<'a> {
             // 二段目の番号 j は残した組の j 番目。残した組が変われば続きから回せない
             header["screened"] = json!(lensbench_project::sysfile::hash_value(&json!(idx)));
         }
+        let kinds: Vec<usize> = idx.iter().map(|&i| self.canon_index(i)).collect();
         let o = lensbench_runs::RunOpts {
             threads,
             out: Some(path),
@@ -1387,6 +1387,7 @@ impl<'a> SwapSearch<'a> {
             resume,
             stage: SwapStage::Main.name(),
             keep_going: false,
+            kinds: &kinds,
         };
         lensbench_runs::run(idx.len(), 0, &o, |j, _| {
             // 途中で止めた組は書かない（続きから回すときに評価し直す）
@@ -1426,10 +1427,12 @@ impl<'a> SwapSearch<'a> {
             return self.beam_run(threads).0;
         }
         let idx = self.screened(threads);
-        let mut v = par::with_threads(threads, || par::map(&idx, |&i| self.eval(i)))
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>();
+        let mut v = par::with_threads(threads, || {
+            lensbench_runs::map_firsts(&idx, |&i| self.canon_index(i), |&i| self.eval(i))
+        })
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
         sort_results(&mut v);
         v
     }

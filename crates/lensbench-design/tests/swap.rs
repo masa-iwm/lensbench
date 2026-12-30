@@ -936,6 +936,67 @@ fn same_shaped_candidates_share_one_fit() {
     std::fs::remove_dir_all(&tmp).ok();
 }
 
+/// 同じ形の候補が何本もある探索を、組より多い・少ないスレッドで回しても止まらず、逐次と同じ結果（同じ代表の組を、その組の
+/// 最適化の並列を待つスレッドが拾うと、自分で自分を待って止まっていた）
+#[test]
+fn many_same_shaped_candidates_do_not_wait_for_themselves() {
+    let tmp = std::env::temp_dir().join(format!("lb-swap-many-{}", std::process::id()));
+    let dir = tmp.join("LB");
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = root().join("examples/lenses/LB");
+    // もう片方のブロックのレンズ
+    std::fs::copy(src.join("ACH-45.zmx"), dir.join("ACH-45.zmx")).unwrap();
+    let mut parts = Vec::new();
+    for k in 0..12 {
+        for from in ["PCX-100", "BCX-50"] {
+            let part = format!("{from}-{k}");
+            std::fs::copy(
+                src.join(format!("{from}.zmx")),
+                dir.join(format!("{part}.zmx")),
+            )
+            .unwrap();
+            let vendor = "LB".into();
+            parts.push(PartRef { vendor, part });
+        }
+    }
+    let c = LensCatalog::load(std::slice::from_ref(&dir), &[&ZmxFileSource]).unwrap();
+    // 波長が多く、光線も多いと、最適化の中が並列になる
+    let (p, pdir) = project();
+    let mut v = serde_json::to_value(&p).unwrap();
+    v["wavelengths"] = (0..8)
+        .map(|k| json!({ "um": 0.5 + 0.02 * f64::from(k) }))
+        .collect();
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let mut sl = slot("A");
+    sl.flip = true;
+    sl.parts = parts;
+    let run = |threads: usize| {
+        let mut sp = spec(vec![sl.clone()]);
+        (sp.rings, sp.iters) = (12, 4);
+        let s = SwapSearch::new(&p, &env(pdir.clone()), &c, sp).unwrap();
+        assert!(s.distinct_count() <= 4 && s.count() == 48);
+        vals(s.run(Some(threads)))
+    };
+    let one = run(1);
+    assert!(one.iter().all(|v| v["error"].is_null()), "{}", one[0]);
+    // 別のスレッドで回し、止まったら試験を落とす
+    for threads in (0..40).map(|k| [4, 8][k % 2]) {
+        let v = std::thread::scope(|sc| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let run = &run;
+            sc.spawn(move || _ = tx.send(run(threads)));
+            let v = rx.recv_timeout(std::time::Duration::from_secs(120));
+            if v.is_err() {
+                eprintln!("the search with {threads} threads doesn't end");
+                std::process::exit(1);
+            }
+            v.unwrap()
+        });
+        assert_eq!(v, one, "{threads}");
+    }
+    std::fs::remove_dir_all(&tmp).ok();
+}
+
 /// 近軸の前ふるい: 変数の範囲の角で焦点距離が目標に届かない組は最適化せずに誤り、届く組の結果は前ふるいなしと同じ
 #[test]
 fn paraxial_prescreen_drops_unreachable_combinations() {

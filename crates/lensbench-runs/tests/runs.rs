@@ -374,3 +374,50 @@ fn a_disc_has_no_correlation_and_huge_sweeps_are_refused() {
     );
     assert!(Grid::new((0..4).map(axis).collect()).is_err());
 }
+
+/// 同じ種類のタスクは、終わっていない 1 つ目を全部終えてから残りを回す（続きから回すときは、残っている中の 1 つ目）
+#[test]
+fn the_first_of_each_kind_runs_before_the_rest() {
+    let dir = std::env::temp_dir().join(format!("lb-runs-kinds-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("r.jsonl");
+    let kinds: Vec<usize> = (0..60).map(|i| i % 7).collect();
+    let order = |resume: bool| {
+        let v = std::sync::Mutex::new(Vec::new());
+        let o = RunOpts {
+            threads: Some(4),
+            out: Some(&path),
+            header: "{}".into(),
+            resume,
+            kinds: &kinds,
+            ..Default::default()
+        };
+        let s = lensbench_runs::run(60, 0, &o, |i, _| {
+            v.lock().unwrap().push(i);
+            Ok(i.to_string())
+        });
+        assert_eq!(s.unwrap().ran, v.lock().unwrap().len());
+        v.into_inner().unwrap()
+    };
+    let sorted = |v: &[usize]| {
+        let mut v = v.to_vec();
+        v.sort();
+        v
+    };
+    let v = order(false);
+    assert_eq!(sorted(&v[..7]), (0..7).collect::<Vec<_>>());
+    assert_eq!(sorted(&v), (0..60).collect::<Vec<_>>());
+    // 0〜9 だけ終わっているファイルの続き
+    let txt = std::fs::read_to_string(&path).unwrap();
+    let keep = |l: &&str| {
+        let i = l.split(['"', ':', ',']).nth(3).and_then(|x| x.parse().ok());
+        i.is_none_or(|i: usize| i < 10)
+    };
+    let part: Vec<&str> = txt.lines().filter(keep).collect();
+    assert_eq!(part.len(), 11, "{part:?}");
+    std::fs::write(&path, part.join("\n") + "\n").unwrap();
+    let v = order(true);
+    assert_eq!(v.len(), 50);
+    assert_eq!(sorted(&v[..7]), (10..17).collect::<Vec<_>>());
+    std::fs::remove_dir_all(&dir).ok();
+}

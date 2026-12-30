@@ -765,6 +765,9 @@ pub struct RunOpts<'a> {
     /// タスクが失敗しても止めない: 失敗は結果 `{"error": "…"}` の行として書いて次へ進み、
     /// [`RunSummary::failed`] に数える。false（既定）なら新しいタスクを始めず最初のエラーを返す
     pub keep_going: bool,
+    /// タスクの種類（番号ごと。空ならどれも別）。同じ種類のタスクは、終わっていない 1 つ目を先に回し、残りはその後で
+    /// 回す（[`map_firsts`]。1 つ目の結果を使い回す計算用）
+    pub kinds: &'a [usize],
 }
 
 /// 実行の結果
@@ -863,6 +866,31 @@ fn parse_line(l: &str) -> Option<(usize, u64, String)> {
     Some((i.parse().ok()?, s.parse().ok()?, res.to_string()))
 }
 
+/// [`lensbench_core::par::map`] と同じ（結果も items の順）。ただし key が同じ物は、1 つ目を全部終えてから残りを回す。
+/// f が 1 つ目の結果を覚えて使い回すとき、求めている途中の結果をほかのスレッドが待たずに済む
+pub fn map_firsts<T, K, R>(
+    items: &[T],
+    key: impl Fn(&T) -> K,
+    f: impl Fn(&T) -> R + Sync + Send,
+) -> Vec<R>
+where
+    T: Sync,
+    K: std::hash::Hash + Eq,
+    R: Send,
+{
+    let mut seen = HashSet::new();
+    let (first, rest): (Vec<usize>, Vec<usize>) =
+        (0..items.len()).partition(|&k| seen.insert(key(&items[k])));
+    let mut out: Vec<Option<R>> = items.iter().map(|_| None).collect();
+    for part in [first, rest] {
+        let v = par::map(&part, |&k| f(&items[k]));
+        for (k, r) in part.into_iter().zip(v) {
+            out[k] = Some(r);
+        }
+    }
+    out.into_iter().flatten().collect()
+}
+
 /// タスク task(i, タスクの種) を i = 0..n で回す（再開なら終わった番号を飛ばす）。結果は JSON の値の文字列で返す
 /// （空の文字列は終えなかったタスク: ファイルに書かず、進み具合にも数えない）。
 /// タスクが失敗したら新しいタスクを始めず、走っているものが終わってから最初のエラーを返す（書いた結果は残る）。
@@ -922,7 +950,8 @@ where
     let t0 = Instant::now();
     let cancelled = par::cancelled;
     par::with_threads(opts.threads, || {
-        let _ = par::map(&todo, |&i| {
+        let kind = |&i: &usize| opts.kinds.get(i).copied().ok_or(i);
+        let _ = map_firsts(&todo, kind, |&i| {
             if stop.load(Ordering::Relaxed) || cancelled() {
                 return;
             }
