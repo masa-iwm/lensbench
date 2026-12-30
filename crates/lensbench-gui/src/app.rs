@@ -151,6 +151,7 @@ use lensbench_docedit::{doc_save, docs};
 use lensbench_gui_base::argform::ArgSpec;
 use lensbench_gui_base::colors::{self, Look, Mode};
 use lensbench_gui_base::i18n::{tr, trf, Lang};
+use lensbench_gui_base::image_back::ImageBack;
 use lensbench_gui_base::palette::Item;
 use lensbench_gui_base::{ana_params, analyses};
 use lensbench_gui_kit::palette::Palette;
@@ -179,6 +180,8 @@ pub(crate) struct Settings {
     pub rays: crate::layout_rays::RaySet,
     /// レイアウト図の書き出しの細かさ
     pub export: crate::layout_rays::ExportSet,
+    /// 写す・保存するレイアウト図の画像の背景
+    pub image_back: lensbench_gui_base::image_back::ImageBack,
     /// カタログの部品の区画の好み（隠す列・欄の高さ）
     pub parts: lensbench_gui_base::parts::PartsPrefs,
     /// レンズデータの表の見せ方（ブロック・面）・隠す列・列の幅
@@ -250,6 +253,7 @@ impl Default for Settings {
             auto_update: true,
             rays: Default::default(),
             export: Default::default(),
+            image_back: Default::default(),
             parts: Default::default(),
             lens_table: Default::default(),
             os_titlebar: false,
@@ -935,6 +939,8 @@ impl Core {
             busy,
             accent,
         );
+        // 図を描けなかったら、写す頼みは残さない
+        self.d.p.combo_view.copy = false;
         self.apply_window(None);
         if let Some(r) = self.d.p.combo_view.fig_rect {
             self.fig_rects.insert(id, r);
@@ -1553,7 +1559,7 @@ impl App {
         }
         if let Some((s, img)) = widgets::fig_nav::take_drawn(ctx) {
             let img = egui::ColorImage::clone(&img);
-            return self.deliver_figure(ctx, img, s.owner, (s.copy, "figure"));
+            return self.deliver_figure(ctx, img, s.owner, (s.copy, "figure"), s.back);
         }
         let app = self.c.shot.clone();
         let panel = app.as_ref().map(|a| a.0);
@@ -1574,7 +1580,7 @@ impl App {
         let Some(part) = r.and_then(|r| img.crop(r)) else {
             return;
         };
-        self.deliver_figure(ctx, part, panel, (copy, &cmd));
+        self.deliver_figure(ctx, part, panel, (copy, &cmd), ImageBack::Screen);
     }
 
     /// パネル `panel` の図の画像を写す（`copy`）か、名前 `name` の PNG で保存する
@@ -1584,13 +1590,23 @@ impl App {
         part: egui::ColorImage,
         panel: Option<u64>,
         (copy, name): (bool, &str),
+        back: ImageBack,
     ) {
         // 注意は図に描かないので、図だけで人に渡るときは下に書き足す
         let notes = panel.map_or_else(Vec::new, |id| self.c.figure_notes(ctx, id));
         let part = {
-            let style = ctx.global_style();
+            let style = if back.light() {
+                ctx.style_of(egui::Theme::Light)
+            } else {
+                ctx.global_style()
+            };
             let v = &style.visuals;
-            image_util::with_text(ctx, part, &notes, (v.text_color(), v.panel_fill))
+            let ground = match back {
+                ImageBack::Screen => v.panel_fill,
+                ImageBack::White => egui::Color32::WHITE,
+                ImageBack::Clear | ImageBack::ClearScreen => egui::Color32::TRANSPARENT,
+            };
+            image_util::with_text(ctx, part, &notes, (v.text_color(), ground))
         };
         if copy {
             ctx.copy_image(part);
@@ -1637,6 +1653,7 @@ impl eframe::App for App {
             return self.flush_fx(ctx);
         }
         self.doc_frame_start(ctx);
+        widgets::fig_nav::set_image_back(ctx, self.c.s.image_back);
         self.logic(ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.serve_asks(ctx);
@@ -1653,6 +1670,7 @@ impl eframe::App for App {
         }
         self.handle_late_input(ctx);
         self.show_dialogs(ctx);
+        self.c.s.image_back = widgets::fig_nav::image_back(ctx);
         self.tour_frame(ctx);
         self.flush_fx(ctx);
         widgets::soft_kbd::end_frame(ctx);

@@ -251,6 +251,8 @@ pub(crate) struct ExportSet {
     pub note_size: usize,
     /// 寸法の小数の桁
     pub note_digits: usize,
+    /// SVG・PNG の地を透明にする
+    pub transparent: bool,
     /// PNG を、動きに沿った連番にする
     pub series: bool,
     /// 動画の動きの名前（文書に無ければ最初の動き）
@@ -271,6 +273,7 @@ impl Default for ExportSet {
             note_dims: false,
             note_size: 0,
             note_digits: lensbench_engine::layout::default_note_digits(),
+            transparent: false,
             series: false,
             motion: String::new(),
             frames: MOVIE_FRAMES,
@@ -298,6 +301,7 @@ impl ExportSet {
             },
             note_size: pos(self.note_size).map(|x| x as f64),
             note_digits: Some(self.note_digits),
+            transparent: self.transparent,
             movie: None,
         }
     }
@@ -396,6 +400,14 @@ impl ExportSet {
                     .labelled_by(lbl.id);
                     ui.end_row();
                     return;
+                }
+                if matches!(ext, "svg" | "png") {
+                    ui.label(tr("Background"));
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut self.transparent, false, tr("White"));
+                        ui.radio_value(&mut self.transparent, true, tr("Transparent"));
+                    });
+                    ui.end_row();
                 }
                 ui.label(tr("Notes"));
                 ui.horizontal(|ui| {

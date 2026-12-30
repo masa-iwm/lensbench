@@ -1169,6 +1169,30 @@ fn layout_export_writes_formats() {
             json!({ "file": f.display().to_string(), "notes": "all", "note_digits": 9 })
         )
         .contains("note_digits"));
+    // 背景: 透明なら SVG に地の四角を書かない（切り抜きの `<mask>` の中の白い四角は地ではない）。知らない背景は誤り
+    let mut ground = |b: &str| {
+        sv.call(
+            "layout_export",
+            json!({ "file": f.display().to_string(), "background": b }),
+        );
+        let svg = std::fs::read_to_string(&f).unwrap();
+        let mut masks = 0;
+        let white = svg.lines().any(|l| {
+            masks += l.matches("<mask").count();
+            let ground = masks == 0 && l.contains(r#"fill="white""#);
+            masks -= l.matches("</mask>").count();
+            ground
+        });
+        white
+    };
+    assert!(!ground("transparent"));
+    assert!(ground("white"));
+    assert!(sv
+        .error(
+            "layout_export",
+            json!({ "file": f.display().to_string(), "background": "red" })
+        )
+        .contains("background red"));
     assert!(sv
         .error(
             "layout_export",

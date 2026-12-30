@@ -82,6 +82,7 @@ lensbench layout   system.zmx --out layout.svg --out layout.png --out lens.glb -
 lensbench drawing  system.zmx -o drawings.html --tolerance tol.json   # 特注の要素の ISO 10110 の図面（球面でない面の式・係数と矢高の表）
 lensbench report   project.json -o report.html                       # プリスクリプション・レンズ・部品表・カーディナルポイント・解析の図を 1 つの HTML に（印刷で PDF）
 lensbench layout   project.json --notes all --out layout.svg --out layout.dxf   # 品の名前・型番の引き出し線と主な間隔の寸法線を書く
+lensbench layout   project.json --background transparent --out layout.svg --out layout.png   # 背景を透明に
 lensbench layout   project.json --whole-rays --out layout.svg    # 途中でケラレる光線を描かない（除いた数は --json の hidden_rays_2d）
 lensbench layout   project.json --beam-paths all --out paths.svg     # BS の経路を重ねて描く（--states・.zmx は --cfgs も）
 lensbench zmx      project.json --beam-paths all --out paths.zmx     # 経路ごとに 1 コンフィグの .zmx

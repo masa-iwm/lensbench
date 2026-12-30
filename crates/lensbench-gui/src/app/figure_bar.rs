@@ -3,6 +3,8 @@
 
 use super::export_menu::{copy_items, LAYOUT_EXPORT_FORMATS, LAYOUT_MOVIE};
 use super::*;
+use lensbench_gui_base::image_back::ImageBack;
+use lensbench_gui_kit::widgets::fig_nav;
 use lensbench_gui_model::plane::turn_hint;
 
 /// 帯がこれより狭ければ「表示の設定」を印だけにする
@@ -69,6 +71,7 @@ impl Core {
             if let Some(d) = &self.d.layout_data {
                 ui.weak(tr("Copy"));
                 shot = copy_items(ui, || d.json(), true);
+                fig_nav::image_back_menu(ui);
                 ui.separator();
             }
             export = ui
@@ -82,7 +85,9 @@ impl Core {
             }
         });
         r.response.accessible_name(tr("More for the layout"));
-        if shot {
+        if shot && fig_nav::image_back(ui.ctx()) != ImageBack::Screen {
+            self.d.p.combo_view.copy = true;
+        } else if shot {
             self.shot = Some((id, true, "layout".into()));
             image_util::request_screenshot(ui.ctx());
         }

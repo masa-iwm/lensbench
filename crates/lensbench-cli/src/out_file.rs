@@ -2,7 +2,7 @@
 //!
 //! 計算の前に確かめる（[`Cmd::check_outputs`]）。長い計算の後で断ると結果が失われる。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lensbench_core::System;
 use lensbench_formats::zmx::merit::MeritRow;
@@ -165,4 +165,20 @@ impl Cmd {
         };
         others.iter().try_for_each(|o| keep_input(input, o))
     }
+}
+
+/// レイアウトの書き出し先ごとの形式（拡張子から）
+pub(crate) fn layout_formats(
+    out: &[PathBuf],
+) -> Result<Vec<lensbench_export::LayoutFormat>, AppError> {
+    out.iter()
+        .map(|p| {
+            lensbench_export::LayoutFormat::from_path(p).ok_or_else(|| {
+                AppError::usage(format!(
+                    "{}: the extension must be svg, png, dxf, gltf, glb, obj, stl, step or stp",
+                    p.display()
+                ))
+            })
+        })
+        .collect()
 }

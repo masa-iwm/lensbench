@@ -387,6 +387,9 @@ enum Cmd {
         /// Decimals of the dimensions
         #[arg(long)]
         note_digits: Option<usize>,
+        /// Background of svg and png: white or transparent (over white, a transparent file looks the same as a white one)
+        #[arg(long, default_value = "white")]
+        background: d2::Background,
         /// Make a movie along this motion of the project, from one end of its table to the other: an animated GIF that plays there and back (gif), or numbered images (png: name_001.png, ...)
         #[arg(long)]
         motion: Option<String>,
@@ -847,6 +850,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
             notes,
             note_size,
             note_digits,
+            background,
             motion,
             frames,
             fps,
@@ -881,6 +885,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 notes,
                 note_size,
                 note_digits,
+                background,
             };
             let (mut o2, o3) = draw
                 .options(l.sel.overlay().any())
@@ -909,17 +914,7 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 return Ok((c.json, v));
             }
             // 拡張子を先に確かめ、2D 用と 3D 用の場面を要るものだけ作る
-            let fmts = out
-                .iter()
-                .map(|p| {
-                    lensbench_export::LayoutFormat::from_path(p).ok_or_else(|| {
-                        AppError::usage(format!(
-                            "{}: the extension must be svg, png, dxf, gltf, glb, obj, stl, step or stp",
-                            p.display()
-                        ))
-                    })
-                })
-                .collect::<Result<Vec<_>, AppError>>()?;
+            let fmts = out_file::layout_formats(&out)?;
             if l.unfold && fmts.iter().any(|f| !f.is_2d()) {
                 return Err(AppError::usage("--unfold is only for 2D (svg, png, dxf)"));
             }

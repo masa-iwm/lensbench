@@ -76,6 +76,13 @@ pub(crate) fn add_notes(
     (notes.iter()).fold(l, |l, t| l.with_note(t, de::rect2(rect), &mut measure))
 }
 
+/// 図の地。画面の外に描き直すときは、紙の地のままにする
+pub(crate) fn ground(painter: &egui::Painter, rect: egui::Rect, vis: &egui::Visuals) {
+    if !lensbench_gui_kit::image_util::off_screen(painter.ctx()) {
+        painter.rect_filled(rect, 8.0, vis.extreme_bg_color);
+    }
+}
+
 pub(crate) fn paint_legend(painter: &egui::Painter, l: &Legend, vis: &egui::Visuals) {
     let back = de::rgba(vis.extreme_bg_color.gamma_multiply(0.93));
     let ink = de::rgba(theme::weak_text(vis));
@@ -105,7 +112,7 @@ pub(crate) fn show(
     let vis = ui.visuals().clone();
     let weak = theme::weak_text(&vis);
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 8.0, vis.extreme_bg_color);
+    ground(&painter, rect, &vis);
     let id = resp.id.with("lensbench-view3d");
     // 見る向きは egui の記憶に図ごとに持つ
     let mut cam: Cam = ui.data(|d| d.get_temp(id)).unwrap_or_default();
@@ -121,6 +128,7 @@ pub(crate) fn show(
     let opts = lensbench_gui_kit::widgets::NavOpts {
         full,
         arrows: false,
+        redraws: true,
         ..lensbench_gui_kit::widgets::NavOpts::FIGURE
     };
     let mut pz = lensbench_gui_kit::widgets::pan_zoom(ui, resp, opts);

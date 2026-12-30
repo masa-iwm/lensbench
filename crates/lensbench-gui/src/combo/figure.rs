@@ -52,6 +52,7 @@ fn panning(ui: &Ui, resp: &egui::Response) -> bool {
 fn navigate(ui: &mut Ui, inner: Rect, resp: &egui::Response, view: &mut View) {
     let opts = lensbench_gui_kit::widgets::NavOpts {
         full: true,
+        redraws: true,
         keys: view.sel.is_none() && view.dim.is_none() && view.edit.is_none(),
         ..lensbench_gui_kit::widgets::NavOpts::FIGURE
     };
@@ -64,8 +65,38 @@ fn navigate(ui: &mut Ui, inner: Rect, resp: &egui::Response, view: &mut View) {
     view.zoom.apply(&pz, de::rect2(inner));
 }
 
-/// 図を描き、クリック・ドラッグを扱う
+/// 図を描き、クリック・ドラッグを扱う。背景を選んだ画像の頼みがあれば、同じ見え方で画面の外にも描く
 pub(super) fn figure(
+    ui: &mut Ui,
+    rect: Rect,
+    resp: &egui::Response,
+    w: Option<Win>,
+    d: &LayoutData,
+    view: &mut View,
+    accent: Color32,
+) {
+    use lensbench_gui_kit::image_util::{halved, redraw_figure};
+    use lensbench_gui_kit::widgets::fig_nav;
+    if std::mem::take(&mut view.copy) {
+        fig_nav::request_shot(ui.ctx(), resp, true, fig_nav::image_back(ui.ctx()));
+    }
+    draw(ui, rect, resp, w, d, view, accent);
+    fig_nav::redraw_on(ui, resp, |back| {
+        // 3D の網の縁はなめらかに塗らないので、2 倍で描いて縮める
+        let fine = if d.d3.is_some() { 2.0 } else { 1.0 };
+        let ppp = ui.ctx().pixels_per_point() * fine;
+        let img = redraw_figure(ui, resp, back, ppp, |ui, resp| {
+            draw(ui, resp.rect, resp, w, d, &mut view.paper(), accent);
+        });
+        if fine > 1.0 {
+            halved(&img)
+        } else {
+            img
+        }
+    });
+}
+
+fn draw(
     ui: &mut Ui,
     rect: Rect,
     resp: &egui::Response,
@@ -131,7 +162,7 @@ pub(super) fn figure(
     let vis = ui.visuals().clone();
     let weak = theme::weak_text(&vis);
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 8.0, vis.extreme_bg_color);
+    crate::view3d::ground(&painter, rect, &vis);
     let mut legend = crate::view3d::legend(&painter, resp, rect, &d.configs, d.hidden_rays, weak);
     // 図の外・無限遠の点の断り（拡大・移動で変わらないよう、全体表示の写し方で見る）
     if let Some(f) = d2::fit(&layout2(d), de::rect2(rect), dv.is_empty(), legend.height) {

@@ -5,6 +5,7 @@ use super::{FigMenu, NavOpts, PanZoom};
 use egui::{Response, Ui};
 use lensbench_draw::nav::History;
 use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::image_back::ImageBack;
 use lensbench_gui_base::text::{WHEEL_HINT, WHEEL_HINT_SECS};
 
 /// スクロールの中の図で素のホイールを回した: 拡大の仕方を一瞬出す（[`paint_hint`]）
@@ -90,17 +91,53 @@ pub(super) fn context_menu(resp: &Response, opts: NavOpts, out: &mut PanZoom) {
             ui.add_enabled(on, egui::Button::new(t))
                 .on_disabled_hover_text(why)
         };
+        let back = if opts.redraws {
+            image_back(ui.ctx())
+        } else {
+            ImageBack::Screen
+        };
         if item(ui, tr("Copy image")).clicked() {
-            request_shot(ui.ctx(), resp, true);
+            request_shot(ui.ctx(), resp, true, back);
             ui.close();
         }
         if item(ui, tr("Save image…")).clicked() {
-            request_shot(ui.ctx(), resp, false);
+            request_shot(ui.ctx(), resp, false, back);
             ui.close();
+        }
+        if opts.redraws {
+            image_back_menu(ui);
         }
         if opts.graph && item(ui, tr("Copy data (CSV)")).clicked() {
             out.menu = Some(FigMenu::CopyData);
             ui.close();
+        }
+    });
+}
+
+fn image_back_id() -> egui::Id {
+    egui::Id::unique("lensbench-fig-image-back")
+}
+
+/// 描き直せる図の画像の背景（アプリに 1 つ。設定に覚えるのはアプリの側）
+pub fn image_back(ctx: &egui::Context) -> ImageBack {
+    ctx.data(|d| d.get_temp(image_back_id()))
+        .unwrap_or_default()
+}
+
+pub fn set_image_back(ctx: &egui::Context, back: ImageBack) {
+    ctx.data_mut(|d| d.insert_temp(image_back_id(), back));
+}
+
+/// 画像の背景を選ぶメニュー（今の選びを名前に出す）
+pub fn image_back_menu(ui: &mut Ui) {
+    let now = image_back(ui.ctx());
+    let name = format!("{}: {}", tr("Image background"), tr(now.label()));
+    crate::widgets::menu::menu_button(ui, name, |ui| {
+        for b in ImageBack::ALL {
+            let r = ui.radio(b == now, tr(b.label())).on_hover_text(tr(b.why()));
+            if r.clicked() {
+                set_image_back(ui.ctx(), b);
+            }
         }
     });
 }
@@ -169,6 +206,8 @@ pub struct FigShot {
     pub copy: bool,
     /// 写しを頼んだ
     pub requested: bool,
+    /// 背景。画面のとおりでなければ画面の写しは頼まず、図の側が [`redraw_on`] で描き直す
+    pub back: ImageBack,
     /// 画面の写しの代わりに、描き直した画像（[`redraw`]）
     pub drawn: Option<std::sync::Arc<egui::ColorImage>>,
 }
@@ -177,17 +216,29 @@ fn shot_id() -> egui::Id {
     egui::Id::unique("lensbench-fig-shot")
 }
 
-fn request_shot(ctx: &egui::Context, resp: &Response, copy: bool) {
+/// 図の画像を頼む（[`redraw_on`] で描き直せる図だけが、画面のとおりでない `back` を渡せる）
+pub fn request_shot(ctx: &egui::Context, resp: &Response, copy: bool, back: ImageBack) {
     let s = FigShot {
         fig: resp.id,
         owner: ctx.data(|d| d.get_temp(owner_id())).flatten(),
         rect: resp.rect,
         copy,
         requested: false,
+        back,
         drawn: None,
     };
     ctx.data_mut(|d| d.insert_temp(shot_id(), s));
     ctx.request_repaint();
+}
+
+/// この図の、背景を選んだ写しの頼みがあれば、`make` がその背景で描き直した画像を渡す（図を描いた後に毎フレーム呼ぶ）
+pub fn redraw_on(ui: &Ui, resp: &Response, make: impl FnOnce(ImageBack) -> egui::ColorImage) {
+    let back = pending_shot(ui.ctx())
+        .filter(|s| s.fig == resp.id)
+        .map_or(ImageBack::Screen, |s| s.back);
+    if back != ImageBack::Screen {
+        redraw(ui, resp, || make(back));
+    }
 }
 
 /// この図の写しの頼みがあれば、画面の写しを待たずに `make` で描き直した画像を渡す（図の操作の後に毎フレーム呼ぶ）。
@@ -216,7 +267,7 @@ pub(super) fn tick_shot(ui: &Ui, resp: &Response) -> bool {
         return false;
     };
     s.rect = resp.rect;
-    if !s.requested {
+    if !s.requested && s.back == ImageBack::Screen {
         s.requested = true;
         crate::image_util::request_screenshot(ui.ctx());
     }
@@ -295,6 +346,7 @@ mod tests {
             rect: egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(100.0, 50.0)),
             copy: true,
             requested: true,
+            back: ImageBack::Screen,
             drawn: None,
         };
         ctx.data_mut(|d| d.insert_temp(shot_id(), s));

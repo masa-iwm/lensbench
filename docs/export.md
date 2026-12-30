@@ -9,6 +9,10 @@
     対して。デフォルト 14、4〜200）、寸法の小数の桁は `--note-digits`（デフォルト 2、0〜6）。SVG は `<g id="notes">`（線）と `<g id="notes-text">`（文字）、
     DXF は NOTES の層の線と TEXT、PNG は同梱の等幅の字で書く。serve の `layout_export` の `notes`・`note_size`・`note_digits`、GUI の
     レイアウトの「…」→「レイアウトをエクスポート…」の「注記」、レポートの `--layout-notes` でも同じ
+  - 背景 `--background white|transparent`（SVG と PNG。動画の連番の PNG にも効く。デフォルトは白、DXF・3D・GIF には効かず、GIF はいつも白）: `transparent` は背景を塗らず、
+    レンズの塗りも半透明にする。白の上に重ねると、白で書いた物と同じ見た目になる。線と文字の色は白い背景の物のままなので、
+    暗い資料には、GUI の図の画像を「透明（画面の色のまま）」で写すか保存する（[レイアウト](gui.md)）。
+    serve の `layout_export` の `background`、GUI のエクスポートのウィンドウの「背景」でも同じ
   - 動画（`--motion 動き`）: プロジェクトの動き（[ズーム・フォーカス](project-file.md)の `motions`）の表の端から端までを、等間隔の `--frames`（デフォルト 30、2〜1000）コマの
     断面図にする。`-o zoom.gif` は行って戻る繰り返しの GIF（`--fps`、デフォルト 15、0.1〜50。刻みは 0.01 秒）、`-o zoom.png` は連番の画像 `zoom_001.png`・`zoom_002.png`・…
     （ほかの動画の道具で MP4 などにできる）。同じ名前の連番の画像が前からあれば、CLI と serve はほかの形式と同じく上書きし、GUI は枚数を示して確かめる。図の範囲と大きさは全部のコマで同じで、左下に位置を書く。ほかの動きと絞りは `--at` の位置のまま。

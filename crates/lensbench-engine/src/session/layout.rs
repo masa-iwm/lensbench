@@ -59,6 +59,9 @@ pub struct LayoutExportReq {
     pub note_size: Option<f64>,
     #[serde(default)]
     pub note_digits: Option<usize>,
+    /// SVG・PNG の地を透明にする（params の `background` は `white`・`transparent`）
+    #[serde(default)]
+    pub transparent: bool,
     /// 動きに沿った動画にする（file は gif か png の連番）
     #[serde(default)]
     pub movie: Option<Movie>,
@@ -253,6 +256,14 @@ impl LayoutExportReq {
             },
             note_size: opt_f64(p, "note_size")?,
             note_digits: opt_usize(p, "note_digits")?,
+            transparent: match p.get("background") {
+                None | Some(Value::Null) => false,
+                Some(Value::String(t)) => {
+                    let b: lensbench_export::d2::Background = t.parse().map_err(RpcErr::params)?;
+                    b == lensbench_export::d2::Background::Transparent
+                }
+                Some(_) => return Err(RpcErr::params("background must be white or transparent")),
+            },
             movie: match p.get("motion") {
                 None | Some(Value::Null) => None,
                 Some(Value::String(m)) => {
@@ -395,6 +406,11 @@ impl LayoutExportReq {
             notes: self.notes,
             note_size: self.note_size,
             note_digits: self.note_digits,
+            background: if self.transparent {
+                lensbench_export::d2::Background::Transparent
+            } else {
+                lensbench_export::d2::Background::White
+            },
         };
         let (mut o2, o3) = draw.options(self.layout.overlay().any())?;
         if flat && self.notes.labels {

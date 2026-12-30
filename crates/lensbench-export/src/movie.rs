@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::d2::{self, Options2D, Raster};
+use crate::d2::{self, Background, Options2D, Raster};
 use crate::scene::Scene;
 
 /// 動画の形式（ファイルの拡張子で決まる）
@@ -41,7 +41,12 @@ pub fn write(
             .map_err(lensbench_core::Error::io_at(p.display()))
     };
     if format == MovieFormat::Gif {
-        let w = gif(|| d2::frames(frames, o), fps)?;
+        // GIF は半透明を持てないので、地はいつも白
+        let o = Options2D {
+            background: Background::White,
+            ..o.clone()
+        };
+        let w = gif(|| d2::frames(frames, &o), fps)?;
         put(path, Ok(w))?;
         return Ok(vec![path.to_path_buf()]);
     }
@@ -50,7 +55,7 @@ pub fn write(
         .map(|(p, r)| {
             lensbench_core::par::check_cancel()?;
             let mut w = Vec::new();
-            put(&p, d2::write_raster(&mut w, &r).map(|()| w))?;
+            put(&p, d2::write_raster(&mut w, &r, o.background).map(|()| w))?;
             Ok(p)
         })
         .collect()

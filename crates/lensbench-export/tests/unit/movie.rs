@@ -1,7 +1,7 @@
 //! `lensbench_export::movie` の試験
 
 use lensbench_core::param::{Kind, Param};
-use lensbench_export::d2::Options2D;
+use lensbench_export::d2::{Background, Options2D};
 use lensbench_export::movie;
 use lensbench_export::scene::{self, Scene};
 use std::path::Path;
@@ -116,5 +116,51 @@ fn a_gif_plays_the_same_images_there_and_back() {
     assert_ne!(want[0].2, want[1].2);
     let e = movie::write(&dir.join("a.svg"), &frames, &o, 10.0).unwrap_err();
     assert!(e.to_string().contains("gif or png"), "{e}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// 透明な背景は連番の PNG に効き、白の上に重ねると白で書いた物と同じ。半透明を持てない GIF は、いつも白い地
+#[test]
+fn a_transparent_background_is_for_the_images_and_a_gif_stays_white() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let s = lensbench_formats::zmx::load(format!("{root}/tests/aim_wide/W2/system.zmx").as_ref())
+        .unwrap();
+    let frame = |t: &str| {
+        let sc = scene::build(&s, &Default::default()).unwrap();
+        (sc, t.to_string())
+    };
+    let frames = [frame("focus: 0 mm"), frame("focus: 1 mm")];
+    let dir = std::env::temp_dir().join(format!("lb-movie-clear-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, background| {
+        let o = Options2D {
+            width: 400,
+            background,
+            ..Default::default()
+        };
+        movie::write(&dir.join(name), &frames, &o, 10.0).unwrap()
+    };
+    let white = write("w.png", Background::White);
+    let clear = write("t.png", Background::Transparent);
+    for (w, t) in white.iter().zip(&clear) {
+        let f = std::io::BufReader::new(std::fs::File::open(t).unwrap());
+        let mut r = png::Decoder::new(f).read_info().unwrap();
+        let mut b = vec![0; r.output_buffer_size().unwrap()];
+        let i = r.next_frame(&mut b).unwrap();
+        assert_eq!(i.color_type, png::ColorType::Rgba);
+        let px = b[..i.buffer_size()].as_chunks::<4>().0;
+        assert!(px.iter().any(|p| p[3] == 0));
+        let (_, _, w) = png(w);
+        assert_eq!(w.len(), px.len());
+        for (w, p) in w.iter().zip(px) {
+            let a = f64::from(p[3]) / 255.0;
+            for k in 0..3 {
+                let over = f64::from(p[k]) * a + 255.0 * (1.0 - a);
+                assert!((over - f64::from(w[k])).abs() <= 1.0, "{p:?} {w:?}");
+            }
+        }
+    }
+    let gif = |b| std::fs::read(&write("a.gif", b)[0]).unwrap();
+    assert!(gif(Background::White) == gif(Background::Transparent));
     std::fs::remove_dir_all(&dir).unwrap();
 }

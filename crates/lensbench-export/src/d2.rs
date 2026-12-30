@@ -52,6 +52,26 @@ impl std::str::FromStr for ColorBy {
     }
 }
 
+/// 図の地（SVG と PNG。DXF に地は無い）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Background {
+    #[default]
+    White,
+    /// 地を塗らず、ガラスの塗りも透かす。白の上に重ねると [`Background::White`] と同じ見た目
+    Transparent,
+}
+
+impl std::str::FromStr for Background {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Background, String> {
+        match s.to_ascii_lowercase().as_str() {
+            "white" => Ok(Background::White),
+            "transparent" => Ok(Background::Transparent),
+            _ => Err(format!("background {s} must be white or transparent")),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Options2D {
     pub plane: Plane,
@@ -62,6 +82,7 @@ pub struct Options2D {
     pub segments: usize,
     /// 注記（品の名前・型番、空気の間隔・全長の寸法。None で書かない）
     pub notes: Option<crate::notes::Notes>,
+    pub background: Background,
 }
 
 impl Default for Options2D {
@@ -72,6 +93,7 @@ impl Default for Options2D {
             width: 1600,
             segments: 64,
             notes: None,
+            background: Background::White,
         }
     }
 }
@@ -321,6 +343,72 @@ pub fn num(v: f64) -> String {
     }
 }
 
+/// 白の上の色 `c` を、白の上に重ねると同じ色になるいちばん透ける色と不透明度に分ける
+fn see_through(c: Rgb) -> (Rgb, f64) {
+    let v = [c.0, c.1, c.2].map(|v| 255.0 - f64::from(v));
+    let a = v[0].max(v[1]).max(v[2]);
+    if a == 0.0 {
+        return (c, 0.0);
+    }
+    let [r, g, b] = v.map(|v| (255.0 * (1.0 - v / a)).round() as u8);
+    (Rgb(r, g, b), a / 255.0)
+}
+
+/// 高さ y の横線が多角形 q の中を通る区間（左から順に。偶奇規則）
+fn crossings(q: &[[f64; 2]], y: f64) -> Vec<[f64; 2]> {
+    let mut x: Vec<f64> = (q.iter().zip(q.iter().cycle().skip(1)))
+        .filter(|(a, b)| (a[1] <= y) != (b[1] <= y))
+        .map(|(a, b)| a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]))
+        .collect();
+    x.sort_by(f64::total_cmp);
+    x.as_chunks::<2>().0.to_vec()
+}
+
+/// 多角形 a と b の内側が重なるか（貼り合わせのように縁で接するだけなら false、同じ輪郭なら true）。両方のある高さを
+/// 横線で切り、eps より長く重なる所を探す
+fn overlap(a: &[[f64; 2]], b: &[[f64; 2]], eps: f64) -> bool {
+    const LINES: usize = 64;
+    let span = |v: &[[f64; 2]], i: usize| {
+        v.iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
+                (l.min(p[i]), h.max(p[i]))
+            })
+    };
+    let [(x0, x1), (y0, y1)] = [0, 1].map(|i| {
+        let ((a0, a1), (b0, b1)) = (span(a, i), span(b, i));
+        (a0.max(b0), a1.min(b1))
+    });
+    let both = |y: f64| {
+        let q = crossings(b, y);
+        (crossings(a, y).iter()).any(|p| q.iter().any(|q| p[1].min(q[1]) - p[0].max(q[0]) > eps))
+    };
+    x1 - x0 > eps
+        && y1 - y0 > eps
+        && (0..LINES).any(|k| both(y0 + (y1 - y0) * (k as f64 + 0.5) / LINES as f64))
+}
+
+/// 透かすガラスの塗りの下になる図形: 図形ごとに、後から上に塗るガラスの番号。白い地の図ではガラスの塗りは下の線を
+/// 隠すので、透かす図では下の図形のその所を切り抜く
+fn covered(v: &[Shape], eps: f64) -> Vec<Vec<usize>> {
+    let glass = |s: &Shape| s.layer == Layer::Lens && s.fill.is_some();
+    (v.iter().enumerate())
+        .map(|(j, s)| {
+            (v.iter().enumerate().skip(j + 1))
+                .filter(|(_, g)| glass(g) && overlap(&s.pts, &g.pts, eps))
+                .map(|(k, _)| k)
+                .collect()
+        })
+        .collect()
+}
+
+/// SVG の多角形・折れ線の points
+fn svg_points(s: &Shape) -> String {
+    let pts: Vec<String> = (s.pts.iter())
+        .map(|p| format!("{},{}", num(p[0]), num(-p[1])))
+        .collect();
+    pts.join(" ")
+}
+
 /// SVG（viewBox は mm、縦は上向きが正になるよう反転して書く）
 pub fn write_svg<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Result<()> {
     let (v, texts) = full(sc, o);
@@ -340,16 +428,37 @@ pub fn write_svg<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
         num(dh)
     )?;
     writeln!(w, "<title>{}</title>", xml_escape(&sc.name))?;
-    writeln!(
-        w,
+    let whole = format!(
         r#"<rect x="{}" y="{}" width="{}" height="{}" fill="white"/>"#,
         num(lo[0]),
         num(-hi[1]),
         num(dw),
         num(dh)
-    )?;
+    );
+    let clear = o.background == Background::Transparent;
+    let mut under = Vec::new();
+    if clear {
+        under = covered(&v, dw / px_w);
+        for (j, over) in under.iter().enumerate().filter(|(_, o)| !o.is_empty()) {
+            writeln!(
+                w,
+                r#"<mask id="under-{j}" maskUnits="userSpaceOnUse" x="{}" y="{}" width="{}" height="{}">{whole}"#,
+                num(lo[0]),
+                num(-hi[1]),
+                num(dw),
+                num(dh)
+            )?;
+            for &k in over {
+                let p = svg_points(&v[k]);
+                writeln!(w, r#"<polygon points="{p}" fill="black"/>"#)?;
+            }
+            writeln!(w, "</mask>")?;
+        }
+    } else {
+        writeln!(w, "{whole}")?;
+    }
     let mut cur: Option<Layer> = None;
-    for s in &v {
+    for (j, s) in v.iter().enumerate() {
         if cur != Some(s.layer) {
             if cur.is_some() {
                 writeln!(w, "</g>")?;
@@ -357,15 +466,18 @@ pub fn write_svg<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
             writeln!(w, r#"<g id="{}">"#, s.layer.name().to_ascii_lowercase())?;
             cur = Some(s.layer);
         }
-        let pts: Vec<String> = s
-            .pts
-            .iter()
-            .map(|p| format!("{},{}", num(p[0]), num(-p[1])))
-            .collect();
         let tag = if s.closed { "polygon" } else { "polyline" };
         let fill = match s.fill {
+            Some(c) if clear && s.layer == Layer::Lens => {
+                let (c, a) = see_through(c);
+                format!(r#"{}" fill-opacity="{}"#, c.hex(), num(a))
+            }
             Some(c) => c.hex(),
             None => "none".into(),
+        };
+        let mask = match under.get(j) {
+            Some(o) if !o.is_empty() => format!(r#" mask="url(#under-{j})""#),
+            _ => String::new(),
         };
         let dash = match s.dash {
             Some([on, off]) => format!(r#" stroke-dasharray="{} {}""#, num(on), num(off)),
@@ -373,8 +485,8 @@ pub fn write_svg<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
         };
         writeln!(
             w,
-            r#"<{tag} points="{}" fill="{fill}" stroke="{}" stroke-width="{}"{dash} vector-effect="non-scaling-stroke" stroke-linejoin="round"><title>{}</title></{tag}>"#,
-            pts.join(" "),
+            r#"<{tag} points="{}" fill="{fill}" stroke="{}" stroke-width="{}"{dash}{mask} vector-effect="non-scaling-stroke" stroke-linejoin="round"><title>{}</title></{tag}>"#,
+            svg_points(s),
             s.stroke.hex(),
             s.width,
             xml_escape(&s.name)
@@ -546,29 +658,46 @@ pub fn write_dxf<W: Write>(w: &mut W, sc: &Scene, o: &Options2D) -> std::io::Res
     g(w, 0, "EOF")
 }
 
-/// 画素の画像（RGB、白地）
+/// 画素の画像（RGBA、不透明度を掛けた色。白い地なら不透明度は 1 のまま）
 pub struct Raster {
     pub w: usize,
     pub h: usize,
-    pub px: Vec<[f32; 3]>,
+    pub px: Vec<[f32; 4]>,
 }
 
 impl Raster {
     fn blend(&mut self, x: i64, y: i64, c: Rgb, a: f32) {
+        let [r, g, b] = [c.0, c.1, c.2].map(|v| f32::from(v) / 255.0);
+        self.put(x, y, [r, g, b, 1.0], a);
+    }
+
+    /// 画素を割合 a だけ色 c（不透明度を掛けた色）に置き換える
+    fn put(&mut self, x: i64, y: i64, c: [f32; 4], a: f32) {
         if x < 0 || y < 0 || x >= self.w as i64 || y >= self.h as i64 || a <= 0.0 {
             return;
         }
         let a = a.min(1.0);
         let p = &mut self.px[y as usize * self.w + x as usize];
-        let cc = [c.0, c.1, c.2].map(|v| v as f32 / 255.0);
-        for i in 0..3 {
-            p[i] = p[i] * (1.0 - a) + cc[i] * a;
+        for i in 0..4 {
+            p[i] = p[i] * (1.0 - a) + c[i] * a;
         }
     }
 
     /// 多角形の塗りつぶし（偶奇規則、縦 4 段の副走査線で縁をなめらかに）
     #[doc(hidden)]
     pub fn fill(&mut self, pts: &[[f64; 2]], c: Rgb) {
+        let [r, g, b] = [c.0, c.1, c.2].map(|v| f32::from(v) / 255.0);
+        self.fill_with(pts, [r, g, b, 1.0]);
+    }
+
+    /// 透かして塗る（下にあった物は隠す。[`see_through`]）
+    fn fill_clear(&mut self, pts: &[[f64; 2]], c: Rgb) {
+        let (_, a) = see_through(c);
+        let [r, g, b] = [c.0, c.1, c.2].map(|v| (f64::from(v) / 255.0 - 1.0 + a) as f32);
+        self.fill_with(pts, [r, g, b, a as f32]);
+    }
+
+    fn fill_with(&mut self, pts: &[[f64; 2]], c: [f32; 4]) {
         const SUB: usize = 4;
         let n = pts.len();
         if n < 3 {
@@ -625,7 +754,7 @@ impl Raster {
             if touched {
                 for x in 0..self.w {
                     if cov[x] > 0.0 {
-                        self.blend(x as i64, y as i64, c, cov[x]);
+                        self.put(x as i64, y as i64, c, cov[x]);
                     }
                 }
             }
@@ -730,9 +859,23 @@ impl Raster {
     pub(crate) fn rgb8(&self) -> Vec<u8> {
         self.px
             .iter()
-            .flat_map(|p| p.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8))
+            .flat_map(|&[r, g, b, _]| [r, g, b].map(byte))
             .collect()
     }
+
+    /// PNG の RGBA（色は不透明度で割った値。不透明度を 8 bit に丸めた分は、白の上に重ねた色が変わらないように色へ入れる）
+    fn rgba8(&self) -> Vec<u8> {
+        let one = |&[r, g, b, a]: &[f32; 4]| {
+            let to = f32::from(byte(a)) / 255.0;
+            let one = |v: f32| if to > 0.0 { byte((v + to - a) / to) } else { 0 };
+            [one(r), one(g), one(b), byte(a)]
+        };
+        self.px.iter().flat_map(one).collect()
+    }
+}
+
+fn byte(v: f32) -> u8 {
+    (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 fn hack() -> Option<FontRef<'static>> {
@@ -847,18 +990,21 @@ fn raster(
     let w = o.width.max(16) as usize;
     let sc_px = w as f64 / (hi[0] - lo[0]);
     let h = ((hi[1] - lo[1]) * sc_px).round().max(1.0) as usize;
+    let clear = o.background == Background::Transparent;
     let mut r = Raster {
         w,
         h,
-        px: vec![[1.0; 3]; w * h],
+        px: vec![[if clear { 0.0 } else { 1.0 }; 4]; w * h],
     };
     let tr = |p: [f64; 2]| [(p[0] - lo[0]) * sc_px, (hi[1] - p[1]) * sc_px];
     // 線の太さは横幅 1600 px で 1 倍
     let k = (w as f64 / 1600.0).max(0.5);
     for s in &v {
         let pts: Vec<[f64; 2]> = s.pts.iter().map(|&p| tr(p)).collect();
-        if let Some(f) = s.fill {
-            r.fill(&pts, f);
+        match s.fill {
+            Some(f) if clear && s.layer == Layer::Lens => r.fill_clear(&pts, f),
+            Some(f) => r.fill(&pts, f),
+            None => {}
         }
         let n = pts.len();
         let m = if s.closed { n } else { n.saturating_sub(1) };
@@ -882,17 +1028,21 @@ fn raster(
     r
 }
 
-/// PNG（8 bit RGB）
+/// PNG（8 bit。白い地は RGB、透明な地は RGBA）
 pub fn write_png<W: Write>(w: W, sc: &Scene, o: &Options2D) -> std::io::Result<()> {
-    write_raster(w, &rasterize(sc, o))
+    write_raster(w, &rasterize(sc, o), o.background)
 }
 
-pub(crate) fn write_raster<W: Write>(w: W, r: &Raster) -> std::io::Result<()> {
+/// 画素を PNG に書く（back は描いたときの地）
+pub(crate) fn write_raster<W: Write>(w: W, r: &Raster, back: Background) -> std::io::Result<()> {
     let mut e = png::Encoder::new(w, r.w as u32, r.h as u32);
-    e.set_color(png::ColorType::Rgb);
+    let (kind, bytes) = match back {
+        Background::White => (png::ColorType::Rgb, r.rgb8()),
+        Background::Transparent => (png::ColorType::Rgba, r.rgba8()),
+    };
+    e.set_color(kind);
     e.set_depth(png::BitDepth::Eight);
     let mut wr = e.write_header().map_err(std::io::Error::other)?;
-    wr.write_image_data(&r.rgb8())
-        .map_err(std::io::Error::other)?;
+    wr.write_image_data(&bytes).map_err(std::io::Error::other)?;
     wr.finish().map_err(std::io::Error::other)
 }

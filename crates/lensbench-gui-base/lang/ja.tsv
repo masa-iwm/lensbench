@@ -2167,6 +2167,16 @@ Forward	進む
 Axis range…	軸の範囲…
 Copy image	画像をコピー
 Save image…	画像を保存…
+Image background	画像の背景
+As on screen	画面のとおり
+White	白
+Transparent	透明
+Transparent, screen colors	透明（画面の色のまま）
+The figure exactly as the screen shows it	画面に出ている図をそのまま写します
+Drawn in the colors of the light theme on white	白い背景に、明るいテーマの色で描きます
+Drawn in the colors of the light theme with no background, for white slides and documents	背景を付けずに、明るいテーマの色で描きます。白いスライドや文書に貼るときに
+Drawn in the colors of the current theme with no background. With the dark theme, for dark slides	背景を付けずに、今のテーマの色で描きます。暗いテーマなら、暗いスライドに貼るときに
+Background	背景
 Copy data (CSV)	データをコピー（CSV）
 Fit all	全体を表示
 Axis range	軸の範囲

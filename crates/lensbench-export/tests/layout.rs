@@ -3132,3 +3132,95 @@ fn a_part_that_can_not_be_copied_leaves_nothing_behind() {
     assert!(!t.contains("left over"));
     assert_eq!(check_step(&t), check_step(&simple));
 }
+
+/// 地を透明にした PNG を白の上に重ねると、白い地の PNG と丸めの差（1/255）しか違わない。貼り合わせ・注記・重なる
+/// レンズ（少しずらした重ね描き）でも同じ。白い地の PNG は RGB のまま
+#[test]
+fn a_transparent_background_looks_the_same_over_white() {
+    let one = || scene::build(&zmx("A0"), &Options::default()).unwrap();
+    let parts = |n: usize| (0..n).map(|k| (format!("s{k}"), one())).collect::<Vec<_>>();
+    let read = |sc: &scene::Scene, background: d2::Background| {
+        let o = Options2D {
+            width: 900,
+            notes: Some(Default::default()),
+            background,
+            ..Default::default()
+        };
+        let mut b = Vec::new();
+        d2::write_png(&mut b, sc, &o).unwrap();
+        let mut r = png::Decoder::new(std::io::Cursor::new(b))
+            .read_info()
+            .unwrap();
+        let mut px = vec![0; r.output_buffer_size().unwrap()];
+        let i = r.next_frame(&mut px).unwrap();
+        let mut svg = Vec::new();
+        d2::write_svg(&mut svg, sc, &o).unwrap();
+        (i.color_type, px, String::from_utf8(svg).unwrap())
+    };
+    for (n, dy) in [(1, 0.0), (3, 0.0), (3, 2.0)] {
+        let sc = scene::overlay(parts(n), [0.0, dy, 0.7 * dy]).unwrap();
+        let (kind, white, svg) = read(&sc, d2::Background::White);
+        assert_eq!(kind, png::ColorType::Rgb);
+        assert!(svg.contains(r#"fill="white""#) && !svg.contains("opacity"));
+        let (kind, clear, svg) = read(&sc, d2::Background::Transparent);
+        assert_eq!(kind, png::ColorType::Rgba);
+        let (mut empty, mut half) = (0, 0);
+        for (w, c) in white.chunks(3).zip(clear.chunks(4)) {
+            let a = f64::from(c[3]) / 255.0;
+            empty += usize::from(c[3] == 0);
+            half += usize::from(c[3] > 0 && c[3] < 255);
+            for i in 0..3 {
+                let over = f64::from(c[i]) * a + 255.0 * (1.0 - a);
+                // 丸めは、白い地の画素で 0.5、透明な地の色で 0.5 まで
+                assert!(
+                    (over - f64::from(w[i])).abs() <= 1.01,
+                    "{n} {dy}: {w:?} {c:?}"
+                );
+            }
+        }
+        assert!(empty > white.len() / 10 && half > 1000, "{empty} {half}");
+        // SVG: 地の四角は書かず、ガラスは半透明。後から塗るガラスに隠れる線は切り抜く（重なるときだけ）
+        let body = svg.rsplit("</mask>").next().unwrap();
+        assert!(!body.contains(r#"fill="white""#) && body.contains("fill-opacity"));
+        assert_eq!(svg.contains("<mask"), dy > 0.0, "{n} {dy}");
+    }
+}
+
+/// 透明な SVG: 輪郭がちょうど同じガラス（BS のキューブの 2 つのプリズムを横から見た図）は、下の物を切り抜いて、
+/// 半透明の塗りを 2 回重ねない
+#[test]
+fn a_transparent_svg_does_not_paint_the_same_outline_twice() {
+    let dir = format!("{ROOT}/examples/projects");
+    let txt = std::fs::read_to_string(format!("{dir}/P16_twyman_green.json")).unwrap();
+    let p = lensbench_project::Project::from_json(&txt).unwrap();
+    let env = lensbench_project::Env {
+        step_files: None,
+        base: dir.into(),
+        glass_dirs: vec![format!("{ROOT}/tests/glass").into()],
+        catalog: None,
+    };
+    let opts = lensbench_project::ExpandOpts {
+        path: Some("TR"),
+        ..Default::default()
+    };
+    let s = lensbench_project::expand(&p, &env, &opts).unwrap().system;
+    let sc = scene::build(&s, &Options::default()).unwrap();
+    let o = Options2D {
+        plane: d2::Plane::XZ,
+        background: d2::Background::Transparent,
+        ..Default::default()
+    };
+    let mut b = Vec::new();
+    d2::write_svg(&mut b, &sc, &o).unwrap();
+    let t = String::from_utf8(b).unwrap();
+    let glass: Vec<&str> = t.lines().filter(|l| l.contains("fill-opacity")).collect();
+    let outline = |l: &str| l.split('"').nth(1).unwrap().to_string();
+    let mut twice = 0;
+    for (i, a) in glass.iter().enumerate() {
+        if glass[i + 1..].iter().any(|b| outline(a) == outline(b)) {
+            twice += 1;
+            assert!(a.contains("mask="), "{a}");
+        }
+    }
+    assert!(twice > 0, "no two prisms with the same outline");
+}

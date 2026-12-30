@@ -126,6 +126,8 @@ pub(crate) struct View {
     pub edits: Vec<FigAct>,
     /// 経路の k 番目の要素に落とした機構部品（カタログの行）
     pub mech_drop: Option<(usize, LensRow)>,
+    /// 図の画像を、選んだ背景で写す（図の「…」から。次に図を描くときに頼む）
+    pub copy: bool,
 }
 
 /// 図・キーの編集
@@ -196,6 +198,22 @@ impl DropPart {
 }
 
 impl View {
+    /// 画面の外に描き直すときの見え方: 拡大・選択・出す物は同じで、操作の途中の物は持たない
+    fn paper(&self) -> View {
+        View {
+            sel: self.sel,
+            group: self.group.clone(),
+            show2: self.show2,
+            lead: self.lead,
+            dim: self.dim,
+            nav: self.nav,
+            zoom: self.zoom,
+            hl_surf: self.hl_surf,
+            solved: self.solved.clone(),
+            ..View::default()
+        }
+    }
+
     /// 要素 k の図の上の真ん中（速さの計測と試験の筋書きがポインタで押す）
     pub(crate) fn mid(&self, k: usize) -> Option<Pos2> {
         self.mids.get(k).copied().flatten()

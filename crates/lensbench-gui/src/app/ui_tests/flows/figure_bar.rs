@@ -269,6 +269,9 @@ fn flow_export_movie() {
         d.press(name);
         if ext == "png" {
             d.press("Numbered images along a motion");
+            d.press("Transparent");
+        } else {
+            assert!(!d.shown("Transparent"), "a GIF is always white");
         }
         assert!(d.shown("Number of frames"), "[export movie] {name}");
         crate::files::answer_next(Some(dir.join(format!("fig.{ext}"))));
@@ -281,6 +284,9 @@ fn flow_export_movie() {
     files.sort();
     let want = ["fig.gif", "fig_001.png", "fig_002.png", "fig_003.png"];
     assert_eq!(files, want, "{}", d.app().test_state());
+    // PNG の頭の 25 バイト目は色の種類（6 が RGBA）
+    let png = std::fs::read(dir.join("fig_002.png")).unwrap();
+    assert_eq!(png[25], 6, "the numbered images are transparent");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1186,4 +1192,136 @@ fn flow_object_distance_dimension() {
         d.settle();
     }
     assert_eq!(dist(&d), was);
+}
+
+impl Drive {
+    /// メニューの項目 `item` を押してから数フレームの間に写された画像。`screen` なら画面の写し（赤一色）も届ける
+    fn copy_image(&mut self, item: &str, screen: bool) -> Option<egui::ColorImage> {
+        let pos = self.find(item, None).center();
+        self.h.hover_at(pos);
+        self.h.step();
+        for k in 0..8 {
+            if k < 2 {
+                self.h.event(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: k == 0,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            if screen {
+                let size = self.h.ctx.content_rect().size() * self.h.ctx.pixels_per_point();
+                let size = [size.x.round() as usize, size.y.round() as usize];
+                let img = egui::ColorImage::filled(size, egui::Color32::RED);
+                lensbench_gui_kit::image_util::put_screenshot(&self.h.ctx, img.into());
+            }
+            self.h.step();
+            for c in &self.h.output().platform_output.commands {
+                if let egui::OutputCommand::CopyImage(i) = c {
+                    return Some(egui::ColorImage::clone(i));
+                }
+            }
+        }
+        None
+    }
+}
+
+/// 画像の背景: 初めは画面の写し。「透明」にすると、画面の写しを待たずに、図の大きさのまま透明な地に描いた画像になり、
+/// 白の上に重ねると「白」の画像と同じ。「画面の色のまま」は暗いテーマの色。右クリックと「…」のどちらの写しにも、2D・3D の
+/// どちらにも効き、選びは設定に残る
+#[test]
+fn flow_image_background() {
+    use egui::Color32;
+    let mut d = Drive::new("image background", open(P5));
+    let fig = d.app().c.d.p.combo_view.fig_rect.unwrap();
+    let ppp = d.h.ctx.pixels_per_point();
+    let size = [fig.width(), fig.height()].map(|v| (v * ppp).round());
+    // 何も無い所
+    let empty = fig.left_bottom() + egui::vec2(fig.width() * 0.4, -12.0);
+    let more = |d: &mut Drive, screen: bool| {
+        d.press("More for the layout");
+        let got = d.copy_image("Figure as image", screen);
+        d.settle();
+        got
+    };
+    let shot = more(&mut d, true).expect("the screen");
+    assert!(shot.pixels().iter().all(|p| *p == Color32::RED));
+    let choose = |d: &mut Drive, from: &str, to: &str| {
+        d.press("More for the layout");
+        d.press(&format!("Image background: {from}"));
+        d.press(to);
+        d.h.key_press(egui::Key::Escape);
+        d.h.key_press(egui::Key::Escape);
+        d.settle();
+    };
+    let clear = |i: &egui::ColorImage| i.pixels().iter().filter(|p| p.a() == 0).count();
+    let near = |a: &egui::ColorImage, b: &egui::ColorImage| {
+        (a.pixels().iter().zip(b.pixels())).all(|(a, b)| {
+            let p = a.to_array().into_iter().zip(b.to_array());
+            p.into_iter().all(|(a, b)| a.abs_diff(b) <= 1)
+        })
+    };
+    let mut now = "As on screen";
+    for plane in ["YZ", "3D"] {
+        d.press(plane);
+        d.settle();
+        let mut got = Vec::new();
+        for to in ["White", "Transparent", "Transparent, screen colors"] {
+            choose(&mut d, now, to);
+            now = to;
+            let a = more(&mut d, false).unwrap_or_else(|| panic!("{plane} {to}"));
+            assert_eq!(a.resolution().map(|v| v as f32), size, "{plane} {to}");
+            d.right_click_at(empty);
+            let b = d.copy_image("Copy image", false);
+            d.settle();
+            let b = b.unwrap_or_else(|| panic!("{plane} {to}: menu"));
+            assert!(
+                a.pixels() == b.pixels(),
+                "{plane} {to}: the two copies differ"
+            );
+            got.push(a);
+        }
+        let [white, light, screen] = &got[..] else {
+            unreachable!()
+        };
+        if let Ok(dir) = std::env::var("LB_TEST_IMAGES") {
+            for (n, i) in ["white", "clear", "screen"].iter().zip(&got) {
+                let b = lensbench_gui_kit::image_util::png_bytes(i).unwrap();
+                std::fs::write(format!("{dir}/{plane}-{n}.png"), b).unwrap();
+            }
+        }
+        assert!(white.pixels().iter().all(|p| p.a() == 255));
+        assert_eq!(white.pixels()[0], Color32::WHITE);
+        for i in [light, screen] {
+            assert!(clear(i) * 3 > i.pixels().len(), "{plane}: {}", clear(i));
+        }
+        let mut over = light.clone();
+        for p in over.pixels_mut() {
+            *p = Color32::WHITE.blend(*p);
+        }
+        assert!(near(&over, white), "{plane}: not the same over white");
+        assert!(!near(light, screen), "{plane}: the theme is not used");
+        assert!(d.app().c.shot.is_none());
+    }
+    let kept = serde_json::to_string(&d.app().c.s).unwrap();
+    let kept: crate::app::Settings = serde_json::from_str(&kept).unwrap();
+    assert_eq!(kept.image_back.label(), now);
+    // 画面のとおりへ戻すと、また画面の写し
+    choose(&mut d, now, "As on screen");
+    assert!(more(&mut d, true).is_some_and(|i| i.pixels()[0] == Color32::RED));
+}
+
+/// 書き出しの窓の背景: SVG・PNG にだけ出て、選んだ物が頼みに入る
+#[test]
+fn flow_export_background() {
+    let mut d = Drive::new("export background", open(P5));
+    d.figure_more("Export the layout…");
+    d.press("DXF (2D)");
+    assert!(!d.shown("Transparent"), "DXF has no background");
+    d.press("PNG (2D)");
+    d.press("Transparent");
+    let s = &d.app().c.s.export;
+    assert!(s.req(Default::default(), "a.png".into()).transparent);
+    d.press("White");
+    assert!(!d.app().c.s.export.transparent);
 }

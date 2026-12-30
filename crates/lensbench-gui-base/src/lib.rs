@@ -24,6 +24,7 @@ pub mod choices;
 pub mod colors;
 pub mod frame;
 pub mod i18n;
+pub mod image_back;
 pub mod links;
 pub mod num;
 pub mod on_screen;

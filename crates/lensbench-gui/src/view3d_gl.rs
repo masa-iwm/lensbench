@@ -91,6 +91,9 @@ pub(crate) fn install(cc: &eframe::CreationContext<'_>) {
 
 /// GPU で描けるなら共通の状態
 pub(crate) fn get(ctx: &egui::Context) -> Option<Arc<Mutex<Gl3d>>> {
+    if lensbench_gui_kit::image_util::off_screen(ctx) {
+        return None;
+    }
     ctx.data(|d| d.get_temp(state_id()))
 }
 

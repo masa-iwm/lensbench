@@ -173,6 +173,8 @@ pub struct Draw {
     pub note_size: Option<f64>,
     /// 寸法の小数の桁（None で既定）
     pub note_digits: Option<usize>,
+    /// SVG・PNG の地
+    pub background: d2::Background,
 }
 
 /// 2D の注記に書くもの
@@ -325,6 +327,7 @@ impl Default for Draw {
             notes: NoteSel::default(),
             note_size: None,
             note_digits: None,
+            background: d2::Background::White,
         }
     }
 }
@@ -371,6 +374,7 @@ impl Draw {
                         ..d
                     }
                 }),
+                background: self.background,
             },
             mesh::Options3D {
                 segments,

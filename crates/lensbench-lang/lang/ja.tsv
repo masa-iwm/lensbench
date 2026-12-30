@@ -2548,6 +2548,7 @@ Draw mechanical parts with the detailed shape of their fetched STEP (3D glTF, OB
 Notes on the 2D drawing (svg, png, dxf): labels (block ids, catalog part numbers and mechanical part names with leader lines, projects only), dims (air spaces and total track as dimension lines), comma-separated, or all	2D の図（svg・png・dxf）の注記: labels（ブロックの id・カタログの型番・機構部品の名前を引き出し線で。プロジェクトだけ）、dims（空気の間隔と全長を寸法線で）をカンマ区切りで、または all
 Text height of the notes [px] (for a 1600 px wide drawing)	注記の文字の高さ [px]（幅 1600 px の図で）
 Decimals of the dimensions	寸法の小数の桁数
+Background of svg and png: white or transparent (over white, a transparent file looks the same as a white one)	svg・png の背景: white（白）か transparent（透明。白の上に重ねると、白で書いた物と同じ見た目）
 Make a movie along this motion of the project, from one end of its table to the other: an animated GIF that plays there and back (gif), or numbered images (png: name_001.png, ...)	プロジェクトのこの動きに沿って、表の端から端までの動画にする: 行って戻る GIF（gif）か、連番の画像（png: name_001.png、…）
 Number of frames from one end to the other (default 30)	端から端までのコマの数（デフォルト 30）
 Frames per second of the GIF (default 15)	GIF の 1 秒のコマ数（デフォルト 15）
@@ -2791,6 +2792,8 @@ the project has no beams	プロジェクトに光束がありません
 every beam is analyze: false (give all to include them)	光束がすべて analyze: false です（含めるには all を渡してください）
 no beam {n} ({names})	光束 {n} はありません（{names}）
 notes {w} must be labels, dims, all or none	注記 {w} は labels・dims・all・none のどれかです
+background {s} must be white or transparent	背景 {s} は white・transparent のどちらかです
+background must be white or transparent	background は white・transparent のどちらかです
 note_size must be {}..{} px (got {v})	note_size は {}〜{} px です（{v}）
 note_digits must be 0..{NOTE_DIGITS} (got {v})	note_digits は 0〜{NOTE_DIGITS} です（{v}）
 --notes can't be used when configurations are overlaid	状態を重ねて描くときは --notes を使えません

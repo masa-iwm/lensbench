@@ -1,5 +1,7 @@
 //! 画面の写しの切り出しと PNG
 
+use lensbench_gui_base::image_back::ImageBack;
+
 /// 画面の写し（ColorImage）の矩形 r（画面の点）を切り出す
 fn crop_image(img: &egui::ColorImage, r: egui::Rect, ppp: f32) -> Option<egui::ColorImage> {
     let [w, h] = img.resolution();
@@ -86,9 +88,10 @@ pub fn render(
     size: egui::Vec2,
     ppp: f32,
     back: egui::Color32,
-    mut body: impl FnMut(&egui::Ui),
+    mut body: impl FnMut(&mut egui::Ui),
 ) -> egui::ColorImage {
     let page = egui::Context::default();
+    page.data_mut(|d| d.insert_temp(page_id(), true));
     page.set_fonts(ctx.fonts(|f| f.definitions().clone()));
     let mut raw = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
@@ -126,6 +129,77 @@ pub fn render(
         }
     }
     img
+}
+
+fn page_id() -> egui::Id {
+    egui::Id::unique("lensbench-off-screen-page")
+}
+
+/// [`render`] の紙の上に描いているか（地は紙の色なので、図は自分の地を塗らない。GPU でも描けない）
+pub fn off_screen(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(page_id())).unwrap_or(false)
+}
+
+/// 図 `resp` を、同じ大きさで画面の外に描き直した画像（背景 `back`、1 点を `ppp` 画素に）。`draw` には、色を決めた ui と、
+/// 図の覚え（見る向きなど）を写した同じ番号の図を渡す。ポインタは無い
+pub fn redraw_figure(
+    ui: &egui::Ui,
+    resp: &egui::Response,
+    back: ImageBack,
+    ppp: f32,
+    mut draw: impl FnMut(&mut egui::Ui, &egui::Response),
+) -> egui::ColorImage {
+    let ctx = ui.ctx();
+    let vis = if back.light() {
+        ctx.style_of(egui::Theme::Light).visuals.clone()
+    } else {
+        ui.visuals().clone()
+    };
+    let memory = ctx.data(|d| d.clone());
+    let size = resp.rect.size();
+    let clear = egui::Color32::TRANSPARENT;
+    let img = render(ctx, size, ppp, clear, |ui| {
+        ui.data_mut(|d| {
+            *d = memory.clone();
+            d.insert_temp(page_id(), true);
+        });
+        *ui.visuals_mut() = vis.clone();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let resp = ui.interact(rect, resp.id, egui::Sense::hover());
+        draw(ui, &resp);
+    });
+    // 白い地は、透明な地に描いた物を白の上に重ねて作る（2 つの見た目が必ず同じになる）
+    if back == ImageBack::White {
+        return over(img, egui::Color32::WHITE);
+    }
+    img
+}
+
+/// 画像を不透明な地 `back` の上に重ねる
+fn over(mut img: egui::ColorImage, back: egui::Color32) -> egui::ColorImage {
+    for p in img.pixels_mut() {
+        *p = back.blend(*p);
+    }
+    img
+}
+
+/// 縦横とも半分の画像（2 倍で描いた物の縁をなめらかにする）
+pub fn halved(img: &egui::ColorImage) -> egui::ColorImage {
+    let [w, h] = img.resolution();
+    let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
+    let at = |x: usize, y: usize| img.pixels()[y.min(h - 1) * w + x.min(w - 1)].to_array();
+    let mut px = Vec::with_capacity(nw * nh);
+    for y in 0..nh {
+        for x in 0..nw {
+            let q = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(i, j)| at(2 * x + i, 2 * y + j));
+            let [r, g, b, a] = std::array::from_fn(|c| {
+                let sum: u16 = q.iter().map(|p| u16::from(p[c])).sum();
+                ((sum + 2) / 4) as u8
+            });
+            px.push(egui::Color32::from_rgba_premultiplied(r, g, b, a));
+        }
+    }
+    egui::ColorImage::new([nw, nh], px)
 }
 
 /// 三角形 1 つを `img` に塗る。隣り合う三角形の境の画素は、どちらか片方だけが塗る（半透明の色が 2 度重ならない）
@@ -205,7 +279,11 @@ pub fn png_bytes(img: &egui::ColorImage) -> Result<Vec<u8>, String> {
         enc.set_color(png::ColorType::Rgba);
         enc.set_depth(png::BitDepth::Eight);
         let mut w = enc.write_header().map_err(|e| e.to_string())?;
-        let raw: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_array()).collect();
+        let raw: Vec<u8> = img
+            .pixels()
+            .iter()
+            .flat_map(|c| c.to_srgba_unmultiplied())
+            .collect();
         w.write_image_data(&raw).map_err(|e| e.to_string())?;
     }
     Ok(buf)
@@ -339,7 +417,7 @@ mod tests {
             let half = Color32::from_rgba_premultiplied(100, 0, 0, 128);
             let size = egui::vec2(60.0, 40.0);
             let r = egui::Rect::from_min_max(egui::pos2(10.0, 10.0), egui::pos2(50.0, 30.0));
-            let draw = |ui: &egui::Ui| {
+            let draw = |ui: &mut egui::Ui| {
                 ui.painter().rect_filled(r, 0.0, half);
             };
             out = Some(render(
@@ -359,6 +437,24 @@ mod tests {
                 assert_eq!(at(x, y), Color32::from_rgb(100, 0, 100), "{x} {y}");
             }
         }
+    }
+
+    /// PNG の色は不透明度で割った値（半透明の所が暗くならない）。半分にした画像は、透明な所の色を混ぜない
+    #[test]
+    fn half_transparent_pixels_keep_their_color() {
+        let half = Color32::from_rgba_premultiplied(100, 0, 0, 128);
+        let img = ColorImage::new([2, 1], vec![half, Color32::TRANSPARENT]);
+        let png = png_bytes(&img).unwrap();
+        let mut r = png::Decoder::new(std::io::Cursor::new(png))
+            .read_info()
+            .unwrap();
+        let mut px = vec![0; r.output_buffer_size().unwrap()];
+        r.next_frame(&mut px).unwrap();
+        assert_eq!(px[..8], [199, 0, 0, 128, 0, 0, 0, 0]);
+        let img = ColorImage::new([2, 2], [Color32::RED, Color32::TRANSPARENT].repeat(2));
+        let small = halved(&img);
+        assert_eq!(small.resolution(), [1, 1]);
+        assert_eq!(small.pixels()[0].to_srgba_unmultiplied(), [255, 0, 0, 128]);
     }
 
     /// 文は絵の下に、折り返して全部入る。絵はそのまま

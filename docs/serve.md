@@ -236,7 +236,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `layout_export`
 
-- params: `file`（エクスポートするファイル。形式は拡張子で `svg`・`png`・`dxf`・`gltf`・`glb`・`obj`・`stl`・`step`・`stp`）と `layout` と同じ引数（状態の重ね描き・`offset` も）。2D の形式は `plane` の面（`3d` なら `yz`）、3D の形式は 3D の場面（`unfold` は無視）。`color`（デフォルトは重ね描きなら `cfg`、ほかは `field`）・`width`（PNG の横幅 px、デフォルト 1600）・`segments`（周方向・面の線の分割数、デフォルト 64）・`rings`（3D の半径方向の分割数、デフォルト 16）・`tube`（3D の光線の管の半径 mm）・`mech_detail`（true で機構部品を取った品の STEP の形で書く。3D の形式は三角形、STEP は元の立体を写す）・`notes`（2D の注記: `"labels,dims"`・`"all"`・`"none"`）・`note_size`（文字の高さ px、4〜200）・`note_digits`（寸法の小数の桁、0〜6）。CLI の `layout -o` と同じエクスポート
+- params: `file`（エクスポートするファイル。形式は拡張子で `svg`・`png`・`dxf`・`gltf`・`glb`・`obj`・`stl`・`step`・`stp`）と `layout` と同じ引数（状態の重ね描き・`offset` も）。2D の形式は `plane` の面（`3d` なら `yz`）、3D の形式は 3D の場面（`unfold` は無視）。`color`（デフォルトは重ね描きなら `cfg`、ほかは `field`）・`width`（PNG の横幅 px、デフォルト 1600）・`segments`（周方向・面の線の分割数、デフォルト 64）・`rings`（3D の半径方向の分割数、デフォルト 16）・`tube`（3D の光線の管の半径 mm）・`mech_detail`（true で機構部品を取った品の STEP の形で書く。3D の形式は三角形、STEP は元の立体を写す）・`notes`（2D の注記: `"labels,dims"`・`"all"`・`"none"`）・`note_size`（文字の高さ px、4〜200）・`note_digits`（寸法の小数の桁、0〜6）・`background`（SVG・PNG（動画の連番も）の背景 `"white"`・`"transparent"`、デフォルト `"white"`。GIF はいつも白）。CLI の `layout -o` と同じエクスポート
 - `motion`（動きの名前）を与えると、その動きに沿った断面図の動画を `file`（`gif` か、連番にする `png`）に書く（連番の画像も、前からあれば上書きする）。`frames`（片道のコマの数、デフォルト 30）・`fps`（GIF の 1 秒のコマ数、デフォルト 15）。ほかの動きと絞りは今の位置（`at` があればそれ）のまま、図の範囲は全部のコマで同じ。result は `written`（最初のファイル）・`files`（書いたファイルの並び）・`format`・`frames`・`notes`
 - result: `written`（パス）・`format`・`solids`（立体の数）・`rays`（光線の数）・`hidden_rays`（`whole_rays` のとき、除いた光線の数）・`notes`（状態を当てられなかった説明、STEP に写した品の長さを mm に直せなかった実体など）。GUI のレイアウトのエクスポート
 

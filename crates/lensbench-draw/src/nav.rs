@@ -81,6 +81,8 @@ pub struct NavOpts {
     pub keys: bool,
     /// グラフ（右クリックのメニューに「軸の範囲」と「データを写す」を出す）
     pub graph: bool,
+    /// 画像を画面の外で描き直せる図（右クリックのメニューに「画像の背景」を出す）
+    pub redraws: bool,
 }
 
 impl NavOpts {
@@ -91,6 +93,7 @@ impl NavOpts {
         arrows: true,
         keys: true,
         graph: false,
+        redraws: false,
     };
 }
 
