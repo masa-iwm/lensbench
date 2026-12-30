@@ -205,6 +205,8 @@ pub(super) fn links(raw: &Raw, sf: &[Surface], after: &[AfterPick]) -> Vec<Picku
         for (&p, &(src, sc, off, from)) in &r.ppar {
             let Ok(i) = u8::try_from(p) else { continue };
             let has = |j: usize, w: Kind| match w {
+                // Extended Polynomial の PARM 1・2 は形に効かない（x の断面があるのは Biconic だけ）
+                Kind::Parm(_) if sf[j].typ() == SurfType::BiconicXy => sf[j].x_section().is_some(),
                 Kind::Parm(i) => surf_parm(&sf[j], i).is_some(),
                 _ => true,
             };

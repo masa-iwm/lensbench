@@ -165,6 +165,10 @@ fn shown(key: &str) -> bool {
         key,
         "zern_coef"
             | "zern_norm"
+            | "bic_cx"
+            | "bic_kx"
+            | "xy_coef"
+            | "xy_norm"
             | "comment"
             | "r"
             | "t"

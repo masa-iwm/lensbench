@@ -11,6 +11,8 @@
 
 use std::collections::BTreeMap;
 
+use lensbench_core::param::Kind;
+use lensbench_core::pickup::pick_kind_parse;
 use lensbench_core::solves::{solve_kind_parse, SOLVE_KINDS};
 use serde_json::{json, Value};
 
@@ -18,15 +20,17 @@ use crate::i18n::{tr, trf};
 use crate::table_io::full;
 
 /// 量 what の列の名前: 曲率半径は `c`（ピックアップの先は曲率）、材料は `dn`（`disp` は組にして扱う）、ほかはそのまま
-/// （`t`・`semi`・`mech`・`k`・`coating`・`p1`…）。列にならない量は None
+/// （`t`・`semi`・`mech`・`k`・`coating`・`p1`・`x2y1`…）。列にならない量は None
 pub fn quantity(what: &str) -> Option<&str> {
     match what {
         "r" => Some("c"),
         "c" | "t" | "dn" | "semi" | "mech" | "k" | "coating" => Some(what),
-        w => w
-            .strip_prefix('p')
-            .is_some_and(|n| n.parse::<u8>().is_ok())
-            .then_some(w),
+        w => {
+            let parm = |w: &str| w.strip_prefix('p').is_some_and(|n| n.parse::<u8>().is_ok());
+            // XY 多項式の項（x2y1）
+            let xy = |w| matches!(pick_kind_parse(w), Ok(Kind::Xy(_)));
+            (parm(w) || xy(w)).then_some(w)
+        }
     }
 }
 

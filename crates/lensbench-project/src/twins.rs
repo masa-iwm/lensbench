@@ -15,6 +15,8 @@ fn shape_kinds(a: &Surface, b: &Surface) -> Vec<Kind> {
     v.extend(
         (0..=u8::MAX)
             .filter(|&i| a.parm(i).is_some() && b.parm(i).is_some())
+            // x の断面を別に持たないバイコーニックは、x が y に従う（つなぐと断面が分かれる）
+            .filter(|_| a.typ() != SurfType::BiconicXy || a.x_section().is_some())
             .map(Kind::Parm),
     );
     // Zernike の項の係数・XY 多項式の項（PARM でなく項の並びに持つので別に）。まだ無い項も変数にできるので、置ける数の全部を結ぶ

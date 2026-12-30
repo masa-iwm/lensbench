@@ -3,7 +3,7 @@
 //! 種類・曲率半径・厚さ・ガラス・膜・半径・コーニック・面タイプのパラメータ・ソルブ・ピックアップ・絞り・無視は
 //! 面の表で変える（OpticStudio の Lens Data のように。屈折率のずれ dn・分散の変化 disp・複屈折はガラスのセルの [...]）。
 //! ここは表に出ない面タイプの非球面と、
-//! 開口（種類と数）・面の前後の傾き偏心（5 つの数と順序）の専用の欄、Zernike の項の表と、面タイプの形のデータ（Grid Sag・Binary 2・
+//! 開口（種類と数）・面の前後の傾き偏心（5 つの数と順序）の専用の欄、Zernike の項の表、バイコーニックの断面と XY 多項式の項の表と、面タイプの形のデータ（Grid Sag・Binary 2・
 //! Cylinder Fresnel・GRIN・利用者定義の面）を JSON で。
 //! 値は serve の `surface_data` で読み、「全項目（JSON）」では面のデータをそのまま書き換えられる。書き換えは [`Act`] で GUI に返す。
 //!
@@ -248,6 +248,58 @@ fn zern_ui(ui: &mut Ui, z: &Value) -> Map<String, Value> {
     out
 }
 
+/// バイコーニックの面のデータ d の欄（x の向きの断面・正規化半径・項の係数）。変えた値を、面の値の名前で
+fn biconic_ui(
+    ui: &mut Ui,
+    bufs: &mut HashMap<String, String>,
+    d: &Value,
+    b: sf::Biconic,
+    err: &mut Option<String>,
+) -> Map<String, Value> {
+    let mut out = Map::new();
+    let mut own = b.own;
+    if check(ui, &mut own, sf::own_x_label()).changed() {
+        out.insert("bic_free".into(), own.into());
+    }
+    if b.own {
+        let mut r = b.rx;
+        if num_row(ui, tr("X radius"), None, &mut r, " mm", Step::Digits).changed() {
+            out.extend(sf::rx_value(r));
+        }
+        let mut k = b.kx;
+        if num_row(ui, tr("X conic"), None, &mut k, "", Step::Digits).changed() {
+            out.insert("bic_kx".into(), k.into());
+        }
+    }
+    let mut n = b.norm;
+    let name = tr("Normalization radius");
+    // 正規化半径は 0 にできない
+    if num_row(ui, name, None, &mut n, " mm", Step::Digits).changed() && n > 0.0 {
+        out.insert("xy_norm".into(), n.into());
+    }
+    for t in sf::XyText::ALL {
+        let new = row_marked(
+            ui,
+            t.label(),
+            t.hint(),
+            |_| {},
+            |ui, _| text_field(ui, bufs, t.id(), t.label(), t.text(d)),
+        );
+        match new.as_deref().map(|x| t.read(d, x)) {
+            Some(Ok(m)) => out.extend(m),
+            Some(Err(e)) => *err = Some(e),
+            None => {}
+        }
+    }
+    for (i, mut x) in b.coef.into_iter().enumerate() {
+        let name = lensbench_docedit::names::xy_name(i);
+        if num_row(ui, &name, None, &mut x, " mm", Step::Sag).changed() {
+            out.extend(sf::xy_with(d, i, x));
+        }
+    }
+    out
+}
+
 /// 複屈折材の板の欄（入口: mode・結晶軸、出口）。変えたら面のデータの bire の値
 pub(crate) fn bire_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
     let was = Bire::of(cur);
@@ -354,6 +406,12 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
     if let Some(z) = sf::zern(d) {
         section(ui, "surf-zern", tr("Zernike terms"), true, |ui| {
             data.extend(zern_ui(ui, z));
+        });
+    }
+    if let Some(b) = sf::biconic(d) {
+        let title = tr("Biconic + XY polynomial");
+        section(ui, "surf-biconic", title, true, |ui| {
+            data.extend(biconic_ui(ui, bufs, d, b, &mut err));
         });
     }
     section(ui, "surf-aperture", tr("Aperture"), true, |ui| {

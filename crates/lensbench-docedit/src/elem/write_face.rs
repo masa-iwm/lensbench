@@ -81,6 +81,8 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
         },
         "type" => v.as_str().is_some_and(|t| write_type(row, t)),
         k if k.starts_with("zern_") && row.is_zernike() => write_zern(row, k, v, sign),
+        k if row.is_biconic() && k.starts_with("bic_") => write_x_section(row, k, v, sign),
+        k if row.is_biconic() && k.starts_with("xy_") => write_xy(row, k, v, sign),
         _ => false,
     }
 }
@@ -151,11 +153,11 @@ fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
 }
 
 /// 値 field を書くと、同じ面の前の上書き old が要らなくなるか（材料を替えると、前の材料の数だけの上書きも。面の種類を
-/// 替えると、前の種類の Zernike の項の上書きも）
+/// 替えると、前の種類の Zernike の項・x の向きの断面・XY 多項式の上書きも）
 pub(crate) fn replaced(field: &str, old: &str) -> bool {
     old == field
         || (field == "material" && MODEL_NUMS.contains(&old))
-        || (field == "type" && old.starts_with("zern_"))
+        || (field == "type" && ["zern_", "bic_", "xy_"].iter().any(|p| old.starts_with(p)))
 }
 
 /// Zernike の項の値 key（`zern_` の名前）を面の行に書く（項の無い行には項を作る。正規化半径は 0 のままでは組めない）
@@ -214,16 +216,83 @@ fn write_zern(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
     true
 }
 
-/// 面の種類 t（.zmx の名前）を面の行に書く。書けるのは、Zernike の面にするときと Zernike の面をやめるときの、
-/// 土台（標準面・偶数次非球面）が行に書ける種類だけ。Zernike の項の値は続けて書く（[`write_zern`]）
+/// バイコーニックの面の x の向きの断面の値 key（`bic_` の名前）を面の行に書く（断面の無い行では、もう一方の値は y の向き
+/// の値から始める）
+fn write_x_section(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
+    let c = if row.radius != 0.0 {
+        1.0 / row.radius
+    } else {
+        0.0
+    };
+    let of = |b: &Value| {
+        let num = |k: &str| b.get(k).and_then(Value::as_f64);
+        let cx = num("cx").or_else(|| num("radius_x").filter(|r| *r != 0.0).map(|r| 1.0 / r));
+        [cx.unwrap_or(0.0), num("conic_x").unwrap_or(0.0)]
+    };
+    let [mut cx, mut kx] = row.more.get("biconic").map_or([c, row.conic], of);
+    match (key, v.as_f64(), v.as_bool()) {
+        // y の向きと同じ
+        ("bic_free", _, Some(false)) => {
+            set_more(row, "biconic", None);
+            return true;
+        }
+        ("bic_free", _, Some(true)) => {}
+        ("bic_cx", Some(x), _) => cx = sign * x + 0.0,
+        ("bic_kx", Some(x), _) => kx = x,
+        _ => return false,
+    }
+    set_more(row, "biconic", Some(json!({ "cx": cx, "conic_x": kx })));
+    true
+}
+
+/// XY 多項式の値 key（`xy_` の名前）を面の行に書く（項の無い行には項を作る。正規化半径は書くまでクリア半径）
+fn write_xy(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
+    use lensbench_core::biconic::XyPoly;
+    let semi = if row.semi > 0.0 { row.semi } else { 1.0 };
+    let now = match row.more.get("xy") {
+        None => XyPoly::new(semi, Vec::new()),
+        Some(p) => serde_json::from_value(p.clone()).map_err(|e| e.to_string()),
+    };
+    let Ok(now) = now else {
+        return false;
+    };
+    let new = match (key, v, v.as_f64()) {
+        ("xy_norm", _, Some(x)) => XyPoly::new(x, now.coef().to_vec()),
+        ("xy_coef", Value::Array(a), _) => {
+            let Some(a) = a.iter().map(Value::as_f64).collect::<Option<Vec<f64>>>() else {
+                return false;
+            };
+            // 反転した玉では、見ている形は y 軸のまわりに 180° 回した形
+            XyPoly::new(now.norm(), a).map(|mut p| {
+                if sign < 0.0 {
+                    p.negate();
+                    p.mirror_x();
+                }
+                p
+            })
+        }
+        _ => return false,
+    };
+    let Some(v) = new.ok().and_then(|p| serde_json::to_value(p).ok()) else {
+        return false;
+    };
+    set_more(row, "xy", Some(v));
+    true
+}
+
+/// 面の種類 t（.zmx の名前）を面の行に書く。書けるのは、Zernike・バイコーニックの面にするときとやめるときの、
+/// 土台（標準面・偶数次非球面）が行に書ける種類だけ。項の値は続けて書く（[`write_zern`]・[`write_xy`]）
 fn write_type(row: &mut SurfRow, t: &str) -> bool {
     let plain = row.more.get("shape").is_none();
+    let terms = row.is_zernike() || row.is_biconic();
     let shape = match t {
         "SZERNSAG" => "zernike_standard",
         "FZERNSAG" => "zernike_fringe",
-        "STANDARD" | "EVENASPH" if row.is_zernike() => {
-            set_more(row, "shape", None);
-            set_more(row, "zernike", None);
+        "BICONICXY" => "biconic_xy",
+        "STANDARD" | "EVENASPH" if terms => {
+            for k in ["shape", "zernike", "biconic", "xy"] {
+                set_more(row, k, None);
+            }
             if t == "STANDARD" {
                 set_more(row, "asph", None);
             } else {
@@ -233,12 +302,17 @@ fn write_type(row: &mut SurfRow, t: &str) -> bool {
         }
         _ => return false,
     };
-    if !plain && !row.is_zernike() {
+    if !plain && !terms {
         return false;
     }
     if row.more.get("shape").and_then(Value::as_str) != Some(shape) {
-        // 前の順の係数は、新しい種類の値を書くまで残さない
-        set_more(row, "zernike", None);
+        // 前の種類・前の順の係数は、新しい種類の値を書くまで残さない
+        for k in ["zernike", "biconic", "xy"] {
+            set_more(row, k, None);
+        }
+        if shape == "biconic_xy" {
+            set_more(row, "asph", None);
+        }
     }
     set_more(row, "shape", Some(json!(shape)));
     true

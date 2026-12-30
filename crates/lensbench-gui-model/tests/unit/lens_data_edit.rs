@@ -407,13 +407,13 @@ fn typed_solves_and_pickups_become_operations() {
         scale: "-1",
         offset: "4",
     };
-    let of = |col| pickup_ops(3, col, &p).unwrap();
+    let of = |col| pickup_ops(3, (col, "STANDARD"), &p).unwrap();
     let nums = |v: &serde_json::Value| (v["scale"].as_f64(), v["offset"].as_f64());
     assert_eq!(nums(&of(Col::T)[0]), (Some(-1.0), Some(4.0)));
     assert_eq!(nums(&of(Col::R)[0]), (Some(-1.0), Some(0.0)));
     let glass = of(Col::Material);
     assert_eq!((glass.len(), nums(&glass[1])), (2, (Some(1.0), Some(0.0))));
-    assert!(pickup_ops(3, Col::T, &PickText::default()).is_err());
+    assert!(pickup_ops(3, (Col::T, "STANDARD"), &PickText::default()).is_err());
     let r = Row {
         pickups: ["t", "dn", "disp"].map(|w| (w.into(), "1".into())).into(),
         ..Default::default()

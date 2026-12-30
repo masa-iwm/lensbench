@@ -131,3 +131,43 @@ fn serde_terms() {
         assert!(serde_json::from_str::<XyPoly>(bad).is_err(), "{bad}");
     }
 }
+
+/// アナモルフィック非球面の係数からの項は、定義の式の値と合い、逆に係数へ戻る（p が ±1・1 を超えるときも）。ほかの項があれば戻らない
+#[test]
+fn even_asphere_coefficients_become_terms() {
+    let a = [1e-4, 2e-6, 0.0, -3e-10, 0.0, 0.0, 0.0, 1e-18];
+    let p = XyPoly::from_even_asph(7.0, &a).unwrap();
+    for (x, y) in [(0.0, 3.0), (1.0, 2.0), (-3.0, 0.5), (4.0, -5.0)] {
+        let r2: f64 = x * x + y * y;
+        let want: f64 = a.iter().zip(1..).map(|(a, n)| a * r2.powi(n)).sum();
+        let z = p.eval(x, y).0;
+        assert!((z - want).abs() < 1e-13 * want.abs(), "{z} {want}");
+    }
+    assert!(XyPoly::from_even_asph(7.0, &[0.0; 8])
+        .unwrap()
+        .coef()
+        .is_empty());
+}
+
+#[test]
+fn anamorphic_coefficients_become_terms() {
+    let rp = [[2e-6, 0.3], [-4e-9, -1.0], [3e-12, 1.0], [5e-15, 1.8]];
+    let p = XyPoly::from_anamorphic(7.0, &rp).unwrap();
+    for (x, y) in [(1.0, 2.0), (-3.0, 0.5), (4.0, -5.0)] {
+        let want: f64 = (rp.iter().zip(2..))
+            .map(|([r, p], n)| r * ((1.0 - p) * x * x + (1.0 + p) * y * y).powi(n))
+            .sum();
+        let z = p.eval(x, y).0;
+        assert!((z - want).abs() < 1e-14 * (1.0 + want.abs()), "{z} {want}");
+    }
+    let back = p.to_anamorphic().unwrap();
+    for (a, b) in back.iter().flatten().zip(rp.iter().flatten()) {
+        assert!((a - b).abs() <= 1e-10 * b.abs(), "{back:?}");
+    }
+    let mut a = p.coef().to_vec();
+    a[term_index(1, 1)] = 1e-6;
+    assert!(XyPoly::new(7.0, a).unwrap().to_anamorphic().is_none());
+    let mut a = p.coef().to_vec();
+    a[term_index(2, 2)] *= 1.001;
+    assert!(XyPoly::new(7.0, a).unwrap().to_anamorphic().is_none());
+}

@@ -13,7 +13,7 @@ use lensbench_project::doc_ops::{diff, DocOp};
 use lensbench_project::Project;
 use serde_json::{Map, Value};
 
-use super::{solved_reason, Row, Zern};
+use super::{solved_reason, Biconic, Row, Zern};
 
 /// 経路に沿った要素 k の種類（文書 doc のブロックから）
 pub fn kind_in<'a>(doc: &'a Project, map: &'a FaceMap) -> impl Fn(usize) -> Option<ElemKind> + 'a {
@@ -33,7 +33,7 @@ pub fn route(
     map.route(j, fields, &solved, &kind_in(doc, map))
 }
 
-/// 面 row の種類を Zernike に替える変更 fields に、形の値（[`Row::set_type`]）を足す
+/// 面 row の種類を Zernike・バイコーニックに替える変更 fields に、形の値（[`Row::set_type`]）を足す
 fn with_shape(row: Option<&Row>, fields: &mut Map<String, Value>) -> Result<(), String> {
     let (Some(r), Some(t)) = (row, fields.get("type").and_then(Value::as_str)) else {
         return Ok(());
@@ -43,7 +43,8 @@ fn with_shape(row: Option<&Row>, fields: &mut Map<String, Value>) -> Result<(), 
     }
     let mut r = r.clone();
     r.set_type(t)?;
-    for (k, v) in r.zern.iter().flat_map(Zern::fields) {
+    let zern = r.zern.iter().flat_map(Zern::fields);
+    for (k, v) in zern.chain(r.bic.iter().flat_map(Biconic::fields)) {
         fields.entry(k).or_insert(v);
     }
     Ok(())

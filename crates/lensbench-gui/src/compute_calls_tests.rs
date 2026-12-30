@@ -201,6 +201,10 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::solves::solve_kind_parse", "決まり"),
     ("lensbench_core::solves::SOLVE_KINDS", "決まり"),
     ("lensbench_core::freeform::ZernSag", "型"),
+    ("lensbench_core::biconic::XyPoly", "型"),
+    ("lensbench_core::biconic::MAX_TERMS", "決まり"),
+    ("lensbench_core::biconic::term_index", "決まり"),
+    ("lensbench_core::biconic::term_powers", "決まり"),
     ("lensbench_core::freeform::is_freeform", "決まり"),
     ("lensbench_core::freeform::zern_nm", "決まり"),
     // マクロの文の誤りを編集中に示す（読むだけで走らせない）

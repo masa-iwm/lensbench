@@ -53,7 +53,10 @@ pub fn doc_sys(
     };
     Sys {
         surfs: rows.iter().map(surf).collect(),
-        terms: rows.iter().map(|r| r.asph.len()).collect(),
+        terms: rows
+            .iter()
+            .map(|r| r.bic.as_ref().map_or(r.asph.len(), |b| b.coef.len()))
+            .collect(),
         models: (rows.iter().enumerate())
             .filter(|(_, r)| MatKind::of(&r.material) == MatKind::Model)
             .map(|(j, _)| j)

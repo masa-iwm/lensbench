@@ -471,6 +471,18 @@ fn state_changes(
     }
 }
 
+/// XY 多項式の項の並び [[i, j, a], …] を {項の名前: a} に（書式でなければ None）
+fn xy_terms(v: &Value) -> Option<Value> {
+    let term = |t: &Value| {
+        let [i, j, a] = t.as_array()?.as_slice() else {
+            return None;
+        };
+        Some((format!("x{}y{}", i.as_u64()?, j.as_u64()?), a.clone()))
+    };
+    let m: Option<serde_json::Map<String, Value>> = v.as_array()?.iter().map(term).collect();
+    m.map(Value::Object)
+}
+
 /// 違う葉を受け取る関数（場所、前、後）
 type Leaf<'a> = dyn FnMut(&[String], Option<&Value>, Option<&Value>) + 'a;
 
@@ -480,6 +492,12 @@ fn leaf_changes(a: Option<&Value>, b: Option<&Value>, path: &mut Vec<String>, f:
     let b = b.filter(|x| !x.is_null());
     if a == b {
         return;
+    }
+    // XY 多項式の項は、並びの番号でなく項ごとに
+    if let ([.., k, t], Some(x), Some(y)) = (path.as_slice(), a, b) {
+        if let (true, Some(x), Some(y)) = (k == "xy" && t == "terms", xy_terms(x), xy_terms(y)) {
+            return leaf_changes(Some(&x), Some(&y), path, f);
+        }
     }
     match (a, b) {
         (Some(Value::Object(x)), Some(Value::Object(y))) => {
@@ -574,10 +592,13 @@ fn block_leaf(
         let b = lensbench_project::doc_ops::find_block(&p.blocks, id)?;
         let (i, flip) = match (f, rest) {
             ("zernike", _) => table_zern(b, i, rest)?,
+            ("biconic" | "xy", _) => table_biconic(b, i, (f, rest))?,
             _ => table_face(b, i, f)?,
         };
         let f = match (f, rest) {
             ("zernike", [k, _]) if k == "coef" => "zern_coef",
+            ("biconic", [k]) if k != "conic_x" => "bic_cx",
+            ("xy", [k, _]) if k == "terms" => "xy_coef",
             _ => f,
         };
         let key = face_key(f);
@@ -586,6 +607,12 @@ fn block_leaf(
             ("asph", [_]) => field_label("asph", idx),
             ("zern_coef", [_, i]) => field_label("zern_coef", i.parse().ok()),
             ("zernike", [k]) => field_label(&format!("zern_{k}"), None),
+            ("bic_cx", [k]) if k == "radius_x" => tr("X radius").into(),
+            ("biconic", [_]) => field_label("bic_kx", None),
+            ("biconic", []) => tr("X section of its own").into(),
+            ("xy_coef", [_, name]) => name.clone(),
+            ("xy", [k]) if k == "norm" => field_label("xy_norm", None),
+            ("xy", _) => field_label("xy_coef", None),
             _ => face_part(key, rest),
         };
         let name = trf("surface {} {}", &[&(i + 1), &name]);
@@ -669,6 +696,25 @@ fn table_zern(b: &Block, i: usize, rest: &[String]) -> Option<(usize, f64)> {
     Some((at, if turned { -1.0 } else { 1.0 }))
 }
 
+/// 面の並びの i 番目の面の、x の向きの断面・XY 多項式の値（`biconic`・`xy` とその中の場所）の、[`table_face`]。裏返した玉では、
+/// 曲率と、x について偶の項の符号が逆
+fn table_biconic(b: &Block, i: usize, (f, rest): (&str, &[String])) -> Option<(usize, f64)> {
+    let (at, _) = table_face(b, i, f)?;
+    let odd_x = |name: &String| {
+        let x = name.trim_start_matches('x').split('y').next();
+        x.and_then(|x| x.parse().ok())
+            .is_some_and(|x: u32| x % 2 == 1)
+    };
+    let turned = match (f, rest) {
+        ("biconic", [k]) => k != "conic_x",
+        ("xy", [_, name]) => !odd_x(name),
+        _ => false,
+    };
+    let back = matches!(b, Block::Lens { reversed: true, .. });
+    let s = if turned && back { -1.0 } else { 1.0 };
+    Some((at, s))
+}
+
 /// 符号 s を掛けた値の字
 fn show_turned(v: Option<&Value>, s: f64) -> String {
     show_val(v.map(|v| with_sign(v.clone(), s)).as_ref())
@@ -743,6 +789,16 @@ fn parts_changed(f: &str, [a, b]: [Option<&Value>; 2]) -> Vec<(String, [Option<V
     if let ("before" | "after", Some(x), Some(y)) = (f, tilt_parts(a), tilt_parts(b)) {
         return inside(Some(x), Some(y));
     }
+    // 末尾の 0 を持たない並びなので、数を揃えて比べる
+    if let ("xy_coef", Some(Value::Array(x)), Some(Value::Array(y))) = (f, a, b) {
+        let n = x.len().max(y.len());
+        let fill = |a: &[Value]| {
+            let mut a = a.to_vec();
+            a.resize(n, 0.0.into());
+            Some(Value::Array(a))
+        };
+        return inside(fill(x), fill(y));
+    }
     // 係数の並びは変わった番号ごと（数が変われば全部）
     if let ("asph" | "zern_coef", Some(Value::Array(_)), Some(Value::Array(_))) = (f, a, b) {
         return inside(a.cloned(), b.cloned());
@@ -814,7 +870,7 @@ fn face_part(f: &str, path: &[String]) -> String {
                 None => head.into(),
             }
         }
-        ("asph" | "zern_coef", Some(i)) => field_label(f, i.parse().ok()),
+        ("asph" | "zern_coef" | "xy_coef", Some(i)) => field_label(f, i.parse().ok()),
         _ => field_label(f, None),
     }
 }

@@ -283,8 +283,8 @@ fn zernike_terms_are_columns() {
     assert_eq!(mc_field(&r, Col::Par(9)), None);
     assert_eq!(config_param(&r, 3, Col::Par(16)).as_deref(), Some("3.z5"));
     assert_eq!(config_param(&r, 3, Col::Par(2)).as_deref(), Some("3.a4"));
-    assert_eq!(Col::Par(16).pick_what(), None);
-    assert_eq!(Col::Par(2).pick_what().as_deref(), Some("p2"));
+    assert_eq!(Col::Par(16).pick_what("SZERNSAG"), None);
+    assert_eq!(Col::Par(2).pick_what("SZERNSAG").as_deref(), Some("p2"));
     // Standard の順では同じ項が別の番号・大きさになる: Fringe の Z5（ρ² cos 2θ）は Noll の Z6（√6 ρ² cos 2θ）
     r.set("zern_coef", &f["zern_coef"]);
     r.set_type("SZERNSAG").unwrap();
@@ -298,12 +298,80 @@ fn zernike_terms_are_columns() {
     assert!(r.zern.is_none());
 }
 
+/// バイコーニックの面の列: x の向きの半径・円錐係数、正規化半径、項（少なくとも 4 次まで）。種類を替えた面は元の面と
+/// 同じ形で、x の値を書くまで x の向きは y と同じ
+#[test]
+fn biconic_and_xy_terms_are_columns() {
+    let mut r = Row {
+        r: 50.0,
+        k: -1.0,
+        semi: 8.0,
+        ..row_of("STANDARD")
+    };
+    r.set_type("BICONICXY").unwrap();
+    assert_eq!(par_count(&r), 17);
+    let label = |i| par_label("BICONICXY", i).unwrap().into_owned();
+    assert_eq!([label(4), label(5), label(10)], ["x1y0", "x0y1", "x2y1"]);
+    let shown: Vec<_> = (1..=4).map(|i| par_value(&r, i).unwrap()).collect();
+    assert_eq!(shown, [50.0, -1.0, 8.0, 0.0]);
+
+    // x の向きの値を書くと、もう一方は y の値から始まる
+    for (i, v) in [(1, 40.0), (10, 2e-4)] {
+        for (k, v) in par_fields(&r, i, v).unwrap() {
+            r.set(&k, &v);
+        }
+    }
+    let b = r.bic.clone().unwrap();
+    assert_eq!((b.x, b.norm), (Some([0.025, -1.0]), Some(8.0)));
+    assert_eq!(b.coef, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2e-4]);
+    assert_eq!(Col::Par(1).text(&r), "40");
+    // 平らな x の向き
+    assert_eq!(par_fields(&r, 1, 0.0).unwrap()["bic_cx"], json!(0.0));
+    assert!(par_fields(&r, 3, 0.0).is_err());
+    r.set("bic_free", &json!(false));
+    assert_eq!(par_value(&r, 1), Some(50.0));
+
+    // 状態の表の行・変数の名前・ピックアップの量
+    assert_eq!(mc_field(&r, Col::Par(1)), Some(("bic_cx", None)));
+    assert_eq!(mc_field(&r, Col::Par(3)), Some(("xy_norm", None)));
+    assert_eq!(mc_field(&r, Col::Par(10)), Some(("xy_coef", Some(6))));
+    let name = |i| config_param(&r, 3, Col::Par(i));
+    assert_eq!(name(1).as_deref(), Some("3.rx"));
+    assert_eq!(name(3), None);
+    assert_eq!(name(10).as_deref(), Some("3.x2y1"));
+    let pick = |i| Col::Par(i).pick_what(&r.typ);
+    assert_eq!(pick(2).as_deref(), Some("p2"));
+    assert_eq!(pick(3), None);
+    assert_eq!(pick(10).as_deref(), Some("x2y1"));
+    // 使っている次数の終わりまで出す。列に入りきらない項は右の設定で
+    r.set("xy_coef", &json!(vec![1e-3; 15]));
+    assert_eq!(par_count(&r), 23);
+    r.set("xy_coef", &json!(vec![1e-3; 230]));
+    assert_eq!((par_count(&r), xy_shown(230)), (48, 230));
+    r.set_type("STANDARD").unwrap();
+    assert!(r.bic.is_none());
+
+    // 偶数次非球面の係数は同じ形の項に直る（正規化半径 8、4e-6 r⁴）
+    let mut r = Row {
+        semi: 8.0,
+        asph: vec![0.0, 4e-6],
+        ..row_of("EVENASPH")
+    };
+    r.set_type("BICONICXY").unwrap();
+    let c = r.bic.unwrap().coef;
+    let at = |i, j| c[lensbench_core::biconic::term_index(i, j)] / (4e-6 * 8f64.powi(4));
+    assert_eq!(
+        (c.len(), [at(4, 0), at(2, 2), at(0, 4), at(3, 1)]),
+        (14, [1.0, 2.0, 1.0, 0.0])
+    );
+}
+
 /// 替えただけでは面にならない種類は、一覧に出さず、名前を打つと理由を出す。一覧の下に、出していない種類と理由
 #[test]
 fn types_that_need_data_cannot_be_chosen() {
     let all = list_choices(Col::Type, &[], &[], "", false);
     let has = |t: &str| all.iter().any(|x| x.0 == t);
-    assert!(has("SZERNSAG") && has("FZERNSAG") && has("TOROIDAL"));
+    assert!(has("SZERNSAG") && has("FZERNSAG") && has("TOROIDAL") && has("BICONICXY"));
     let foot = type_footer();
     for (t, _) in TYPE_NAMES {
         assert_eq!(has(t), type_off(t).is_none(), "{t}");

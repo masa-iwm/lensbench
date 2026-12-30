@@ -4,7 +4,7 @@
 //! `set` の値はブロックを光が進む向きの符号で書く。鏡の後の面では、曲率（`radius`・`c`・`toroid`・`biconic`）と非球面・Zernike・XY 多項式の係数は
 //! `sc`、厚さは `st` を掛けた値が系の面の値になる（展開が鏡の後の面を裏返すのと同じ）。`null` は既定へ戻す。
 
-use lensbench_core::biconic::XyPoly;
+use lensbench_core::biconic::{XSection, XyPoly};
 use lensbench_core::surface as cs;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -115,6 +115,28 @@ pub(crate) fn fill_parts(new: &mut Value, old: &Value) {
 pub fn zern_fields(v: &Value) -> Vec<(&'static str, Value)> {
     let of = |(k, f): &(&str, &'static str)| Some((*f, v.get(*k)?.clone()));
     ZERNIKE.iter().filter_map(of).collect()
+}
+
+/// 面のデータ（`surface_data`）のバイコーニックの項目 key（`x` か `xy`）の値 v を、面の値の名前と値に（null は、x の向きが
+/// y と同じ・項が無い）
+pub fn biconic_fields(key: &str, v: &Value) -> Result<Map<String, Value>, String> {
+    let bad = |e: serde_json::Error| format!("{key}: {e}");
+    let out = match (key, v) {
+        ("x", Value::Null) => json!({ "bic_free": false }),
+        ("x", v) => {
+            let x: XSection = serde_json::from_value(v.clone()).map_err(bad)?;
+            json!({ "bic_free": true, "bic_cx": x.c, "bic_kx": x.k })
+        }
+        (_, Value::Null) => json!({ "xy_coef": [] }),
+        (_, v) => {
+            let p: XyPoly = serde_json::from_value(v.clone()).map_err(bad)?;
+            json!({ "xy_norm": p.norm(), "xy_coef": p.coef() })
+        }
+    };
+    Ok(match out {
+        Value::Object(m) => m,
+        _ => Map::new(),
+    })
 }
 
 fn num(k: &str, v: &Value) -> Result<f64, String> {

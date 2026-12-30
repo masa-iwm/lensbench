@@ -90,6 +90,7 @@ pub fn state_changes_shape(
         "nd" | "vd" | "dpgf" => owns(kind) || owns("material"),
         _ => (["asph", "shape", "toroid"].into_iter())
             .chain(ZERN_FIELDS)
+            .chain(["bic_free", "bic_cx", "bic_kx", "xy_norm", "xy_coef"])
             .any(owns),
     }
 }

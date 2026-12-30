@@ -428,7 +428,7 @@ pub(super) fn width_of(ui: &Ui, text: &str, col: Col) -> f32 {
         true => egui::TextStyle::Monospace,
         false => egui::TextStyle::Body,
     };
-    let extra = match col.has_extra() {
+    let extra = match col.has_extra("") {
         true => EXTRA_W + ui.spacing().item_spacing.x,
         false => 0.0,
     };
@@ -531,7 +531,7 @@ fn value_cell(
         }
         // セルの右端の [...]: ソルブ・ピックアップ（とガラスの追加設定）の欄を開く。
         // ソルブ・ピックアップがあれば S・P（OpticStudio のセルの右の小さな欄のように）
-        if col.has_extra() {
+        if col.has_extra(&r.typ) {
             let show = solved.is_some() || is_cur || hover;
             let can = ro.is_none() && show;
             let (rect, b) = ui.allocate_exact_size(

@@ -491,6 +491,12 @@ impl FaceMap {
                 fields.insert(k.into(), v);
             }
         }
+        // バイコーニックの x の向きの断面と XY 多項式も
+        for k in ["x", "xy"] {
+            if let (false, Some(v)) = (m.is_end(j), fields.remove(k)) {
+                fields.extend(lensbench_project::surface_edit::biconic_fields(k, &v)?);
+            }
+        }
         // 物体面・像面はプロジェクトの object・image と物体距離
         if m.is_end(j) {
             if fields.get("material").is_some_and(is_mirror_name) {

@@ -12,6 +12,7 @@ use super::*;
 use egui_kittest::kittest::by;
 
 mod areas;
+mod biconic;
 mod board;
 mod card_names;
 mod cards;

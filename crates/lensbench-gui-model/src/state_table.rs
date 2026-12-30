@@ -55,6 +55,10 @@ pub const FACE_FIELDS: &[(&str, bool)] = &[
     ("asph", true),
     ("zern_coef", true),
     ("zern_norm", false),
+    ("bic_cx", false),
+    ("bic_kx", false),
+    ("xy_coef", true),
+    ("xy_norm", false),
     ("semi", false),
     ("ignore", false),
     ("material", false),
@@ -117,7 +121,7 @@ impl Item {
             Item::Place(..) => Step::Offset,
             Item::Face(f) if f.field == "t" => Step::Gap,
             Item::Face(f) if f.field.starts_with(CB_FIELD) => Step::Offset,
-            Item::Face(f) if f.field == "zern_coef" => Step::Sag,
+            Item::Face(f) if matches!(f.field.as_str(), "zern_coef" | "xy_coef") => Step::Sag,
             _ => Step::Digits,
         }
     }

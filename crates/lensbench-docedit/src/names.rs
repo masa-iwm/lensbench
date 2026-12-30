@@ -60,6 +60,12 @@ pub fn ap_field_label(k: &str) -> &'static str {
     tr(name)
 }
 
+/// XY 多項式の i 番目（0 から）の項の名前（変数の名前と同じ。x² y なら x2y1）
+pub fn xy_name(i: usize) -> String {
+    let (x, y) = lensbench_core::biconic::term_powers(i);
+    format!("x{x}y{y}")
+}
+
 /// 面の値の名前の表示（idx は並びの値の何番目か）
 pub fn field_label(field: &str, idx: Option<usize>) -> String {
     let field = field.strip_prefix(CB_FIELD).unwrap_or(field);
@@ -78,7 +84,8 @@ pub fn field_label(field: &str, idx: Option<usize>) -> String {
         ("bic_cx", _) => tr("X curvature").into(),
         ("bic_kx", _) => tr("X conic").into(),
         ("xy_norm", _) => tr("XY polynomial normalization radius").into(),
-        ("xy_coef", _) => tr("XY polynomial coefficients").into(),
+        ("xy_coef", Some(i)) => xy_name(i),
+        ("xy_coef", None) => tr("XY polynomial coefficients").into(),
         ("r", _) => tr("radius").into(),
         ("t", _) => tr("thickness").into(),
         ("k", _) => tr("conic").into(),

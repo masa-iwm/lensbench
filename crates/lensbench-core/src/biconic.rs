@@ -112,6 +112,13 @@ pub fn term_powers(k: usize) -> (u32, u32) {
     ((n - j) as u32, j as u32)
 }
 
+/// m 番目だけが rp の、アナモルフィック係数の並び
+fn only(m: usize, rp: [f64; 2]) -> Vec<[f64; 2]> {
+    let mut v = vec![[0.0; 2]; m];
+    v.push(rp);
+    v
+}
+
 impl XyPoly {
     /// 係数の並び（[`term_index`] の順）から。正規化半径・係数が数でない、項が多すぎるときは誤り
     pub fn new(norm: f64, mut coef: Vec<f64>) -> Result<XyPoly, String> {
@@ -156,6 +163,72 @@ impl XyPoly {
             coef[k] = a;
         }
         XyPoly::new(norm, coef)
+    }
+
+    /// アナモルフィック非球面の係数から: [r, p] の並び（4・6・8・10 次の AR〜DR と AP〜DP）で、
+    /// z = Σ r_n ((1 − p_n) x² + (1 + p_n) y²)^n（n = 2〜5。r_n は mm^(1−2n)）
+    pub fn from_anamorphic(norm: f64, rp: &[[f64; 2]]) -> Result<XyPoly, String> {
+        XyPoly::from_even_powers(norm, 2, rp)
+    }
+
+    /// 偶数次非球面の係数 a（r²・r⁴・… の順、[`Surface::asph`](crate::surface::Surface::asph)）と同じ形の項
+    pub fn from_even_asph(norm: f64, a: &[f64]) -> Result<XyPoly, String> {
+        let rp: Vec<[f64; 2]> = a.iter().map(|r| [*r, 0.0]).collect();
+        XyPoly::from_even_powers(norm, 1, &rp)
+    }
+
+    /// Σ r_n ((1 − p_n) x² + (1 + p_n) y²)^n（rp は n = first からの [r, p]）を項に
+    fn from_even_powers(norm: f64, first: u32, rp: &[[f64; 2]]) -> Result<XyPoly, String> {
+        let mut coef = Vec::new();
+        for (n, [r, p]) in (first..).zip(rp) {
+            let mut choose = 1.0;
+            for i in 0..=n {
+                let at = term_index(2 * i, 2 * (n - i));
+                coef.resize(coef.len().max(at + 1), 0.0);
+                let shape = (1.0 - p).powi(i as i32) * (1.0 + p).powi((n - i) as i32);
+                coef[at] = r * choose * shape * norm.powi(2 * n as i32);
+                choose = choose * f64::from(n - i) / f64::from(i + 1);
+            }
+        }
+        XyPoly::new(norm, coef)
+    }
+
+    /// [`XyPoly::from_anamorphic`] の逆（4〜10 次の [r, p]）。ほかの項があるか、その形で書けなければ None
+    pub fn to_anamorphic(&self) -> Option<[[f64; 2]; 4]> {
+        let rp: [Option<[f64; 2]>; 4] = std::array::from_fn(|m| {
+            let n = m as u32 + 2;
+            let get = |i: u32| self.get(2 * i, 2 * (n - i)) / self.norm.powi(2 * n as i32);
+            let (x, y) = (get(n), get(0));
+            let size = (0..=n).map(|i| get(i).abs()).fold(0.0, f64::max);
+            if size == 0.0 {
+                return Some([0.0, 0.0]);
+            }
+            let root = |v: f64| v.abs().powf(1.0 / f64::from(n));
+            let p_of = |s: f64| {
+                let (a, b) = (s * root(x), root(y));
+                (b - a) / (a + b)
+            };
+            let r_of = |p: f64| match y.abs() > x.abs() {
+                true => y / (1.0 + p).powi(n as i32),
+                false => x / (1.0 - p).powi(n as i32),
+            };
+            [1.0, -1.0].iter().find_map(|&s| {
+                let p = p_of(s);
+                let r = r_of(p);
+                let back = XyPoly::from_anamorphic(1.0, &only(m, [r, p])).ok()?;
+                let same = |i| (back.get(2 * i, 2 * (n - i)) - get(i)).abs() <= 1e-9 * size;
+                (0..=n).all(same).then_some([r, p])
+            })
+        });
+        let [Some(a), Some(b), Some(c), Some(d)] = rp else {
+            return None;
+        };
+        let even = |i: u32, j: u32| {
+            i.is_multiple_of(2) && j.is_multiple_of(2) && (4..=10).contains(&(i + j))
+        };
+        self.terms()
+            .all(|(i, j, _)| even(i, j))
+            .then_some([a, b, c, d])
     }
 
     /// 正規化半径 N [mm]

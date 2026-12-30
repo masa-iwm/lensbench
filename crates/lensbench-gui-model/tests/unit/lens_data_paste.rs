@@ -392,6 +392,48 @@ fn an_empty_cell_of_a_cleared_pickup_means_flat_where_it_can() {
     assert_eq!(then, &[Act::Fields { j: 2, fields }]);
 }
 
+/// XY 多項式の項のピックアップも、見出しつきの字で運ぶ。X の向きの半径の空は平ら。項の列を持たない面に書いたものは一覧に出す
+#[test]
+fn the_whole_table_carries_the_pickups_of_xy_terms() {
+    let mut rows = linked_rows();
+    rows[2].set_type("BICONICXY").unwrap();
+    rows[2].set("bic_free", &json!(true));
+    rows[2].set("bic_cx", &json!(0.0));
+    rows[2].set("xy_coef", &json!([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2e-4]));
+    let pick = |w: &str| (w.to_string(), "pickup 1".to_string());
+    rows[2].links = vec![pick("p1"), pick("x2y1")];
+    let cols = Col::all(17);
+    let all = [0, 1, 2, 3, 4];
+    let go = |rows: &[Row], t: &str| paste_acts(rows, &all, &cols, &cols, 0, t, &|_, _| None);
+    let (t, _) = copy_text(&rows, &all, &cols, true);
+    assert_eq!(go(&rows, &t), []);
+
+    // 項のピックアップの無い表に貼ると付く
+    let mut bare = rows.clone();
+    bare[2].links = vec![pick("p1")];
+    let acts = go(&bare, &t);
+    let [Act::Paste { ops, .. }] = &acts[..] else {
+        panic!("{acts:?}")
+    };
+    assert_eq!((ops.len(), &ops[0]["what"]), (1, &json!("x2y1")), "{ops:?}");
+    // 外すと、項は今の値のまま、X の向きは平らのまま
+    let (off, _) = copy_text(&bare, &all, &cols, true);
+    let off = off.replace("pickup 1\t", "\t").replace("pickup 1\n", "\n");
+    let acts = go(&bare, &off);
+    let [Act::Paste { ops, then }] = &acts[..] else {
+        panic!("{acts:?}")
+    };
+    assert!(ops.iter().any(|o| o["what"] == "p1"), "{ops:?}");
+    let flat =
+        |a: &Act| matches!(a, Act::Fields { j: 2, fields } if fields["bic_cx"] == json!(0.0));
+    assert!(then.iter().any(flat), "{then:?}");
+    // 標準の面には項の列が無い
+    let mut plain = rows.clone();
+    plain[2] = linked_rows()[2].clone();
+    plain[4] = rows[2].clone();
+    assert!(matches!(go(&plain, &t).last(), Some(Act::Refused(_))));
+}
+
 /// 見出しつきの字は全部の面の表のときだけ当てる。たたんだブロックの中の面にも入り、たたんだ行にかかる行の並びは断る（どちらも
 /// 直す前は見えている行に上から当て、ほかの面に黙って入った）
 #[test]

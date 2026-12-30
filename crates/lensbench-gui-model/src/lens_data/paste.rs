@@ -8,7 +8,7 @@ use lensbench_gui_base::sheet::skipped;
 use lensbench_gui_base::table_io::{self, Sep};
 use serde_json::{json, Map, Value};
 
-use super::{batch, par_value, write_act, Act, Col, Row};
+use super::{batch, is_biconic, par_value, write_act, Act, Col, Row};
 
 /// 列 col のソルブ・ピックアップの列の名前
 pub fn link_name(col: Col) -> String {
@@ -43,7 +43,7 @@ pub fn copy_text(
         for (row, r) in sel.iter().filter_map(|&j| rows.get(j)).enumerate() {
             for (col, c) in cols.iter().enumerate() {
                 let link = r.link(*c).to_string();
-                if let (Some(what), false) = (c.pick_what(), link.is_empty()) {
+                if let (Some(what), false) = (c.pick_what(&r.typ), link.is_empty()) {
                     cells.push(ClipCell {
                         row,
                         col,
@@ -146,7 +146,12 @@ impl Paste<'_> {
         }
         // 1 行目が列の名前なら見出しつき（全部の面を写した字）: 列を名前で合わせ（隠した列も）、行は今のセルに依らず
         // 最初の面から
-        let linked = self.all_cols.iter().filter(|c| c.pick_what().is_some());
+        // （ソルブの列は、表のどれかの面の種類で置ける列の分。項の列に置けるかは種類で変わる）
+        let linked = (self.all_cols.iter()).filter(|c| {
+            c.pick_what("")
+                .or_else(|| self.rows.iter().find_map(|r| c.pick_what(&r.typ)))
+                .is_some()
+        });
         let all: Vec<Dst> = (self.all_cols.iter().map(|c| Dst::Value(*c)))
             .chain(linked.map(|c| Dst::Link(*c)))
             .collect();
@@ -255,10 +260,8 @@ impl Paste<'_> {
     /// 面 j のセルの欄で決めた、ソルブ・ピックアップを置く・外す操作 ops を、選んだ行（targets）の今の列にも広げて 1 つの
     /// 操作に。ほかの行は、置くなら今のものを外してから、外すなら同じ種類のものだけ。置けない行は [`Paste::fill`] と同じに数える
     pub fn fill_ops(&self, j: usize, ops: Vec<Value>) -> Vec<Act> {
-        let linked = self
-            .cols
-            .get(self.ci)
-            .and_then(|&c| Some((c, c.pick_what()?)));
+        let linked = (self.rows.get(j).zip(self.cols.get(self.ci)))
+            .and_then(|(r, &c)| Some((c, c.pick_what(&r.typ)?)));
         let Some((col, what)) = linked else {
             return vec![Act::Ops(ops)];
         };
@@ -281,7 +284,7 @@ impl Paste<'_> {
             if (self.derived)(k, col, old) {
                 return Err(col.solved(r).map_or(String::new(), |s| s.1));
             }
-            if col == Col::T && k + 1 == n {
+            if col == Col::T && k + 1 == n || col.pick_what(&r.typ).as_ref() != Some(&what) {
                 return Err(tr("This cell cannot be changed").into());
             }
             let mut swap = Swap::default();
@@ -355,14 +358,19 @@ impl Paste<'_> {
                     let hit = clip.iter().find(|x| x.col == k);
                     // 置けない面（物体面など）には値だけ
                     let hit = hit.filter(|_| !(self.bare)(j));
-                    match hit.filter(|x| Some(&x.what) == c.pick_what().as_ref()) {
+                    match hit.filter(|x| Some(&x.what) == c.pick_what(&r0.typ).as_ref()) {
                         Some(x) => (*c, x.link.as_str()),
                         None => continue,
                     }
                 }
                 None => continue,
             };
-            let Some(what) = col.pick_what() else {
+            let Some(what) = col.pick_what(&r0.typ) else {
+                // この種類の面には置けない列
+                if !new.trim().is_empty() {
+                    let why = tr("Solves and pickups cannot be placed on this surface");
+                    bad(p, link_name(col), new, why.into());
+                }
                 continue;
             };
             let (at, old) = ((j, self.rows.len()), r0.link(col));
@@ -402,8 +410,11 @@ impl Paste<'_> {
         let freed = |c: Col| {
             !r0.link(c).is_empty() && after.iter().any(|a| a.0 == c && a.1.as_deref() == Some(""))
         };
-        let flat =
-            |c: Col| c == Col::R || c == Col::Par(1) && r0.typ.eq_ignore_ascii_case("TOROIDAL");
+        let flat = |c: Col| {
+            c == Col::R
+                || c == Col::Par(1)
+                    && (r0.typ.eq_ignore_ascii_case("TOROIDAL") || is_biconic(&r0.typ))
+        };
         for v in &mut vals {
             if flat(v.0) && freed(v.0) && v.1.trim().is_empty() {
                 v.1 = "inf";

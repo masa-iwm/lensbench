@@ -10,8 +10,8 @@ use lensbench_docedit::face_edit::{FaceAt, FaceMap, PassRow};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::Project;
 
-use super::types::ZERN_NORM;
-use super::{locked_cell, par_label, Block, Col, Row};
+use super::types::{XY_NORM, ZERN_NORM};
+use super::{is_biconic, locked_cell, par_label, Block, Col, Row};
 
 /// 要素のブロックの id と、系の面の範囲（serve の `blocks`）
 pub type BlockSpans = Vec<(String, Vec<[usize; 2]>)>;
@@ -83,7 +83,7 @@ impl<'a> Faces<'a> {
     fn pass_to(&self, j: usize, col: Col) -> Option<usize> {
         match self.passes.get(&j) {
             None => Some(j),
-            Some(p) => p.row_for(override_fields(col)[0]),
+            Some(p) => p.row_for(override_fields(col, "")[0]),
         }
     }
 
@@ -96,7 +96,7 @@ impl<'a> Faces<'a> {
     /// 折り返しのために、面 j の列 col を当てられない理由
     fn blocked(&self, j: usize, col: Col) -> Option<&'static str> {
         let kind = |k: usize| Some(self.view.kind(k));
-        self.map.blocked(j, override_fields(col)[0], &kind)
+        self.map.blocked(j, override_fields(col, "")[0], &kind)
     }
 
     fn turns(&self) -> bool {
@@ -278,8 +278,8 @@ fn end_read_only(object: bool, col: Col) -> Option<String> {
     }
 }
 
-/// 列 col の値の上書きの名前（面の上書き `edits` の field。パラメータの列は面タイプのパラメータの全部）
-pub fn override_fields(col: Col) -> &'static [&'static str] {
+/// 面タイプ typ の面の列 col の値の上書きの名前（面の上書き `edits` の field。パラメータの列は面タイプのパラメータの全部）
+pub fn override_fields(col: Col, typ: &str) -> &'static [&'static str] {
     match col {
         Col::Type => &["type"],
         Col::Comment => &["comment"],
@@ -291,6 +291,10 @@ pub fn override_fields(col: Col) -> &'static [&'static str] {
         Col::Chip => &["chip"],
         Col::Mech => &["mech", "mech_auto"],
         Col::Conic => &["k"],
+        Col::Par(1) if is_biconic(typ) => &["bic_cx", "bic_free"],
+        Col::Par(2) if is_biconic(typ) => &["bic_kx", "bic_free"],
+        Col::Par(XY_NORM) if is_biconic(typ) => &["xy_norm"],
+        Col::Par(_) if is_biconic(typ) => &["xy_coef"],
         Col::Par(9) => &["zern_dx"],
         Col::Par(10) => &["zern_dy"],
         Col::Par(ZERN_NORM) => &["zern_norm"],
@@ -362,7 +366,7 @@ pub fn overridden<'a>(
     let Some((k, i)) = face_of(rows, spans, j) else {
         return false;
     };
-    let names = override_fields(col);
+    let names = override_fields(col, &rows[j].typ);
     edits(k)
         .iter()
         .any(|e| e.surface == i && names.contains(&e.field.as_str()))

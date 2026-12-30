@@ -15,7 +15,7 @@ use lensbench_project::row_refs::Configs;
 pub struct Sys {
     /// 面ごとの (面タイプ, コメント, 鏡か)
     pub surfs: Vec<(String, String, bool)>,
-    /// 面ごとの非球面の係数の数（候補は、名前で書ける 8 個と、それより多い分）。短ければ無いとみる
+    /// 面ごとの非球面の係数の数（XY 多項式の面はその項の数。候補は、決まった数と、それより多い分）。短ければ無いとみる
     pub terms: Vec<usize>,
     /// モデルガラス（nd・νd で書いた材料）の面
     pub models: BTreeSet<usize>,
@@ -261,7 +261,8 @@ pub fn param_desc(name: &str) -> String {
     }
 }
 
-/// 面タイプの係数（偶数次非球面・自由曲面 a2〜a16 と、terms 個までの続き、Zernike z1〜z37）
+/// 面タイプの係数（偶数次非球面・自由曲面 a2〜a16 と、terms 個までの続き、Zernike z1〜z37、バイコーニックの x の向きの
+/// 半径・円錐係数と XY 多項式の項）
 fn coef_kinds(typ: &str, terms: usize) -> Vec<String> {
     let t = lensbench_core::edit::surf_type_parse(typ).ok();
     let mut v = Vec::new();
@@ -274,6 +275,10 @@ fn coef_kinds(typ: &str, terms: usize) -> Vec<String> {
     }
     if matches!(t, Some(SurfType::ZernikeStd | SurfType::ZernikeFringe)) {
         v.extend((1..=37).map(|i| format!("z{i}")));
+    }
+    if t == Some(SurfType::BiconicXy) {
+        v.extend(strs(&["rx", "kx"]));
+        v.extend((0..crate::lens_data::xy_shown(terms)).map(lensbench_docedit::names::xy_name));
     }
     v
 }

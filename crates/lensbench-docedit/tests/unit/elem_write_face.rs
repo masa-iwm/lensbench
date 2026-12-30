@@ -738,3 +738,40 @@ fn a_new_type_drops_the_old_terms() {
     let left: Vec<String> = p.edits().iter().map(|e| e.field.to_string()).collect();
     assert_eq!(left, ["type"]);
 }
+
+/// 自作の玉の面をバイコーニック + XY 多項式にすると、x の向きの断面と項も面の行に書く。反転した玉でも、同じ値を上書きした系と
+/// 同じになり、標準の面に戻すと行から消える
+#[test]
+fn biconic_goes_to_the_rows() {
+    let mut turned = lens();
+    turned.set_reversed(true);
+    for (base, row) in [(lens(), 0), (turned, 1)] {
+        let mut a = base.clone();
+        let mut b = base.clone();
+        for (k, v) in [
+            ("k", json!(-0.5)),
+            ("type", json!("BICONICXY")),
+            ("r", json!(60.0)),
+            ("bic_kx", json!(0.25)),
+            ("bic_cx", json!(0.03)),
+            ("xy_norm", json!(10.0)),
+            ("xy_coef", json!([1e-3, 2e-3, 3e-4, 4e-4, 0.0, 5e-4, 6e-4])),
+        ] {
+            a.write_face(0, k, v.clone()).unwrap();
+            b.set_edit(0, k, v);
+        }
+        assert!(a.edits().is_empty(), "{:?}", a.edits());
+        let more = &a.lens_rows()[row].more;
+        assert_eq!(more["shape"], "biconic_xy");
+        assert_eq!(more["xy"]["norm"], 10.0);
+        assert_eq!(built(&a), built(&b), "{row}");
+        a.write_face(0, "bic_free", json!(false)).unwrap();
+        assert!(!a.lens_rows()[row].more.contains_key("biconic"));
+        a.write_face(0, "type", json!("STANDARD")).unwrap();
+        assert!(a.edits().is_empty(), "{:?}", a.edits());
+        let more = &a.lens_rows()[row].more;
+        assert!(["shape", "biconic", "xy"]
+            .iter()
+            .all(|k| !more.contains_key(*k)));
+    }
+}

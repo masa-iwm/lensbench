@@ -82,9 +82,24 @@ pub fn range_pick_ops(
         if rd.typ == rs.typ && rd.typ != "JONESMAT" {
             // 反転すると面のサグの符号が変わる（非球面の係数も）。焦点距離（近軸面）はそのまま
             let sc = if rd.typ == "PARAXIAL" { 1.0 } else { flip };
-            let parms = (1..=par_count(rd)).filter_map(|p| Col::Par(p).pick_what());
-            for p in parms {
-                ops.push(pick(&p, d, s, sc));
+            // XY 多項式の項は、面の向きと正規化半径の違いを倍率に（列に入りきらない項も）
+            let (n, parms) = match (&rd.bic, &rs.bic) {
+                (Some(b), Some(a)) => {
+                    for k in 0..a.coef.len().max(b.coef.len()) {
+                        let (x, y) = lensbench_core::biconic::term_powers(k);
+                        let turn = if x % 2 == 0 { flip } else { 1.0 };
+                        let sc = turn * (b.norm(rd) / a.norm(rs)).powi((x + y) as i32);
+                        ops.push(pick(&lensbench_docedit::names::xy_name(k), d, s, sc));
+                    }
+                    let own = a.x.is_some() || b.x.is_some();
+                    (if own { 2 } else { 0 }, [flip, 1.0])
+                }
+                _ => (par_count(rd), [sc; 2]),
+            };
+            for p in 1..=n {
+                if let Some(w) = Col::Par(p).pick_what(&rd.typ) {
+                    ops.push(pick(&w, d, s, parms[usize::from(p != 1)]));
+                }
             }
         }
         ops.push(pick("coating", d, s, 1.0));

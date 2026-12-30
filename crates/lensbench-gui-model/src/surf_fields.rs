@@ -6,15 +6,18 @@
 //! - 面の前後の傾き偏心: [`Tilt`]・[`After`]
 //! - 複屈折材の板: [`Bire`]
 //! - Zernike の項（正規化半径・偏心・係数の表）: [`zern`]・[`ZERN_NUMS`]・[`zern_term`]
+//! - バイコーニック + XY 多項式（x の向きの断面・正規化半径・係数の表・まとめて打つ欄）: [`biconic`]・[`xy_with`]・[`XyText`]
 //! - 全部の項目（JSON）: [`all_fields`]・[`changed_fields`]
 
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_base::text::edit_num;
 use serde_json::{json, Map, Value};
 
+use lensbench_core::biconic::{term_index, XyPoly};
 pub use lensbench_docedit::names::ap_field_label;
+use lensbench_docedit::names::xy_name;
 
-use crate::lens_data::{par_label, Act};
+use crate::lens_data::{par_label, xy_shown, Act};
 
 /// 面データの typ（serde の名前）と .zmx の名前
 const TYP_NAMES: &[(&str, &str)] = &[
@@ -554,11 +557,253 @@ pub fn zern_resized(z: &Value, n: usize) -> Value {
     json!(a)
 }
 
-/// 面のデータ d に、書いた項目 key の値 v を重ねる（`zern_` の値は `zern` の中へ）
+// ---- バイコーニック + XY 多項式 ----
+
+/// バイコーニックの面の、x の向きの断面と XY 多項式の今の値
+#[derive(Debug, Clone, PartialEq)]
+pub struct Biconic {
+    /// x の向きの断面を y と別に持つか
+    pub own: bool,
+    /// x の向きの曲率半径（0 は平ら）と円錐係数
+    pub rx: f64,
+    pub kx: f64,
+    /// 項の正規化半径
+    pub norm: f64,
+    /// 項の係数（[`xy_shown`] の数だけ）
+    pub coef: Vec<f64>,
+}
+
+/// 面のデータ d のバイコーニックの値（ほかの種類の面は None）
+pub fn biconic(d: &Value) -> Option<Biconic> {
+    if typ_of(d) != "BiconicXy" {
+        return None;
+    }
+    let num = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let own = d["x"].is_object();
+    let x = if own { &d["x"] } else { d };
+    let c = num(&x["c"]);
+    let mut coef = Vec::new();
+    for t in d["xy"]["terms"].as_array().into_iter().flatten() {
+        let at = |i: usize| t[i].as_u64().unwrap_or(0) as u32;
+        let k = term_index(at(0), at(1));
+        coef.resize(coef.len().max(k + 1), 0.0);
+        coef[k] = num(&t[2]);
+    }
+    coef.resize(xy_shown(coef.len()), 0.0);
+    Some(Biconic {
+        own,
+        rx: if c == 0.0 { 0.0 } else { 1.0 / c },
+        kx: num(&x["k"]),
+        norm: xy_norm(d),
+        coef,
+    })
+}
+
+/// 項の正規化半径（項の無い面はクリア半径）
+fn xy_norm(d: &Value) -> f64 {
+    let semi = d["semi"].as_f64().filter(|x| x.is_finite() && *x > 0.0);
+    d["xy"]["norm"].as_f64().or(semi).unwrap_or(1.0)
+}
+
+/// 「x の向きの断面を別に持つ」の表示名
+pub fn own_x_label() -> &'static str {
+    tr("X section of its own")
+}
+
+/// x の向きの曲率半径を r にする面の値
+pub fn rx_value(r: f64) -> Map<String, Value> {
+    let c = if r == 0.0 || r.is_infinite() {
+        0.0
+    } else {
+        1.0 / r
+    };
+    Map::from_iter([("bic_cx".to_string(), json!(c))])
+}
+
+/// XY 多項式の係数を coef にする面の値（項の無い面には、見せている正規化半径も書く）
+fn coef_value(d: &Value, coef: &[f64]) -> Map<String, Value> {
+    let mut m = Map::from_iter([("xy_coef".to_string(), json!(coef))]);
+    if d["xy"].is_null() {
+        m.insert("xy_norm".into(), json!(xy_norm(d)));
+    }
+    m
+}
+
+/// 面のデータ d の i 番目の項の係数を x にする面の値
+pub fn xy_with(d: &Value, i: usize, x: f64) -> Map<String, Value> {
+    let mut a = biconic(d).map_or(Vec::new(), |b| b.coef);
+    a.resize(a.len().max(i + 1), 0.0);
+    a[i] = x;
+    coef_value(d, &a)
+}
+
+/// XY 多項式の係数を全部まとめて打つ欄
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum XyText {
+    /// 項ごと（「x2 1e-5; x2y1 -3e-6」。次数を数で「2 1 -3e-6」とも書ける）
+    Terms,
+    /// アナモルフィック非球面の係数（「AR BR CR DR; AP BP CP DP」）
+    Anamorphic,
+}
+
+impl XyText {
+    pub const ALL: [XyText; 2] = [XyText::Terms, XyText::Anamorphic];
+
+    /// 欄を見分ける名前
+    pub fn id(self) -> &'static str {
+        match self {
+            XyText::Terms => "xy-terms",
+            XyText::Anamorphic => "xy-anamorphic",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            XyText::Terms => tr("All terms (x2y1 a; …)"),
+            XyText::Anamorphic => tr("Anamorphic (AR BR CR DR; AP BP CP DP)"),
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            XyText::Terms => tr("Every term of the XY polynomial, as a name or two powers and its coefficient in mm. Typing here replaces all the terms"),
+            XyText::Anamorphic => tr("Coefficients of an anamorphic asphere, AR ((1 - AP) x² + (1 + AP) y²)² + … (x and y in mm). Typing here replaces all the terms. Empty when the terms are not of this form"),
+        }
+    }
+
+    fn poly(d: &Value) -> Option<XyPoly> {
+        serde_json::from_value(d["xy"].clone()).ok()
+    }
+
+    /// 面のデータ d の今の字
+    pub fn text(self, d: &Value) -> String {
+        let Some(p) = Self::poly(d) else {
+            return String::new();
+        };
+        match self {
+            XyText::Terms => (p.terms())
+                .map(|(i, j, a)| format!("{} {}", xy_name(term_index(i, j)), coef_text(a)))
+                .collect::<Vec<_>>()
+                .join("; "),
+            XyText::Anamorphic => {
+                let Some(rp) = p.to_anamorphic().filter(|_| !p.coef().is_empty()) else {
+                    return String::new();
+                };
+                // 逆算の丸めの端数は見せない
+                let short = |x: f64| coef_text(format!("{x:.11e}").parse().unwrap_or(x));
+                let list = |k: usize| rp.map(|a| short(a[k])).join(" ");
+                format!("{}; {}", list(0), list(1))
+            }
+        }
+    }
+
+    /// 打った字から、面のデータ d の面に書く値
+    pub fn read(self, d: &Value, t: &str) -> Result<Map<String, Value>, String> {
+        let norm = xy_norm(d);
+        let p = match self {
+            XyText::Terms => {
+                let parts = t.split([';', '\n']).map(str::trim);
+                let terms = parts.filter(|p| !p.is_empty()).map(read_term);
+                XyPoly::from_terms(norm, &terms.collect::<Result<Vec<_>, _>>()?)?
+            }
+            XyText::Anamorphic if t.trim().is_empty() => XyPoly::new(norm, Vec::new())?,
+            XyText::Anamorphic => {
+                let lists = t
+                    .split(';')
+                    .map(parse_nums)
+                    .collect::<Result<Vec<_>, _>>()?;
+                let ([r, p], true) = (lists.as_slice(), lists.iter().all(|a| a.len() <= 4)) else {
+                    return Err(tr(
+                        "Write up to 4 numbers AR BR CR DR, a semicolon, and up to 4 numbers AP BP CP DP",
+                    )
+                    .into());
+                };
+                let at = |a: &[f64], n: usize| a.get(n).copied().unwrap_or(0.0);
+                let rp: [[f64; 2]; 4] = std::array::from_fn(|n| [at(r, n), at(p, n)]);
+                XyPoly::from_anamorphic(norm, &rp)?
+            }
+        };
+        Ok(coef_value(d, p.coef()))
+    }
+}
+
+/// 係数の字（丸めない。小さい数は指数で）
+fn coef_text(x: f64) -> String {
+    if x != 0.0 && x.abs() < 1e-3 {
+        format!("{x:e}")
+    } else {
+        edit_num(x)
+    }
+}
+
+/// 「x2y1 -3e-6」か「2 1 -3e-6」を項 (i, j, a) に
+fn read_term(t: &str) -> Result<(u32, u32, f64), String> {
+    let bad = || trf("{} is not a term: write x2y1 and its coefficient", &[&t]);
+    let words: Vec<&str> = (t.split([',', ' ', '\t']))
+        .filter(|x| !x.is_empty())
+        .collect();
+    let (i, j, a) = match words.as_slice() {
+        [name, a] => {
+            let (i, j) = read_powers(name).ok_or_else(bad)?;
+            (i, j, a)
+        }
+        [i, j, a] => (
+            i.parse().map_err(|_| bad())?,
+            j.parse().map_err(|_| bad())?,
+            a,
+        ),
+        _ => return Err(bad()),
+    };
+    let a = parse_nums(a)?.first().copied().ok_or_else(bad)?;
+    Ok((i, j, a))
+}
+
+/// 項の名前 x2y1（片方だけの x2・y1、次数を省いた xy も）の次数
+fn read_powers(name: &str) -> Option<(u32, u32)> {
+    let name = name.to_ascii_lowercase().replace('^', "");
+    let (x, y) = match name.find('y') {
+        Some(at) => (&name[..at], Some(&name[at + 1..])),
+        None => (name.as_str(), None),
+    };
+    let power = |s: &str| {
+        if s.is_empty() {
+            Some(1)
+        } else {
+            s.parse().ok()
+        }
+    };
+    let i = match x.strip_prefix('x') {
+        Some(n) => power(n)?,
+        None if x.is_empty() => 0,
+        None => return None,
+    };
+    Some((i, y.map_or(Some(0), power)?))
+}
+
+/// 面のデータ d に、書いた項目 key の値 v を重ねる（`zern_`・`bic_`・`xy_` の値はそれぞれの項目の中へ）
 pub fn overlay(d: &mut Value, key: &str, v: &Value) {
-    match key.strip_prefix("zern_") {
-        Some(k) => d["zern"][k] = v.clone(),
-        None => d[key] = v.clone(),
+    if let Some(k) = key.strip_prefix("zern_") {
+        d["zern"][k] = v.clone();
+        return;
+    }
+    if key.starts_with("bic_") && d["x"].is_null() {
+        d["x"] = json!({ "c": d["c"], "k": d["k"] });
+    }
+    if key.starts_with("xy_") && d["xy"].is_null() {
+        d["xy"] = json!({ "norm": xy_norm(d), "terms": [] });
+    }
+    match key {
+        "bic_free" if v == false => d["x"] = Value::Null,
+        "bic_free" => {}
+        "bic_cx" => d["x"]["c"] = v.clone(),
+        "bic_kx" => d["x"]["k"] = v.clone(),
+        "xy_norm" => d["xy"]["norm"] = v.clone(),
+        "xy_coef" => {
+            let a: Vec<f64> = serde_json::from_value(v.clone()).unwrap_or_default();
+            let terms = XyPoly::new(1.0, a).map(|p| p.terms().collect::<Vec<_>>());
+            d["xy"]["terms"] = json!(terms.unwrap_or_default());
+        }
+        _ => d[key] = v.clone(),
     }
 }
 

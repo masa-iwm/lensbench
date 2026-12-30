@@ -3871,3 +3871,9 @@ Object-space telecentricity has no field angle: set the projection to f tan θ	�
 The field values were not converted: the projection {} doesn't reach the field angle of field {}. The numbers are the same as before, but they now mean heights of the new projection	視野の値は換算していません。射影方式 {} では視野 {} の画角を表せません。数は前のままで、新しい射影方式の像高として扱います
 The field values were not converted: the numbers are the same as before, but they now mean heights of the new projection	視野の値は換算していません。数は前のままで、新しい射影方式の像高として扱います
 The ideal image heights of the fields kept separately were not converted ({}): check their values	別に持っている視野の理想像高は換算していません（{}）。値を確かめてください
+All terms (x2y1 a; …)	全部の項（x2y1 a; …）
+Anamorphic (AR BR CR DR; AP BP CP DP)	アナモルフィック（AR BR CR DR; AP BP CP DP）
+Every term of the XY polynomial, as a name or two powers and its coefficient in mm. Typing here replaces all the terms	XY 多項式の全部の項を、名前（か x・y の次数）と係数 [mm] で。ここに打つと全部の項が置き換わります
+Coefficients of an anamorphic asphere, AR ((1 - AP) x² + (1 + AP) y²)² + … (x and y in mm). Typing here replaces all the terms. Empty when the terms are not of this form	アナモルフィック非球面の係数 AR ((1 - AP) x² + (1 + AP) y²)² + …（x・y は mm）。ここに打つと全部の項が置き換わります。項がこの形で書けないときは空欄です
+Write up to 4 numbers AR BR CR DR, a semicolon, and up to 4 numbers AP BP CP DP	AR BR CR DR の 4 個までの数、セミコロン、AP BP CP DP の 4 個までの数を書いてください
+{} is not a term: write x2y1 and its coefficient	{} は項ではありません。x2y1 のような名前と係数を書いてください

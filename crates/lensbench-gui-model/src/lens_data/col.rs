@@ -2,13 +2,14 @@
 
 use lensbench_core::text::fmt_num;
 use lensbench_docedit::elem::MODEL_NUMS;
+use lensbench_docedit::names::xy_name;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::num::{accept, Step, MAX_LEN};
 use lensbench_gui_base::text::edit_num;
 use serde_json::{json, Value};
 
-use super::types::{zern_term, ZERN_NORM};
-use super::{is_zernike, mat_short, par_label, par_value, type_matches, MatKind, Row};
+use super::types::{xy_term, zern_term, XY_NORM, ZERN_NORM};
+use super::{is_biconic, is_zernike, mat_short, par_label, par_value, type_matches, MatKind, Row};
 
 /// 表の列（変えられる値）。Par は面タイプのパラメータ（8 までは OpticStudio の Par 1〜8 と同じ番号。その先は Zernike の面の値、
 /// [`super::par_label`]）
@@ -29,12 +30,12 @@ pub enum Col {
     Par(u8),
 }
 
-/// パラメータの列の数の上限（Zernike の面の 37 項まで）
+/// パラメータの列の数の上限（Zernike の面の 37 項、XY 多項式の 8 次まで）
 pub const MAX_PAR: u8 = 48;
 
-/// ソルブ・ピックアップの量 pN になるパラメータの列か
-fn is_parm(i: u8) -> bool {
-    i <= 8
+/// 面タイプ typ のパラメータの列 i が、ソルブ・ピックアップの量 pN になるか
+fn is_parm(typ: &str, i: u8) -> bool {
+    i <= if is_biconic(typ) { 2 } else { 8 }
 }
 
 impl Col {
@@ -106,17 +107,18 @@ impl Col {
         }
     }
 
-    /// ピックアップの量の名前（serve の add_pickup の what）。種類・コメントは None。曲率半径は c（半径 r は元の量に
+    /// 面タイプ typ の面のピックアップの量の名前（serve の add_pickup の what）。種類・コメントは None。曲率半径は c（半径 r は元の量に
     /// だけ使える）。ガラスは dn（材料と一緒に追従し、
     /// disp も組で足す）、膜は coating（名前を写す）
-    pub fn pick_what(self) -> Option<String> {
+    pub fn pick_what(self, typ: &str) -> Option<String> {
         Some(match self {
             Col::R => "c".into(),
             Col::T => "t".into(),
             Col::Semi => "semi".into(),
             Col::Mech => "mech".into(),
             Col::Conic => "k".into(),
-            Col::Par(i) if is_parm(i) => format!("p{i}"),
+            Col::Par(i) if is_parm(typ, i) => format!("p{i}"),
+            Col::Par(i) if is_biconic(typ) => xy_name(xy_term(i)?),
             Col::Material => "dn".into(),
             Col::Coating => "coating".into(),
             _ => return None,
@@ -124,8 +126,8 @@ impl Col {
     }
 
     /// セルの右端の [...]（ソルブ・ピックアップ・ガラスの追加設定）があるか
-    pub fn has_extra(self) -> bool {
-        self.solve_what().is_some() || self.pick_what().is_some()
+    pub fn has_extra(self, typ: &str) -> bool {
+        self.solve_what().is_some() || self.pick_what(typ).is_some()
     }
 
     /// ソルブの量（c・t）
@@ -138,12 +140,12 @@ impl Col {
     }
 
     /// マクロのソルブ（円錐係数・半直径・機械半径・面タイプのパラメータ）の量の名前
-    pub fn macro_what(self) -> Option<String> {
+    pub fn macro_what(self, typ: &str) -> Option<String> {
         Some(match self {
             Col::Conic => "k".into(),
             Col::Semi => "semi".into(),
             Col::Mech => "mech".into(),
-            Col::Par(i) if is_parm(i) => format!("p{i}"),
+            Col::Par(i) if is_parm(typ, i) => format!("p{i}"),
             _ => return None,
         })
     }
@@ -161,12 +163,13 @@ impl Col {
 
     /// 面 r のこの値のソルブ・ピックアップ（説明）
     pub fn solved(self, r: &Row) -> Option<(char, String)> {
-        if let Some(w) = self.solve_what().map(str::to_string).or(self.macro_what()) {
+        let macros = self.macro_what(&r.typ);
+        if let Some(w) = self.solve_what().map(str::to_string).or(macros) {
             if let Some((_, t)) = r.solves.iter().find(|s| s.0 == w) {
                 return Some(('S', trf("Solve: {}", &[t])));
             }
         }
-        let pw = self.pick_what()?;
+        let pw = self.pick_what(&r.typ)?;
         r.pickups
             .iter()
             .find(|p| p.0 == pw)
@@ -288,6 +291,7 @@ pub fn step(j: usize, typ: &str, col: Col) -> Step {
         Col::Par(1..=5) if typ == "COORDBRK" => Step::Offset,
         Col::Par(9 | 10) if is_zernike(typ) => Step::Offset,
         Col::Par(12..) if is_zernike(typ) => Step::Sag,
+        Col::Par(i) if is_biconic(typ) && xy_term(i).is_some() => Step::Sag,
         _ => Step::Digits,
     }
 }
@@ -311,6 +315,12 @@ pub fn mc_field(r: &Row, col: Col) -> Option<(&'static str, Option<usize>)> {
                 None => ("zern_norm", None),
                 n => ("zern_coef", n),
             },
+            "BICONICXY" => match (i, xy_term(i)) {
+                (1, _) => ("bic_cx", None),
+                (2, _) => ("bic_kx", None),
+                (XY_NORM, _) => ("xy_norm", None),
+                (_, n) => ("xy_coef", n),
+            },
             "TOROIDAL" => ("asph", Some(i as usize - 2)),
             _ => ("asph", Some(i as usize - 1)),
         },
@@ -327,6 +337,11 @@ pub fn config_param(r: &Row, j: usize, col: Col) -> Option<String> {
         Col::Material => "dn".into(),
         Col::Par(i) => match r.typ.as_str() {
             "SZERNSAG" | "FZERNSAG" if i > 8 => format!("z{}", zern_term(i)? + 1),
+            "BICONICXY" => match i {
+                1 => "rx".into(),
+                2 => "kx".into(),
+                _ => xy_name(xy_term(i)?),
+            },
             "EVENASPH" | "SZERNSAG" | "FZERNSAG" if (1..=8).contains(&i) => format!("a{}", 2 * i),
             "COORDBRK" if (1..=5).contains(&i) => {
                 ["dx", "dy", "tx", "ty", "tz"][i as usize - 1].into()

@@ -1,5 +1,6 @@
 //! 面タイプの名前と、面タイプのパラメータ（Par 1〜8）の名前・値
 
+use lensbench_docedit::names::xy_name;
 use lensbench_gui_base::i18n::{n_, tr, trf};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
@@ -56,16 +57,8 @@ const IRR_LABELS: [&str; 8] = [
 ];
 
 /// 種類の列で選べない面タイプ: 面の上書きに書けないか、形のデータをファイルから読むので、替えただけでは面にならない
-const NO_MAKE: [&str; 10] = [
-    "COORDBRK",
-    "GRID_SAG",
-    "BICONICXY",
-    "FRESNELS",
-    "CFRESNEL",
-    "BINARY_2",
-    "GRINSUR8",
-    "GRINSUR9",
-    "GRINSUR5",
+const NO_MAKE: [&str; 9] = [
+    "COORDBRK", "GRID_SAG", "FRESNELS", "CFRESNEL", "BINARY_2", "GRINSUR8", "GRINSUR9", "GRINSUR5",
     "USER",
 ];
 
@@ -100,6 +93,33 @@ pub fn is_zernike(typ: &str) -> bool {
 /// Zernike の面のパラメータの列 i の、項の番号（0 から。項の列でなければ None）
 pub(super) fn zern_term(i: u8) -> Option<usize> {
     Some(usize::from(i.checked_sub(ZERN_NORM + 1)?))
+}
+
+/// バイコーニック + XY 多項式の面のパラメータの列: 1 は x の向きの半径、2 は x の向きの円錐係数、3 は正規化半径、4 から項
+pub(super) const XY_NORM: u8 = 3;
+const BIC_LABELS: [&str; 3] = [n_("X radius"), n_("X conic"), n_("Normalization radius")];
+
+/// 表の列に少なくとも出す項の次数
+const XY_DEGREE: usize = 4;
+
+/// バイコーニック + XY 多項式の面の種類か
+pub fn is_biconic(typ: &str) -> bool {
+    typ == "BICONICXY"
+}
+
+/// バイコーニック + XY 多項式の面のパラメータの列 i の、項の番号（0 から。項の列でなければ None）
+pub(super) fn xy_term(i: u8) -> Option<usize> {
+    Some(usize::from(i.checked_sub(XY_NORM + 1)?))
+}
+
+/// 係数の数 n の XY 多項式の欄に出す項の数: 使っている次数の終わりまで（少なくとも 4 次）
+pub fn xy_shown(n: usize) -> usize {
+    let whole = |d: usize| (d + 1) * (d + 2) / 2 - 1;
+    (XY_DEGREE..)
+        .map(whole)
+        .find(|&m| m >= n)
+        .unwrap_or(n)
+        .min(lensbench_core::biconic::MAX_TERMS)
 }
 
 /// 種類の列に打った文字に合う面タイプ（前方一致を先に、次に名前・説明の部分一致）
@@ -166,12 +186,16 @@ pub fn par_label(typ: &str, i: u8) -> Option<Cow<'static, str>> {
     if let (true, Some(n)) = (is_zernike(typ) && i <= MAX_PAR, zern_term(i)) {
         return Some(format!("Z{}", n + 1).into());
     }
+    if let (true, Some(n)) = (is_biconic(typ) && i <= MAX_PAR, xy_term(i)) {
+        return Some(xy_name(n).into());
+    }
     let i = i as usize;
     let l = match typ {
         "EVENASPH" | "FRESNELS" | "CFRESNEL" | "BINARY_2" => ASPH_LABELS.get(i.checked_sub(1)?)?,
         "SZERNSAG" | "FZERNSAG" if i == usize::from(ZERN_NORM) => n_("Normalization radius"),
         "SZERNSAG" | "FZERNSAG" if i > 8 => ZERN_DEC.get(i - 9)?,
         "SZERNSAG" | "FZERNSAG" => ASPH_LABELS.get(i.checked_sub(1)?)?,
+        "BICONICXY" => BIC_LABELS.get(i.checked_sub(1)?)?,
         "TOROIDAL" if i == 1 => n_("Radius of rotation"),
         "TOROIDAL" => TOR_LABELS.get(i.checked_sub(2)?)?,
         "COORDBRK" => CB_LABELS.get(i.checked_sub(1)?)?,
@@ -185,11 +209,15 @@ pub fn par_label(typ: &str, i: u8) -> Option<Cow<'static, str>> {
     Some(tr(l).into())
 }
 
-/// 面 r のパラメータの数（Zernike の項は、面の持つ項だけ。表の列に入りきらない項は右の設定で）
+/// 面 r のパラメータの数（Zernike の項は、面の持つ項だけ。XY 多項式は [`xy_shown`]。表の列に入りきらない項は右の設定で）
 pub fn par_count(r: &Row) -> u8 {
     if is_zernike(&r.typ) {
         let n = r.zern.as_ref().map_or(0, |z| z.coef.len());
         return ZERN_NORM + n.min(usize::from(MAX_PAR - ZERN_NORM)) as u8;
+    }
+    if is_biconic(&r.typ) {
+        let n = xy_shown(r.bic.as_ref().map_or(0, |b| b.coef.len()));
+        return XY_NORM + n.min(usize::from(MAX_PAR - XY_NORM)) as u8;
     }
     (1..=MAX_PAR)
         .take_while(|&i| par_label(&r.typ, i).is_some())
@@ -206,6 +234,17 @@ pub fn par_value(r: &Row, i: u8) -> Option<f64> {
             (9, _) => z.dx,
             (10, _) => z.dy,
             _ => z.norm,
+        });
+    }
+    if is_biconic(&r.typ) {
+        let b = r.bic.clone().unwrap_or_default();
+        let x = b.x_section(r);
+        return Some(match (i, xy_term(i)) {
+            (1, _) if x[0] == 0.0 => f64::INFINITY,
+            (1, _) => 1.0 / x[0],
+            (2, _) => x[1],
+            (_, Some(n)) => b.coef.get(n).copied().unwrap_or(0.0),
+            _ => b.norm(r),
         });
     }
     let i = i as usize;
@@ -244,6 +283,27 @@ pub fn par_fields(r: &Row, i: u8, v: f64) -> Result<Map<String, Value>, String> 
             _ => return Err(tr("The normalization radius must be larger than 0").into()),
         };
         f.insert(key.into(), v);
+        return Ok(f);
+    }
+    if is_biconic(&r.typ) {
+        let b = r.bic.clone().unwrap_or_default();
+        match (i, xy_term(i)) {
+            (1, _) if v == 0.0 || v.is_infinite() => _ = f.insert("bic_cx".into(), json!(0.0)),
+            (1, _) => _ = f.insert("bic_cx".into(), json!(1.0 / v)),
+            (2, _) => _ = f.insert("bic_kx".into(), json!(v)),
+            (_, Some(n)) => {
+                let mut a = b.coef.clone();
+                a.resize(a.len().max(n + 1), 0.0);
+                a[n] = v;
+                f.insert("xy_coef".into(), json!(a));
+                // 正規化半径の無い面には、見せている値を書く
+                if b.norm.is_none() {
+                    f.insert("xy_norm".into(), json!(b.norm(r)));
+                }
+            }
+            _ if v > 0.0 => _ = f.insert("xy_norm".into(), json!(v)),
+            _ => return Err(tr("The normalization radius must be larger than 0").into()),
+        }
         return Ok(f);
     }
     let i = i as usize;

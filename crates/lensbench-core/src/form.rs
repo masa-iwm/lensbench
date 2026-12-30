@@ -654,11 +654,12 @@ impl Surface {
         let i = i as usize;
         match d.typ() {
             SurfType::Toroidal if i == 1 => Some(if d.cx() == 0.0 { 0.0 } else { 1.0 / d.cx() }),
-            // OpticStudio の Biconic と同じ番号: x の向きの半径（0 は平ら）と円錐係数
+            // OpticStudio の Biconic と同じ番号: x の向きの半径（0 は平ら）と円錐係数。断面を別に持たない面は y と同じ値
             SurfType::BiconicXy if i == 1 => {
-                (d.x_section()).map(|x| if x.c == 0.0 { 0.0 } else { 1.0 / x.c })
+                let c = d.x_section().map_or(d.c, |x| x.c);
+                Some(if c == 0.0 { 0.0 } else { 1.0 / c })
             }
-            SurfType::BiconicXy if i == 2 => d.x_section().map(|x| x.k),
+            SurfType::BiconicXy if i == 2 => Some(d.x_section().map_or(d.k, |x| x.k)),
             t if asph_parm_base(t).is_some_and(|b| (b..=asph_parm_last(t)).contains(&i)) => {
                 let k = i - asph_parm_base(t).unwrap_or(1);
                 Some(d.asph().get(k).copied().unwrap_or(0.0))
@@ -705,10 +706,14 @@ impl Surface {
             }
             return d.set_asph_at(i - b, v);
         }
+        let y = XSection { c: d.c, k: d.k };
         match (&mut d.form, i) {
             (Form::Toroidal { cx, .. }, 1) => *cx = if v == 0.0 { 0.0 } else { 1.0 / v },
-            (Form::BiconicXy { x: Some(x), .. }, 1) => x.c = if v == 0.0 { 0.0 } else { 1.0 / v },
-            (Form::BiconicXy { x: Some(x), .. }, 2) => x.k = v,
+            // x の断面を別に持たない面には、y と同じ値の断面を作ってから書く
+            (Form::BiconicXy { x, .. }, 1) => {
+                x.get_or_insert(y).c = if v == 0.0 { 0.0 } else { 1.0 / v };
+            }
+            (Form::BiconicXy { x, .. }, 2) => x.get_or_insert(y).k = v,
             (Form::CoordBrk { cb, .. }, 1..=5) => cb[i - 1] = v,
             (Form::CoordBrk { order, .. }, 6) => *order = v as u8,
             (Form::Paraxial { focal, .. }, 1) => *focal = v,

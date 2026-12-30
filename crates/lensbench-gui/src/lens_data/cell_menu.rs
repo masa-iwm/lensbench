@@ -191,11 +191,11 @@ pub(super) fn cell_menu(
         }
         ui.separator();
     }
-    if let Some(w) = col.macro_what() {
+    if let Some(w) = col.macro_what(&r.typ) {
         macro_solve_ui(ui, m, j, r, &w, macros, &mut ops, &mut acts);
     }
     let picked_mat = r.pickups.iter().any(|p| p.0 == "dn");
-    if let Some(w) = col.pick_what() {
+    if let Some(w) = col.pick_what(&r.typ) {
         ui.label(RichText::new(tr("Pickups")).strong());
         let now: Vec<&(String, String)> = r.pickups.iter().filter(|p| p.0 == w).collect();
         for (_, t) in &now {
@@ -240,7 +240,7 @@ pub(super) fn cell_menu(
                 scale: &m.scale,
                 offset: &m.offset,
             };
-            match pickup_ops(j, col, &t) {
+            match pickup_ops(j, (col, &r.typ), &t) {
                 Ok(v) => ops.extend(v),
                 Err(why) => acts.push(Act::Refused(why)),
             }

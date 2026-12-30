@@ -134,10 +134,10 @@ pub struct PickText<'a> {
     pub offset: &'a str,
 }
 
-/// 面 j の列 col をピックアップにする操作（ガラスは dn・disp も組で）。曲率半径は曲率 × 倍率で、オフセットは無い
+/// 面 j（面タイプ typ）の列 col をピックアップにする操作（ガラスは dn・disp も組で）。曲率半径は曲率 × 倍率で、オフセットは無い
 /// （OpticStudio と同じ）
-pub fn pickup_ops(j: usize, col: Col, t: &PickText) -> Result<Vec<Value>, String> {
-    let Some(what) = col.pick_what() else {
+pub fn pickup_ops(j: usize, (col, typ): (Col, &str), t: &PickText) -> Result<Vec<Value>, String> {
+    let Some(what) = col.pick_what(typ) else {
         return Ok(Vec::new());
     };
     let src = (t.src.trim().parse::<usize>())
@@ -162,7 +162,7 @@ pub fn pickup_ops(j: usize, col: Col, t: &PickText) -> Result<Vec<Value>, String
 
 /// 面 j（行 r）の列 col のピックアップを外す操作（ガラスは dn・disp の組を）
 pub fn drop_pickup_ops(j: usize, col: Col, r: &Row) -> Vec<Value> {
-    let what = col.pick_what();
+    let what = col.pick_what(&r.typ);
     let set = (what.as_deref()).map_or_else(Vec::new, lensbench_gui_base::links::pickup_set);
     r.pickups
         .iter()

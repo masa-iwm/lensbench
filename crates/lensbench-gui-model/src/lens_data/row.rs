@@ -6,7 +6,7 @@ use lensbench_gui_base::i18n::trf;
 use lensbench_project::surface_view::{PickupView, SolveView, SurfacesView};
 use serde_json::{json, Value};
 
-use super::{is_zernike, mat_nums, solve_name, with_mat_num, Col, MatKind};
+use super::{is_biconic, is_zernike, mat_nums, solve_name, with_mat_num, Col, MatKind};
 
 /// 玉・群（serve の surface の units）
 pub use lensbench_project::surface_view::UnitView as Unit;
@@ -41,6 +41,56 @@ impl Zern {
     }
 }
 
+/// バイコーニック + XY 多項式の面の、x の向きの断面と項
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Biconic {
+    /// x の向きの曲率と円錐係数（None は y の向きと同じ）
+    pub x: Option<[f64; 2]>,
+    /// 正規化半径（項の無い面は None）
+    pub norm: Option<f64>,
+    /// 項の係数 [mm]（末尾の 0 は無い。項の順は [`lensbench_core::biconic::term_powers`]）
+    pub coef: Vec<f64>,
+}
+
+impl Biconic {
+    /// 値の名前と値（面の値の `bic_`・`xy_` の名前。持っている値だけ）
+    pub fn fields(&self) -> Vec<(&'static str, Value)> {
+        let mut v = vec![("bic_free", json!(self.x.is_some()))];
+        if let Some([c, k]) = self.x {
+            v.extend([("bic_cx", json!(c)), ("bic_kx", json!(k))]);
+        }
+        if let Some(n) = self.norm {
+            v.extend([("xy_norm", json!(n)), ("xy_coef", json!(self.coef))]);
+        }
+        v
+    }
+
+    /// 面 r の x の向きの曲率と円錐係数
+    pub fn x_section(&self, r: &Row) -> [f64; 2] {
+        self.x.unwrap_or([y_curv(r), r.k])
+    }
+
+    /// 面 r の項の正規化半径（無ければクリア半径）
+    pub fn norm(&self, r: &Row) -> f64 {
+        self.norm.unwrap_or(clear_radius(r))
+    }
+}
+
+fn y_curv(r: &Row) -> f64 {
+    match r.r.is_finite() && r.r != 0.0 {
+        true => 1.0 / r.r,
+        false => 0.0,
+    }
+}
+
+/// 種類を替えた面の、初めの正規化半径
+fn clear_radius(r: &Row) -> f64 {
+    match r.semi.is_finite() && r.semi > 0.0 {
+        true => r.semi,
+        false => 1.0,
+    }
+}
+
 /// 表の 1 行（1 つの面）
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Row {
@@ -72,6 +122,8 @@ pub struct Row {
     pub asph: Vec<f64>,
     /// Zernike の項（項のある面だけ）
     pub zern: Option<Zern>,
+    /// x の向きの断面と XY 多項式（バイコーニックの面だけ）
+    pub bic: Option<Biconic>,
     /// x の曲率（Toroidal）
     pub cx: f64,
     /// 座標ブレークの偏心 x y・傾き x y z と順序
@@ -98,7 +150,7 @@ impl Row {
     /// 列 col の値を、動きの位置が決めているか
     pub fn is_moved(&self, col: Col) -> bool {
         !self.moved.is_empty()
-            && (super::override_fields(col).iter()).any(|k| self.moved.contains_key(*k))
+            && (super::override_fields(col, &self.typ).iter()).any(|k| self.moved.contains_key(*k))
     }
 
     /// 画面に出す行: 動きの位置が決めている値を、位置での値にしたもの
@@ -115,14 +167,15 @@ impl Row {
 
     /// 列 col の値を決めているソルブ・ピックアップの字（無ければ空）
     pub fn link(&self, col: Col) -> &str {
-        let what = col.pick_what();
+        let what = col.pick_what(&self.typ);
         let mut it = self.links.iter().filter(|x| Some(&x.0) == what.as_ref());
         it.next().map_or("", |x| &x.1)
     }
 
     /// 面の種類を typ に替える。Zernike の面にするときは項も: 項のある面なら同じ形（Standard と Fringe で係数の順と
     /// 大きさが違う）、無い面なら係数 0・正規化半径はクリア半径で、正規化半径の外にも項を使う（縁に段を作らない）。
-    /// もう一方の順に無い項があれば誤りで、行は変えない
+    /// もう一方の順に無い項があれば誤りで、行は変えない。バイコーニックの面にするときは、x の向きが y と同じで項の無い、
+    /// 今の面と同じ形から
     pub fn set_type(&mut self, typ: &str) -> Result<(), String> {
         use lensbench_core::freeform::ZernSag;
         let fringe = typ == "FZERNSAG";
@@ -140,15 +193,33 @@ impl Row {
                 z.coef = new.coef;
                 z.coef.resize(z.coef.len().max(NEW_TERMS), 0.0);
             }
-            (true, z) => {
-                let r = self.semi;
-                *z = Some(Zern {
+            (true, _) => {
+                self.zern = Some(Zern {
                     coef: vec![0.0; NEW_TERMS],
-                    norm: if r.is_finite() && r > 0.0 { r } else { 1.0 },
+                    norm: clear_radius(self),
                     extrapolate: true,
                     ..Zern::default()
                 });
             }
+        }
+        if self.typ != typ {
+            self.bic = match is_biconic(typ) {
+                true => {
+                    let norm = clear_radius(self);
+                    // 偶数次非球面の係数は、同じ形の項に直す
+                    let a = match self.typ == "EVENASPH" {
+                        true => &self.asph[..],
+                        false => &[],
+                    };
+                    let xy = lensbench_core::biconic::XyPoly::from_even_asph(norm, a)?;
+                    Some(Biconic {
+                        norm: Some(norm),
+                        coef: xy.coef().to_vec(),
+                        ..Biconic::default()
+                    })
+                }
+                false => None,
+            };
         }
         self.typ = typ.into();
         Ok(())
@@ -202,6 +273,23 @@ impl Row {
                     ("zern_dx", Some(x)) => z.dx = x,
                     ("zern_dy", Some(x)) => z.dy = x,
                     ("zern_extrapolate", _) => z.extrapolate = v == true,
+                    _ => {}
+                }
+            }
+            (k, x, _) if k.starts_with("bic_") || k.starts_with("xy_") => {
+                let y = [y_curv(self), self.k];
+                let norm = clear_radius(self);
+                let Some(b) = self.bic.as_mut() else { return };
+                match (k, x) {
+                    ("bic_free", _) if v == false => b.x = None,
+                    ("bic_free", _) => _ = b.x.get_or_insert(y),
+                    ("bic_cx", Some(x)) => b.x.get_or_insert(y)[0] = x,
+                    ("bic_kx", Some(x)) => b.x.get_or_insert(y)[1] = x,
+                    ("xy_norm", Some(x)) => b.norm = Some(x),
+                    ("xy_coef", _) => {
+                        nums(&mut b.coef);
+                        b.norm.get_or_insert(norm);
+                    }
                     _ => {}
                 }
             }
@@ -283,6 +371,11 @@ pub fn parse_view(r: SurfacesView) -> (Vec<Row>, Vec<Unit>) {
                 dx: f.zern_dx.unwrap_or_default(),
                 dy: f.zern_dy.unwrap_or_default(),
             }),
+            bic: f.bic_free.map(|own| Biconic {
+                x: own.then(|| [f.bic_cx.unwrap_or_default(), f.bic_kx.unwrap_or_default()]),
+                norm: f.xy_norm,
+                coef: f.xy_coef.unwrap_or_default(),
+            }),
             cx: f.cx,
             cb: f.cb,
             cb_order: f.cb_order,
@@ -317,6 +410,10 @@ pub fn face_value(r: &Row, field: &str) -> Option<Value> {
         // 今の種類が Zernike でない面にも、状態の表の行は残る
         "zern_coef" => json!(r.zern.as_ref().map_or(&[][..], |z| &z.coef)),
         "zern_norm" => json!(r.zern.as_ref()?.norm),
+        "bic_cx" => json!(r.bic.as_ref()?.x_section(r)[0]),
+        "bic_kx" => json!(r.bic.as_ref()?.x_section(r)[1]),
+        "xy_coef" => json!(r.bic.as_ref().map_or(&[][..], |b| &b.coef)),
+        "xy_norm" => json!(r.bic.as_ref()?.norm(r)),
         "cb" => json!(r.cb),
         "aperture" => r.aperture.clone(),
         _ => return None,

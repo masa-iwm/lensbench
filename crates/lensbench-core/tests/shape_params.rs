@@ -443,6 +443,48 @@ fn biconic_values_follow_pickups() {
     crate::landing::check("biconic pickup", &s, 1, s.primary, s.image(), None, &p);
 }
 
+/// x の断面を片方だけ別に持つ面どうしのピックアップ: 元に無ければ y の値を写し、先に無ければ断面ができる。y の曲率・
+/// 円錐係数の微分には、x へ写した先の分も入る
+#[test]
+fn biconic_x_section_on_one_side_follows_pickups() {
+    use lensbench_core::pickup::Pickup;
+    let picks = |src: bool, dst: bool, whats: &[Kind]| {
+        let mut s = with_biconic(with_biconic(a0_mixed(), 3, src, true), 4, dst, true);
+        s.edit_raw(|p| {
+            for &w in whats {
+                p.pickups.push(Pickup::new(4, 3, w, 1.0, 0.0));
+            }
+            Ok(())
+        })
+        .unwrap();
+        s.with_params(&[(Param::new(3, Kind::Curv), 0.004)])
+            .unwrap()
+    };
+    let x_only = [Kind::Parm(1), Kind::Parm(2)];
+    let all = [Kind::Curv, Kind::Conic, Kind::Parm(1), Kind::Parm(2)];
+    for (src, dst, whats) in [
+        (true, false, &all[..]),
+        (false, true, &all),
+        (false, false, &all),
+        (false, false, &x_only),
+    ] {
+        let s = picks(src, dst, whats);
+        let (a, b) = (&s.surfaces[3], &s.surfaces[4]);
+        let x = b.x_section().expect("a section of its own");
+        let want = a.x_section().map_or((a.c, a.k), |x| (x.c, x.k));
+        assert!((x.c - want.0).abs() < 1e-17 && x.k == want.1, "{src} {dst}");
+        assert_eq!(a.x_section().is_some(), src);
+        let p: Vec<Param> = [Kind::Curv, Kind::Radius, Kind::Conic, Kind::CurvX]
+            .map(|k| Param::new(3, k))
+            .into_iter()
+            .filter(|&p| s.check_param(p).is_ok())
+            .collect();
+        assert_eq!(p.len(), if src { 4 } else { 3 });
+        crate::fermat::check("one X section", &s, 1, s.primary, s.image(), &p);
+        crate::landing::check("one X section", &s, 1, s.primary, s.image(), None, &p);
+    }
+}
+
 /// トロイダル面の y² の項がある面の曲率のソルブ（周辺光線の角度）が、近軸の追跡で目標に丸め誤差まで届く
 #[test]
 fn toroid_curvature_solve_meets_its_target() {

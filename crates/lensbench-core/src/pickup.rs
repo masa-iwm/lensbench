@@ -142,6 +142,12 @@ impl Pickup {
     }
 }
 
+/// 量 what を書くと、面 d の x の向きの断面が y と分かれるか（バイコーニックの PARM 1・2。同じ値でも、ピックアップの
+/// 先は断面を持つ。y だけが後で動いても x は元の面に従い、微分も x のパラメータで表せる）
+fn splits_x(d: &Surface, what: Kind) -> bool {
+    d.typ() == SurfType::BiconicXy && d.x_section().is_none() && matches!(what, Kind::Parm(1 | 2))
+}
+
 /// パラメータ Kind::Asph（a2・a4…）を持てる面か（偶数次非球面と自由曲面）
 #[doc(hidden)]
 pub fn takes_asph(d: &Surface) -> bool {
@@ -459,7 +465,7 @@ impl System {
                 if before != Some(v) && q.what == Kind::Thick {
                     self.rx_mut().set_gap_thickness(q.dst, v);
                     changed = true;
-                } else if before != Some(v) {
+                } else if before != Some(v) || splits_x(&self.surfaces[q.dst], q.what) {
                     let d = &mut self.rx_mut().surfaces[q.dst];
                     let created = matches!(q.what, Kind::After(_)) && d.after == After::None;
                     let made_before = matches!(q.what, Kind::Before(_)) && d.before.is_none();
@@ -562,16 +568,33 @@ impl System {
                 }
                 continue;
             }
-            let Some(what) = pick_kind(&self.surfaces[q.index()], q.kind) else {
+            let a = &self.surfaces[q.index()];
+            let Some(what) = pick_kind(a, q.kind) else {
                 continue;
             };
-            for pk in self.pickups.iter().filter(|k| {
-                let from = match k.source() {
+            // x の断面を別に持たないバイコーニックは、y の値が PARM 1（x の半径）・2（x の円錐係数）の元にもなる
+            let x_too = match what {
+                _ if a.typ() != SurfType::BiconicXy || a.x_section().is_some() => None,
+                Kind::Curv => Some(Kind::Parm(1)),
+                Kind::Conic => Some(Kind::Parm(2)),
+                _ => None,
+            };
+            for pk in self.pickups.iter().filter(|k| k.src == q.index()) {
+                let from = match pk.source() {
                     Kind::Radius => Kind::Curv,
                     w => w,
                 };
-                k.src == q.index() && from == what
-            }) {
+                let f = match from {
+                    w if w == what => f,
+                    Kind::Parm(1) if x_too == Some(from) && a.c == 0.0 => notimpl!(
+                        "derivative of a pickup of the X radius of surface {} while X is flat",
+                        pk.src
+                    ),
+                    // 半径の変化 dR/dc = −1/c²
+                    Kind::Parm(1) if x_too == Some(from) => -f / (a.c * a.c),
+                    w if x_too == Some(w) => f,
+                    _ => continue,
+                };
                 let d = &self.surfaces[pk.dst];
                 let Some(kind) = kind_of_pick(d, pk.what) else {
                     let (dst, what) = (pk.dst, pk.what);

@@ -224,3 +224,60 @@ fn zernike_terms_read_and_write() {
     );
     assert_eq!(d["zern"]["fringe"], json!(true));
 }
+
+/// バイコーニックの値は面のデータの形から読み、書いた値を重ねた形はそのまま面のデータとして読める
+#[test]
+fn biconic_values_overlay_the_surface_data() {
+    let mut d =
+        json!({"typ": "BiconicXy", "c": 0.02, "k": -1.0, "semi": 8.0, "x": null, "xy": null});
+    let b = biconic(&d).unwrap();
+    assert_eq!((b.own, b.rx, b.kx, b.norm), (false, 50.0, -1.0, 8.0));
+    assert_eq!(b.coef, [0.0; 14]);
+    let put = |d: &mut Value, m: Map<String, Value>| {
+        for (k, v) in &m {
+            overlay(d, k, v);
+        }
+    };
+    put(&mut d, rx_value(40.0));
+    let m = xy_with(&d, 6, 2e-4);
+    assert_eq!(m["xy_norm"], json!(8.0));
+    put(&mut d, m);
+    assert_eq!(d["x"], json!({"c": 0.025, "k": -1.0}));
+    assert_eq!(d["xy"], json!({"norm": 8.0, "terms": [[2, 1, 2e-4]]}));
+    let b = biconic(&d).unwrap();
+    assert_eq!((b.own, b.rx, b.coef[6]), (true, 40.0, 2e-4));
+    overlay(&mut d, "bic_free", &json!(false));
+    assert!(d["x"].is_null());
+    assert_eq!(biconic(&json!({"typ": "Standard"})), None);
+}
+
+/// まとめて打つ欄: 項は名前でも次数でも書け、アナモルフィック係数は打った値で読み返せる
+#[test]
+fn xy_terms_typed_at_once() {
+    let mut d = json!({"typ": "BiconicXy", "c": 0.0, "k": 0.0, "semi": 8.0,
+        "xy": {"norm": 10.0, "terms": [[1, 0, 1e-3]]}});
+    let mut put = |t: XyText, s: &str| {
+        let m = t.read(&d, s).unwrap();
+        assert_eq!(m.len(), 1, "the radius is there already");
+        overlay(&mut d, "xy_coef", &m["xy_coef"]);
+        (XyText::ALL.map(|t| t.text(&d)), d["xy"].clone())
+    };
+    let (text, _) = put(XyText::Terms, "x2 1e-5; 2 1 -3e-6\nxy 0.5;");
+    assert_eq!(text, ["x2y0 1e-5; x1y1 0.5; x2y1 -3e-6", ""]);
+    let (text, xy) = put(XyText::Anamorphic, "2e-7 0 -3e-13; 0.1, 0, -0.25");
+    assert_eq!(text[1], "2e-7 0 -3e-13 0; 0.1 0 -0.25 0");
+    // 2e-7 (0.9 x² + 1.1 y²)² の x² y² の係数 × 10⁴
+    let a = xy["terms"][1].clone();
+    assert_eq!((&a[0], &a[1]), (&json!(2), &json!(2)));
+    assert!(
+        (a[2].as_f64().unwrap() - 2e-3 * 2.0 * 0.9 * 1.1).abs() < 1e-15,
+        "{a}"
+    );
+    assert_eq!(put(XyText::Anamorphic, " ").0, ["", ""]);
+    for bad in ["x 1 2 3", "z2 1", "x2", "x2 a", "x21y0 1"] {
+        assert!(XyText::Terms.read(&d, bad).is_err(), "{bad}");
+    }
+    for bad in ["1 2 3", "1 2 3 4 5; 0", "a; 1"] {
+        assert!(XyText::Anamorphic.read(&d, bad).is_err(), "{bad}");
+    }
+}

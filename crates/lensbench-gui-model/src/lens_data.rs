@@ -58,12 +58,12 @@ pub use material::{
 pub use paste::{copy_text, csv_text, link_name, Paste};
 pub use prefs::{LensTable, Show};
 pub use range_pick::{range_pick_ops, range_src, RangePick};
-pub use row::{face_value, parse_view, Row, Unit, Zern};
+pub use row::{face_value, parse_view, Biconic, Row, Unit, Zern};
 pub use row_edit::{RowEdit, RowEdited, TableRows};
 pub use sys_ops::{outside_face_after, SysOps};
 pub use typed::{typed_before, TypedRows};
 pub use types::{
-    is_zernike, par_count, par_fields, par_label, par_value, type_footer, type_matches, type_off,
-    TYPE_NAMES,
+    is_biconic, is_zernike, par_count, par_fields, par_label, par_value, type_footer, type_matches,
+    type_off, xy_shown, TYPE_NAMES,
 };
 pub use values::{kind_in, route, write_ops, ValueOps};
