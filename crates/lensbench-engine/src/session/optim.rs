@@ -572,6 +572,7 @@ pub fn tolerance(
         }
     })?;
     let mut out = lensbench_design::tolerance::report(&ms, &r, &oo);
+    notes.extend(out.notes.take().into_iter().flatten());
     out.notes = Some(notes);
     Ok(out)
 }

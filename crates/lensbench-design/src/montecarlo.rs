@@ -26,6 +26,9 @@
 //! 公称との差を出す（OpticStudio の感度解析の「最悪の項目」に当たる）。モンテカルロの結果からは、
 //! 評価関数とずれ δ・|δ| の相関（[`McResult::correlation`]）も出す。
 //!
+//! ソルブ（近軸の焦点に像面を置くなど）は、OpticStudio と同じく試行ごとに解き直す。補償として働くので、結果に注意を出す
+//! （[`solve_notes`]）。
+//!
 //! 補償のしかた（[`CompMode`]、OpticStudio の公差解析の Comp）: `Optimize` は補償子を評価関数で DLS により合わせ直す
 //! （Optimize All (DLS)）。`Paraxial` は補償子を使わず、像面の前の厚さを置き直して公称の近軸の焦点からのずれを保つ
 //! （Paraxial Focus。像面の前の厚さの公差も打ち消す）。`None` は補償しない。
@@ -273,6 +276,31 @@ pub enum CompMode {
     Paraxial,
     /// 補償しない
     None,
+}
+
+/// 系 s の、試行ごとに解き直すソルブ（曲率・厚み・マクロ）の注意。解き直した分は補償として働くので、補償しない設定でも
+/// ピントを合わせ直したような結果になる
+pub fn solve_notes(s: &System) -> Vec<String> {
+    let live = |k: usize| !s.surfaces[k].ignore;
+    let mut notes = Vec::new();
+    for q in s.solves.iter().filter(|q| live(q.surf)) {
+        let what = if q.kind.is_curv() {
+            "curvature"
+        } else {
+            "thickness"
+        };
+        let (kind, k) = (lensbench_core::solves::solve_kind_info(q.kind).0, q.surf);
+        notes.push(format!(
+            "the {what} solve {kind} of surface {k} is solved again in every trial, so it acts as a compensator (to hold the nominal value or to put a tolerance on it, remove the solve; a tolerance on a solved value makes the trials fail)"
+        ));
+    }
+    for q in s.macro_parms.iter().filter(|q| live(q.surf)) {
+        let (what, k) = (q.label(), q.surf);
+        notes.push(format!(
+            "the macro solve of surface {k} ({what}) is solved again in every trial, so it acts as a compensator (to hold the nominal value or to put a tolerance on it, remove the solve; a tolerance on a solved value makes the trials fail)"
+        ));
+    }
+    notes
 }
 
 impl McSpec {

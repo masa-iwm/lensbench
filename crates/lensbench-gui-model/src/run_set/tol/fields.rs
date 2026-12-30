@@ -42,7 +42,7 @@ pub const FIELDS: &[Field] = &[
     Field::new("method", "Evaluation")
         .labels(&["Surrogate model", "Full trace of each trial"])
         .tip("The surrogate model evaluates the trials and sensitivities from first-order sensitivities at the nominal system, checks some of them by full traces, and traces every trial fully when the difference exceeds the allowed value"),
-    Field::new("surrogate_tol", "Allowed difference").tip("Largest difference between the surrogate model and full traces, relative to the increase of the merit function (surrogate_tol)"),
+    Field::new("surrogate_tol", "Allowed difference").tip("Largest difference between the surrogate model and full traces in the merit function and each term, relative to their change (surrogate_tol)"),
     Field::new("inverse", "Inverse sensitivity").tip("Tightens each tolerance limit (each side separately) until the criterion reaches the value; limits are never widened. Monte Carlo then uses the tightened limits"),
     Field::new("inverse.limit", "Limit (criterion value)").example("0.02"),
     Field::new("inverse.increment", "Increment (change from nominal)").example("0.003"),

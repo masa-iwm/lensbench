@@ -833,6 +833,23 @@ fn project_states() {
     assert!(!ok && err.contains("--state"), "{err}");
 }
 
+/// 公差で試行ごとに解き直すソルブの注意は、日本語でも出る
+#[test]
+fn tolerance_solve_notes_have_japanese() {
+    lensbench_lang::register();
+    let ja = lensbench_core::i18n::translate(
+        "the thickness solve marginal_height of surface 7 is solved again in every trial, so it acts as a compensator (to hold the nominal value or to put a tolerance on it, remove the solve; a tolerance on a solved value makes the trials fail)",
+    );
+    assert!(
+        ja.starts_with("面 7 の厚みのソルブ marginal_height は試行ごとに解き直す"),
+        "{ja}"
+    );
+    let ja = lensbench_core::i18n::translate(
+        "the macro solve of surface 3 (conic) is solved again in every trial, so it acts as a compensator (to hold the nominal value or to put a tolerance on it, remove the solve; a tolerance on a solved value makes the trials fail)",
+    );
+    assert!(ja.starts_with("面 3 のマクロのソルブ（"), "{ja}");
+}
+
 /// 光束の組: info が光束の一覧を出し、光束の名前を --state で選べる（経路を直に選んだのと同じ）
 #[test]
 fn project_beams() {

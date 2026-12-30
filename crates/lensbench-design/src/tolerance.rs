@@ -1074,6 +1074,13 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
         .iter()
         .map(|t| t.eval.as_ref().map(|e| e.merit))
         .collect::<Vec<_>>());
+    // 構成で同じ注意は 1 度だけ
+    let mut notes: Vec<String> = Vec::new();
+    for n in spec.problem.configs.iter().flat_map(tolerance::solve_notes) {
+        if !notes.contains(&n) {
+            notes.push(n);
+        }
+    }
     ToleranceReport {
         nominal: Some(r.nominal.clone()),
         trials: r.trials.len(),
@@ -1136,6 +1143,6 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
                 })
                 .collect()
         }),
-        notes: None,
+        notes: (!notes.is_empty()).then_some(notes),
     }
 }

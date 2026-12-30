@@ -3,8 +3,8 @@
 //! 公称の系（補償子を合わせた後）で、重みを掛けない残差 r の、補償子と公差のパラメータについての 1 次の微分 J を
 //! 1 回だけ求める（解析的なヤコビアン。ガラスの nd・vd は公差の大きさの割線）。試行・感度は r ≈ r0 + J_p Δp で
 //! 残差を作り、補償子は重みつきの線形最小二乗 min ‖W (r + J_c Δc)‖² で合わせて評価する（試行 1 回が行列の計算だけ）。
-//! 抜き取った試行と、代理で最も悪い試行・感度は全追跡でも評価して比べ、評価関数の差（[`SurrogateInfo::max_err`]）が
-//! [`McSpec::surrogate_tol`] を超えたら、全部を全追跡で回し直す。途中で止めたら、終わった評価だけを返す（等間隔の抜き取りは
+//! 抜き取った試行と、代理で最も悪い試行・感度は全追跡でも評価して比べ、評価関数か項の値の差（[`SurrogateInfo::max_err`]）が
+//! [`McSpec::surrogate_tol`] を超えたら、全部を全追跡で回し直す。超えなければ、確かめた評価も代理の値を結果にする。途中で止めたら、終わった評価だけを返す（等間隔の抜き取りは
 //! 先に確かめるので、止めた結果も確かめてある。差が超えていれば、全追跡の評価だけを返す）。J・Δk は試行を [`BLOCK`] 個ずつまとめた行列の積。
 
 use super::*;
@@ -435,6 +435,30 @@ fn jd_gen<const F: bool>(j: &[f64], nk: usize, dt: &[f64], out: &mut [f64]) {
     }
 }
 
+/// 評価 e の、項 q の値（None は評価関数）
+fn value_of(e: &Eval, q: Option<usize>) -> f64 {
+    q.map_or(e.merit, |k| e.terms.get(k).copied().unwrap_or(f64::NAN))
+}
+
+/// 代理の評価 evals の、項 q（None は評価関数）のばらつき: 試行の標準偏差。試行が 2 つ未満（感度だけ）なら、感度の
+/// 公称 v0 からの変化の二乗平均の平方根。代理と全追跡の差を比べる尺度の下限はこの半分にする（公称の近くの試行の小さな差で
+/// 戻さない。分布の百分位がずれるのは標準偏差の 1 割まで）。公称の大きさは使わない（公称が大きくばらつきが小さい系で誤りを隠す）
+fn spread(evals: &Evals, ns: usize, q: Option<usize>, v0: f64) -> f64 {
+    let values = |r: std::ops::Range<usize>| {
+        let v = evals.range(r).filter_map(|(_, e)| e.1.as_ref().ok());
+        v.map(|e| value_of(e, q)).filter(|x| x.is_finite())
+    };
+    let t: Vec<f64> = values(ns..usize::MAX).collect();
+    if t.len() >= 2 {
+        return stats(&t, &[]).std;
+    }
+    let d: Vec<f64> = values(0..ns)
+        .map(|x| (x - v0) * (x - v0))
+        .filter(|d| d.is_finite())
+        .collect();
+    (d.iter().sum::<f64>() / d.len().max(1) as f64).sqrt()
+}
+
 /// 代理モデルで回す。モデルが作れない系（比の公差の値が構成で違うなど）や、確かめの差が許容を超えたときは
 /// 全追跡（[`run_full`]）の結果を返す
 pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult> {
@@ -564,27 +588,23 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
         .filter_map(|(k, f)| Some((k, f?)))
         .collect();
     full.sort_unstable_by_key(|f| f.0);
-    let m0 = nominal.merit;
-    // 差を比べる尺度の下限: 代理の試行の評価関数の標準偏差の半分（公称の近くの試行の小さな差で戻さない。分布の
-    // 百分位がずれるのは標準偏差の 1 割まで）。公称の大きさは使わない（公称が大きくばらつきが小さい系で誤りを隠す）。
-    // 試行が 2 つ未満（感度だけ）なら、感度の公称からの変化の二乗平均の平方根
-    let tm: Vec<f64> = evals
-        .range(ns..)
-        .map(|(_, e)| merit(e))
-        .filter(|m| m.is_finite())
+    // 比べる値: 評価関数（None）と、項ごとの値（評価関数に重みが掛からない項も結果に分布を出す）。公称の値と尺度の下限つき
+    let marks: Vec<(Option<usize>, f64, f64)> = std::iter::once(None)
+        .chain((0..nominal.terms.len()).map(Some))
+        .map(|q| {
+            let v0 = value_of(&nominal, q);
+            // 項は、変わらない量（近軸量の偏心など）の丸めの差で戻さないように、下限に絶対値も入れる
+            let tiny = match q {
+                None => 1e-9 * v0.abs(),
+                Some(_) => (1e-6 * v0.abs()).max(1e-9),
+            };
+            let floor = 0.5 * spread(&evals, ns, q, v0);
+            (q, v0, floor.max(tiny).max(f64::MIN_POSITIVE))
+        })
         .collect();
-    let spread = if tm.len() >= 2 {
-        stats(&tm, &[]).std
-    } else {
-        let d: Vec<f64> = (0..ns)
-            .map(|k| merit_of(k) - m0)
-            .filter(|d| d.is_finite())
-            .collect();
-        (d.iter().map(|d| d * d).sum::<f64>() / d.len().max(1) as f64).sqrt()
-    };
-    let floor = (0.5 * spread).max(1e-9 * m0.abs()).max(f64::MIN_POSITIVE);
     let mut checks = Vec::new();
     let mut max_err: f64 = 0.0;
+    let mut worst_term = None;
     let mut bad = false;
     for (k, f) in &full {
         let k = *k;
@@ -600,8 +620,21 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
         };
         match (e, f) {
             (Ok(a), Ok(b)) => {
-                let e = (a.merit - b.merit).abs() / (b.merit - m0).abs().max(floor);
-                max_err = max_err.max(e);
+                for &(q, v0, floor) in &marks {
+                    let (x, y) = (value_of(a, q), value_of(b, q));
+                    if !(x.is_finite() && y.is_finite()) {
+                        // 片方だけ値が無い
+                        bad |= x.is_finite() != y.is_finite();
+                        continue;
+                    }
+                    // 公称に値が無い項は、変わり方でなく尺度の下限だけで比べる
+                    let change = if v0.is_finite() { (y - v0).abs() } else { 0.0 };
+                    let e = (x - y).abs() / change.max(floor);
+                    if e > max_err {
+                        max_err = e;
+                        worst_term = q;
+                    }
+                }
                 checks.push(SurrogateCheck {
                     kind: kind.into(),
                     index: n,
@@ -619,6 +652,7 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
         r.surrogate = Some(SurrogateInfo {
             checks,
             max_err,
+            worst_term,
             fell_back: true,
         });
         return Ok(r);
@@ -626,11 +660,11 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
     if off || checks.is_empty() && stopped {
         // 止めたので回し直さない。代理の値は使えない（か確かめていない）ので、全追跡で確かめた分だけを残す
         evals.clear();
+        for (k, f) in full {
+            evals.insert(k, (deltas_of(k), f));
+        }
     }
-    // 確かめた評価は全追跡の値に
-    for (k, f) in full {
-        evals.insert(k, (deltas_of(k), f));
-    }
+    // 代理が使えるときは、確かめた評価も代理の値のまま（分布に 2 つの求め方を混ぜない）
     let (trials, sensitivity) = gather(evals, &sens_tols, ns);
     Ok(McResult {
         nominal,
@@ -641,6 +675,7 @@ pub(super) fn run_surrogate(spec: &McSpec, o: &runs::RunOpts) -> Result<McResult
         surrogate: Some(SurrogateInfo {
             checks,
             max_err,
+            worst_term,
             fell_back: off,
         }),
     })

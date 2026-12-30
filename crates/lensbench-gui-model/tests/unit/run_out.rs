@@ -152,6 +152,33 @@ fn tolerance_pass_rate_counts_failed_trials() {
     assert!(tol::merit(&none, &v).is_empty() && tol::first_pass(&none).is_none());
 }
 
+/// 公差の結果に、ソルブなどの注意と、代理モデルの差が最大の項の名前が出る
+#[test]
+fn tolerance_head_shows_notes_and_the_worst_term() {
+    use lensbench_design::tol_report::{SurrogateInfo, TermStats};
+    let term = |label: &str| TermStats {
+        label: label.into(),
+        ..Default::default()
+    };
+    let mut r = ToleranceReport {
+        terms: vec![term("wavefront #1"), term("mtf #2")],
+        notes: Some(vec!["a note".into()]),
+        surrogate: Some(SurrogateInfo {
+            worst_term: Some(1),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let has = |r: &ToleranceReport, t: &str| {
+        let all = tol::head(r);
+        all.iter()
+            .any(|p| matches!(p, Part::Line { text, .. } if text.contains(t)))
+    };
+    assert!(has(&r, "a note") && has(&r, "mtf #2"));
+    r.surrogate = Some(SurrogateInfo::default());
+    assert!(!has(&r, "mtf #2"));
+}
+
 /// 単位の無い評価関数には理由の説明が付き、開いている系に効かない変数はその行に書く
 #[test]
 fn optimize_parts_say_what_does_not_apply() {

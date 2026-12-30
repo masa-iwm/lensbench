@@ -102,6 +102,8 @@ pub fn head(r: &ToleranceReport) -> Vec<Part> {
         out.push(Part::line(tr("Stopped (finished trials only)"), Look::Weak));
     }
     out.extend(r.errors.iter().map(|e| Part::line(e, Look::Warn)));
+    let notes = r.notes.iter().flatten();
+    out.extend(notes.map(|n| Part::line(lensbench_core::i18n::tr(n), Look::SmallWarn)));
     out.push(stats(r, nominal_merit(r)));
     if let Some(e) = r.rss_estimate {
         let t = trf(
@@ -124,6 +126,10 @@ pub fn head(r: &ToleranceReport) -> Vec<Part> {
             &[&fmt_num(s.max_err), &s.checks.len()],
         );
         out.push(Part::line(t, Look::Note));
+        if let Some(t) = s.worst_term.and_then(|k| r.terms.get(k)) {
+            let t = trf("The largest difference is in the term {}", &[&t.label]);
+            out.push(Part::line(t, Look::Note));
+        }
         if s.fell_back {
             let t = match r.cancelled {
                 true => tr("The surrogate model differed by more than the allowed value, so only the trials traced fully are shown"),

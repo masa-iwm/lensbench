@@ -1026,8 +1026,10 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 let cs = lensbench_design::montecarlo::perturbed(&ms, &t.deltas).map_err(e)?;
                 let mut p = ms.problem.clone();
                 p.configs = cs;
-                let x = &t.eval.as_ref().unwrap().comp;
-                let sys = p.systems(x).map_err(e)?;
+                // 補償子は全追跡で合わせ直す（代理モデルの試行の値は 1 次の近似）
+                let x = lensbench_design::montecarlo::evaluate(&ms, &t.deltas)
+                    .map_or_else(|_| t.eval.as_ref().unwrap().comp.clone(), |e| e.comp);
+                let sys = p.systems(&x).map_err(e)?;
                 // .json は系ファイル（屈折率のずれ dn・disp も書ける）
                 out_file::write_system(path, &sys[0], &[]).map_err(|x| match x {
                     AppError::Core(x)

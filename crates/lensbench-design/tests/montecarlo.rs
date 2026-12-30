@@ -515,12 +515,96 @@ fn surrogate_matches_full() {
             "{mx} {my} {m0}"
         );
     }
-    // 確かめた試行は全追跡の値そのもの
+    // 確かめた試行も代理の値のまま（分布に 2 つの求め方を混ぜない）
     for c in info.checks.iter().filter(|c| c.kind == "trial") {
-        assert_eq!(a.trials[c.index].eval, b.trials[c.index].eval);
+        assert_eq!(c.model, a.trials[c.index].eval.as_ref().unwrap().merit);
         assert_eq!(c.full, b.trials[c.index].eval.as_ref().unwrap().merit);
+        assert_ne!(c.model, c.full);
     }
     assert_eq!(a.sensitivity.len(), b.sensitivity.len());
+}
+
+/// 評価関数に効かない項（ウェイト 0 の MTF）が代理で外れたら、評価関数が合っていても全追跡に戻す。A0 を入射瞳径 4 mm にして、
+/// 偏心で MTF だけが 2 次で落ちる系
+#[test]
+fn surrogate_falls_back_for_a_term() {
+    use lensbench_design::tolerance::spec_from_json;
+    let mut s = load("A0");
+    s.edit(|p| {
+        p.aperture.1 = 4.0;
+        Ok(())
+    })
+    .unwrap();
+    let v = serde_json::json!({
+        "preset": "none", "trials": 100, "merit": "wavefront",
+        "terms": [{"type": "mtf", "field": 1, "freq": 40, "dir": "tan", "weight": 0, "target": 1}],
+        "tols": [
+            {"param": "lens1.dy", "pm": 0.2},
+            {"param": "lens2.dy", "pm": 0.2},
+            {"param": "lens3.dy", "pm": 0.2},
+        ],
+    });
+    let mut spec = spec_from_json(&v, vec![s], &Default::default()).unwrap();
+    let mtf = spec.problem.terms.len() - 1;
+    let a = tolerance::run(&spec).unwrap();
+    let info = a.surrogate.as_ref().unwrap();
+    assert!(info.fell_back, "{info:?}");
+    assert_eq!(info.worst_term, Some(mtf));
+    // 評価関数だけなら許す差の中
+    for c in &info.checks {
+        let d = (c.model - c.full).abs();
+        assert!(d < 0.2 * a.nominal.merit, "{c:?}");
+    }
+    spec.method = McMethod::Full;
+    let b = tolerance::run(&spec).unwrap();
+    assert_eq!(a.trials, b.trials);
+}
+
+/// ソルブ（A0 の面 7 のマージナル光線高さ）は試行ごとに解き直し（像面が近軸の焦点に付いて行く）、結果に注意を出す。
+/// ソルブを外せば厚さは公称のままで、注意も出ない
+#[test]
+fn solves_are_solved_again_with_a_note() {
+    use lensbench_design::tolerance::{out_opts, report};
+    let s = load("A0");
+    assert_eq!(s.solves.len(), 1);
+    let mut held = s.clone();
+    held.edit_raw(|p| {
+        p.solves.clear();
+        Ok(())
+    })
+    .unwrap();
+    let t7 = Param::new(7, Kind::Thick);
+    let run = |s: &System| {
+        let tols = vec![Tol {
+            relative: true,
+            ..Tol::pm("R1", Param::new(1, Kind::Radius), 0.005)
+        }];
+        // 2 つの構成が同じ系でも、注意は 1 度だけ
+        let mut p = Problem::new(vec![s.clone(), s.clone()]);
+        p.add_default(DefaultMerit::Wavefront, 3, RmsRef::Centroid);
+        let mut spec = McSpec::new(p, tols);
+        spec.trials = 40;
+        spec.comp_mode = tolerance::CompMode::None;
+        let r = tolerance::run(&spec).unwrap();
+        let out = report(&spec, &r, &out_opts(&serde_json::json!({})).unwrap());
+        let moved = tolerance::perturbed(&spec, &[0.005]).unwrap()[0]
+            .get_param(t7)
+            .unwrap()
+            - s.get_param(t7).unwrap();
+        let p98 = tolerance::stats(&r.merits(), &[98.0]).percentiles[0].1;
+        (p98, moved, out.notes)
+    };
+    let (solved, moved, notes) = run(&s);
+    assert!(moved.abs() > 0.01, "{moved}");
+    let notes = notes.unwrap();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("the thickness solve marginal_height of surface 7 is solved again"),
+        "{notes:?}"
+    );
+    let (fixed, moved, notes) = run(&held);
+    assert_eq!((moved, notes), (0.0, None));
+    assert!(fixed > 1.2 * solved, "{fixed} {solved}");
 }
 
 #[test]

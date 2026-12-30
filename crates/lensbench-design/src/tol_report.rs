@@ -47,7 +47,7 @@ pub struct ToleranceReport {
     /// 試行ごとのずれと評価（samples を頼んだときだけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub samples: Option<Vec<Sample>>,
-    /// 読み込んだ後の変更を当てなかった説明（serve だけ）
+    /// 注意: 試行ごとに解き直すソルブ、読み込んだ後の変更を当てなかった説明（後のものは serve だけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<String>>,
 }
@@ -55,10 +55,13 @@ pub struct ToleranceReport {
 /// 代理モデルの確かめの結果
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SurrogateInfo {
-    /// 全追跡でも評価した試行・感度（その評価は全追跡の値に置き換えてある）
+    /// 全追跡でも評価した試行・感度（結果の値は、全追跡に戻さない限り代理モデルのまま）
     pub checks: Vec<SurrogateCheck>,
-    /// 評価関数の公称からの増え方の、代理と全追跡の差の最大（全追跡の増え方と、代理の試行の評価関数の標準偏差の半分の大きい方に対する比。試行が無ければ感度の変化の二乗平均の平方根の半分）
+    /// 評価関数と項の値それぞれの、代理と全追跡の差の最大（全追跡の公称からの変化と、代理の試行の値の標準偏差の半分の大きい方に対する比。試行が無ければ感度の変化の二乗平均の平方根の半分）
     pub max_err: f64,
+    /// max_err が項の値の差のとき、その項の番号（結果の `terms` の並び、0 から。評価関数の差なら省く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worst_term: Option<usize>,
     /// 差が許容（surrogate_tol）を超えたので、全部を全追跡で回し直した
     pub fell_back: bool,
 }
