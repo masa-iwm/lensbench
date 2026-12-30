@@ -513,38 +513,7 @@ fn rays_cut_by_a_fixed_aperture_do_not_count_behind_it() {
         ("square", &with(2, square)),
         ("obsc", &with(2, obsc)),
     ] {
-        // 瞳の全面の光線の、切れる面までの高さの最大
-        let n = 100;
-        let (px, py): (Vec<f64>, Vec<f64>) = (0..(2 * n + 1) * (n + 1))
-            .map(|k| (f64::from(k / (2 * n + 1)), f64::from(k % (2 * n + 1) - n)))
-            .map(|(x, y)| (x / f64::from(n), y / f64::from(n)))
-            .filter(|(x, y)| x.hypot(*y) <= 1.0)
-            .unzip();
-        let (mut h, mut cut) = (vec![0.0f64; s.surfaces.len()], 0);
-        for i in 0..s.fields.len() {
-            let t = s
-                .try_trace(FieldSel::Index(i), &px, &py, None, None, RecSel::All)
-                .unwrap();
-            assert!(t.rays.iter().all(|r| r.status.is_ok()), "{name}");
-            cut += t.rays.iter().filter(|r| r.vig != 0).count();
-            for r in &t.rec {
-                for (q, ray) in r.xyz.iter().zip(&t.rays) {
-                    if ray.vig == 0 || r.surf <= ray.vig {
-                        h[r.surf] = h[r.surf].max(q[0].hypot(q[1]));
-                    }
-                }
-            }
-        }
-        assert!(cut > 0, "{name}: 切れる光線が無い");
-        for (j, &h) in h.iter().enumerate().skip(1) {
-            let d = &s.surfaces[j];
-            // 大きい側は、比べる光線の刻み（瞳座標 0.01）の分
-            assert!(
-                !d.semi_auto || (d.semi >= h * 0.997 && d.semi <= h * 1.03),
-                "{name} 面 {j}: {}、光線 {h}",
-                d.semi
-            );
-        }
+        covers_the_rays_up_to_the_cut(name, s);
         let image = s.surfaces.len() - 1;
         if ["float", "two", "circle"].contains(&name) {
             assert!(s.surfaces[image].semi < open.surfaces[image].semi * 0.95);
@@ -552,6 +521,103 @@ fn rays_cut_by_a_fixed_aperture_do_not_count_behind_it() {
         // 開口より手前の面は変わらない
         assert!((s.surfaces[1].semi - open.surfaces[1].semi).abs() < 1e-12);
     }
+}
+
+/// 自動の半径が、瞳の全面の光線の、切れる面までの高さの最大と合う（途中で止まる光線の無い系）
+fn covers_the_rays_up_to_the_cut(name: &str, s: &System) {
+    let n = 100;
+    let (px, py): (Vec<f64>, Vec<f64>) = (0..(2 * n + 1) * (2 * n + 1))
+        .map(|k| {
+            (
+                f64::from(k / (2 * n + 1) - n),
+                f64::from(k % (2 * n + 1) - n),
+            )
+        })
+        .map(|(x, y)| (x / f64::from(n), y / f64::from(n)))
+        .filter(|(x, y)| x.hypot(*y) <= 1.0)
+        .unzip();
+    let (mut h, mut cut) = (vec![0.0f64; s.surfaces.len()], 0);
+    for i in 0..s.fields.len() {
+        let t = s
+            .try_trace(FieldSel::Index(i), &px, &py, None, None, RecSel::All)
+            .unwrap();
+        let ok = |r: &lensbench_core::trace::RayOut| r.vig != 0 || r.status.is_ok();
+        assert!(t.rays.iter().all(ok), "{name}");
+        cut += t.rays.iter().filter(|r| r.vig != 0).count();
+        for r in &t.rec {
+            for (q, ray) in r.xyz.iter().zip(&t.rays) {
+                if ray.vig == 0 || r.surf <= ray.vig {
+                    h[r.surf] = h[r.surf].max(q[0].hypot(q[1]));
+                }
+            }
+        }
+    }
+    assert!(cut > 0, "{name}: 切れる光線が無い");
+    for (j, &h) in h.iter().enumerate().skip(1) {
+        let d = &s.surfaces[j];
+        // 大きい側は、比べる光線の刻み（瞳座標 0.01）の分
+        assert!(
+            !d.semi_auto || (d.semi >= h * 0.997 && d.semi <= h * 1.03),
+            "{name} 面 {j}: {}、光線 {h}",
+            d.semi
+        );
+    }
+}
+
+/// 2 つの開口の縁が交わる角を通る光線も数える: 同心の円 2 枚（軸外で角ができる）と、偏心した開口 2 枚（通る範囲の離れた角で高さが近い）
+#[test]
+fn rays_through_the_corners_of_two_apertures_count() {
+    let mut round = small(
+        8.3,
+        &[0.0, 5.07],
+        &[
+            (0.0, 7.45, 1.0),
+            (36.7, 3.18, 1.586),
+            (-37.0, 9.73, 1.0),
+            (-158.0, 5.25, 1.745),
+            (-48.8, 9.09, 1.0),
+            (42.3, 4.51, 1.625),
+            (129.7, 10.58, 1.0),
+            (-85.6, 3.54, 1.772),
+            (-134.8, 9.4, 1.0),
+        ],
+    );
+    stop_down(&mut round, 8, 2.303);
+    stop_down(&mut round, 2, 3.0809);
+    covers_the_rays_up_to_the_cut("round", &round);
+
+    let mut off = small(
+        15.0,
+        &[0.0, 22.84],
+        &[
+            (0.0, 12.0, 1.0),
+            (-35.3, 4.5, 1.776),
+            (-103.6, 11.3, 1.0),
+            (1666.0, 2.9, 1.685),
+            (113.2, 4.41, 1.0),
+            (-526.5, 5.1, 1.672),
+            (103.75, 10.53, 1.0),
+            (-36.25, 7.79, 1.595),
+            (-331.9, 2.7, 1.0),
+        ],
+    );
+    off.edit(|p| {
+        p.surfaces[7].ap = Aperture::Ellipse {
+            hx: 6.14,
+            hy: 7.11,
+            dx: 0.664,
+            dy: 0.664,
+        };
+        p.surfaces[4].ap = Aperture::Rect {
+            hx: 6.618,
+            hy: 6.96,
+            dx: -1.927,
+            dy: 1.349,
+        };
+        Ok(())
+    })
+    .unwrap();
+    covers_the_rays_up_to_the_cut("decentered", &off);
 }
 
 /// 固定の開口の例外: 光線が切れない開口・自動の半直径の面・浮動開口でけらない設定では値が変わらない。全部の光線が切れる視野は
