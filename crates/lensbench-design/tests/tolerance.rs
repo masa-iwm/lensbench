@@ -276,35 +276,166 @@ const DP: &str = r#"{"glass_catalogs": ["SCHOTT"],
     {"type": "mirror", "id": "M", "back": true, "surface": { "semi": 20 } }
   ]}"#;
 
-/// 往復する玉 2 つを 1 つのブロックにまとめると、偏心・傾きが往きと戻りで別々になることを注意に出す
+/// 往復するレンズ 2 つを、どう書いても（1 つずつのブロック・id なし・群・面の並び・カタログの
+/// 組レンズ・取り込んだ .zmx・置き方つき）公差は 1 つずつで、端を与えた系は同じ。偏心・傾きも往きと戻りの両方が動く
 #[test]
-fn lenses_of_one_block_passed_twice_are_noted() {
+fn lenses_passed_twice_move_as_one_however_they_are_written() {
+    let dir = std::env::temp_dir().join(format!("lb-passes-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
     let env = Env {
         step_files: None,
-        base: root(),
+        base: dir.clone(),
         glass_dirs: vec![root().join("tests/glass")],
         catalog: None,
     };
-    let notes = |p: &Project, spec: Value| {
-        let s = expand(p, &env, &ExpandOpts::default())
-            .map(|x| x.system)
-            .unwrap();
-        let mut m = spec_from_json(&spec, vec![s], &HashMap::new()).unwrap();
-        m.trials = 2;
-        let r = lensbench_design::montecarlo::run(&m).unwrap();
-        lensbench_design::tolerance::report(&m, &r, &out_opts(&spec).unwrap()).notes
+    let a = json!([{"radius": 60, "t": 5, "medium": "N-BK7"}, {"radius": -40, "t": 2, "medium": "F2"}, {"radius": -120}]);
+    let b = json!([{"radius": 80, "t": 3, "medium": "N-BK7"}, {"radius": 0}]);
+    let lens = |id: &str, s: &Value| match id {
+        "" => json!({"type": "lens", "source": {"surfaces": s}}),
+        _ => json!({"type": "lens", "id": id, "source": {"surfaces": s}}),
     };
-    let p = Project::from_json(DP).unwrap();
-    assert_eq!(notes(&p, json!({"seed": 3})), None);
-    let op = json!({"op": "merge_blocks", "first": "L1", "last": "L2"});
-    let q = lensbench_project::doc_ops::apply(&p, &[serde_json::from_value(op).unwrap()]).unwrap();
-    let n = notes(&q, json!({"seed": 3})).unwrap();
-    assert_eq!(n.len(), 1, "{n:?}");
-    assert!(n[0].contains("block L1 more than once"), "{n:?}");
-    assert!(n[0].contains("(lens1, lens2, lens3, lens4)"), "{n:?}");
-    // 偏心・傾きの無い公差なら、注意は要らない
-    let flat = json!({"seed": 3, "lenses": {"*": {"decenter": 0, "tilt": 0}}});
-    assert_eq!(notes(&q, flat), None);
+    let air = json!({"type": "air", "t": 10});
+    let mut all: Vec<Value> = [&a, &b]
+        .iter()
+        .flat_map(|v| v.as_array().unwrap().clone())
+        .collect();
+    all[2]["t"] = json!(10);
+    let item = json!({"items": {"PAIR": {"glass_catalogs": ["SCHOTT"], "blocks": [lens("", &a), air, lens("", &b)]}}});
+    std::fs::write(dir.join("cat.json"), item.to_string()).unwrap();
+    let mut zmx = String::from("VERS 130910\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 5\nGCAT SCHOTT\nFTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\nWAVM 1 0.5875618 1\nPWAV 1\nSURF 0\n  TYPE STANDARD\n  DISZ INFINITY\n");
+    for (k, (r, t, g)) in [
+        (60.0, 5.0, "N-BK7"),
+        (-40.0, 2.0, "F2"),
+        (-120.0, 10.0, ""),
+        (80.0, 3.0, "N-BK7"),
+        (0.0, 5.0, ""),
+        (0.0, 0.0, ""),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let c = if r == 0.0 { 0.0 } else { 1.0 / r };
+        zmx += &format!("SURF {}\n", k + 1);
+        if k == 0 {
+            zmx += "  STOP\n";
+        }
+        zmx += &format!("  TYPE STANDARD\n  CURV {c:.17} 0 0 0 0\n  DISZ {t}\n");
+        if !g.is_empty() {
+            zmx += &format!("  GLAS {g} 0 0 1.5 60 0\n");
+        }
+    }
+    std::fs::write(dir.join("pair.zmx"), zmx).unwrap();
+    // blocks: 往復する所のブロック。鏡の前の空気は after
+    let sys = |blocks: Vec<Value>, after: f64| {
+        let mut v = vec![
+            json!({"type": "air", "t": 45}),
+            json!({"type": "stop"}),
+            json!({"type": "air", "t": 5}),
+        ];
+        v.extend(blocks);
+        v.push(json!({"type": "air", "t": after}));
+        v.push(json!({"type": "mirror", "id": "M", "back": true, "surface": {"semi": 20}}));
+        let p = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "na", "value": 0.05}, "object_distance": 0,
+            "fields": {"type": "object_height", "points": [[0, 0]]}, "blocks": v});
+        let p = Project::from_json(&p.to_string()).unwrap();
+        expand(&p, &env, &ExpandOpts::default()).unwrap().system
+    };
+    // 公差ごとに、端を与えた系の（座標ブレークでない）面の位置・向きと曲率
+    let ends = |s: &System| {
+        let m = spec_from_json(&json!({}), vec![s.clone()], &HashMap::new()).unwrap();
+        (0..m.tols.len())
+            .map(|i| {
+                let mut d = vec![0.0; m.tols.len()];
+                d[i] = m.tols[i].hi;
+                let q = lensbench_design::montecarlo::perturbed(&m, &d)
+                    .unwrap()
+                    .remove(0);
+                let f = q.frames().surf.clone();
+                let v: Vec<f64> = (1..q.image())
+                    .filter(|&j| !q.surfaces[j].is_coord_break() && !q.surfaces[j].stop)
+                    .flat_map(|j| {
+                        let f = f[j].unwrap();
+                        f.o.into_iter()
+                            .chain(f.r.into_iter().flatten())
+                            .chain([q.surfaces[j].c, q.surfaces[j].dn])
+                    })
+                    .collect();
+                (m.tols[i].label.clone(), v)
+            })
+            .collect::<Vec<_>>()
+    };
+    let same = |what: &str,
+                blocks: Vec<Value>,
+                after: f64,
+                want: &[(String, Vec<f64>)],
+                names: [&str; 2]| {
+        let got = ends(&sys(blocks, after));
+        let labels: Vec<&String> = got.iter().map(|t| &t.0).collect();
+        assert_eq!(got.len(), want.len(), "{what}: {labels:?}");
+        for ((l, x), (w, y)) in got.iter().zip(want) {
+            assert_eq!(
+                *l,
+                w.replace("L1", names[0]).replace("L2", names[1]),
+                "{what}"
+            );
+            assert_eq!(x.len(), y.len(), "{what}: {l}");
+            let e = x
+                .iter()
+                .zip(y)
+                .map(|(p, q)| (p - q).abs())
+                .fold(0.0, f64::max);
+            assert!(e < 1e-11, "{what}: {l} {e}");
+        }
+    };
+    let want = ends(&sys(
+        vec![lens("L1", &a), air.clone(), lens("L2", &b)],
+        20.0,
+    ));
+    // 公差の並び。L2 の後ろの間隔は、鏡までの空気（戻りの L2 がまた通る）
+    let one = |id: &str, names: &str| -> Vec<String> {
+        let rigid = "wedge x,wedge y,decenter x,decenter y,tilt x,tilt y,space after";
+        let all = names.split(',').chain(rigid.split(','));
+        all.map(|n| format!("{id} {n}")).collect()
+    };
+    let glued = "R1,R2,R3,thickness 1,thickness 2,index 1,dispersion 1,index 2,dispersion 2";
+    let mut names = one("L1", glued);
+    names.extend(one("L2", "R1,thickness 1,index 1,dispersion 1"));
+    let got: Vec<&String> = want.iter().map(|t| &t.0).collect();
+    assert_eq!(got, names.iter().collect::<Vec<_>>());
+    let auto = ["lens1", "lens2"];
+    same(
+        "no id",
+        vec![lens("", &a), air.clone(), lens("", &b)],
+        20.0,
+        &want,
+        auto,
+    );
+    let group = json!({"type": "group", "id": "G", "blocks": [lens("", &a), air, lens("", &b)]});
+    same("group", vec![group], 20.0, &want, auto);
+    let list = json!({"type": "surfaces", "id": "S", "surfaces": all});
+    same("surface list", vec![list.clone()], 20.0, &want, auto);
+    let cat = json!({"type": "import", "id": "T", "source": {"user": {"path": "cat.json", "item": "PAIR"}}});
+    same("catalog item", vec![cat.clone()], 20.0, &want, auto);
+    let file = json!({"type": "import", "id": "Z", "source": {"file": {"path": "pair.zmx"}}});
+    same("imported .zmx", vec![file], 15.0, &want, auto);
+    // 置き方つき: 面の並びとカタログの品で同じ（中のレンズは、傾けた座標で動く）
+    let placed = |mut x: Value| {
+        x["decenter"] = json!([0.2, -0.1]);
+        x["tilt"] = json!([1.5, -0.7, 3.0]);
+        vec![x]
+    };
+    let tilted = ends(&sys(placed(cat), 20.0));
+    assert_eq!(tilted.len(), want.len());
+    same("placed", placed(list), 20.0, &tilted, auto);
+    // 偏心は往きと戻りの同じ面を同じだけ動かす
+    let n = want[0].1.len() / 14;
+    let d = want.iter().find(|t| t.0 == "L2 decenter x").unwrap();
+    let x: Vec<f64> = (0..n).map(|k| d.1[14 * k]).collect();
+    assert_eq!(
+        x,
+        [0.0, 0.0, 0.0, 0.1, 0.1, 0.0, 0.1, 0.1, 0.0, 0.0, 0.0, 0.0]
+    );
 }
 
 #[test]
@@ -413,6 +544,33 @@ fn double_pass_lens_errors_on_both_passes() {
         .unwrap();
     assert_eq!(th["params"].as_array().map(Vec::len), Some(1), "{th}");
     assert!(th["scale"].is_null(), "{th}");
+}
+
+/// 往復の分からない系（.zmx を直接読んだ系など、自動の玉が通るたびに別）でも、レンズごとに往復の範囲を持つ玉を
+/// 定義すれば、公差は往復で 1 つ
+#[test]
+fn units_defined_on_both_passes_tie_a_system_without_blocks() {
+    let env = Env {
+        step_files: None,
+        base: root(),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    };
+    let p = Project::from_json(DP).unwrap();
+    let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
+    let blocks: Vec<_> = (s.units.iter().filter(|u| !u.auto && u.spans.len() > 1))
+        .map(|u| (u.name.clone(), u.spans.clone()))
+        .collect();
+    assert_eq!(blocks.len(), 2, "{blocks:?}");
+    let mut rx = s.prescription().clone();
+    rx.units = s.lens_units();
+    assert_eq!(rx.units.len(), 4);
+    let mut t = rx.build_raw().unwrap();
+    for (n, spans) in &blocks {
+        t.define_unit(n, spans, [0.0; 3]).unwrap();
+    }
+    let none = HashMap::new();
+    assert_eq!(labels(&json!({}), &t, &none), labels(&json!({}), &s, &none));
 }
 
 /// くさびの面は玉のもとの向きの後ろ（wedge_face "front" なら前）。裏返して置いた玉・往復する玉でも同じ面
@@ -928,9 +1086,9 @@ fn block_ids_like_lens1_keep_their_tolerances() {
     }
 }
 
-/// 往復する玉は、戻りの範囲の名前（lens3 …）で書いた上書きも当たる。同じ玉を 2 つの名前で書けば誤り
+/// 往復する玉の自動の名前は最初に通る範囲のもの（lens1・lens2）だけで、上書きは往復の両方に当たる。戻りの範囲だけの名前は無い
 #[test]
-fn return_pass_names_reach_the_same_lens() {
+fn a_lens_passed_twice_has_one_auto_name() {
     let env = Env {
         step_files: None,
         base: root(),
@@ -940,17 +1098,17 @@ fn return_pass_names_reach_the_same_lens() {
     let p = Project::from_json(DP).unwrap();
     let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
     let spec = |v| spec_from_json(&v, vec![s.clone()], &HashMap::new());
-    // 往き L1・L2、戻り L2・L1 の順
-    for k in ["lens1", "lens4"] {
+    for (k, on, off) in [("lens1", "L1", "L2"), ("lens2", "L2", "L1")] {
         let m = spec(json!({"lenses": {k: {"thickness": 0.5}}})).unwrap();
-        let hi = |l: &str| m.tols.iter().find(|t| t.label == l).map(|t| t.hi);
-        assert_eq!(hi("L1 thickness 1"), Some(0.5), "{k}");
-        assert_eq!(hi("L2 thickness 1"), Some(0.15), "{k}");
+        let hi = |l: &str| {
+            let l = format!("{l} thickness 1");
+            m.tols.iter().find(|t| t.label == l).map(|t| t.hi)
+        };
+        assert_eq!((hi(on), hi(off)), (Some(0.5), Some(0.15)), "{k}");
     }
-    let e = spec(json!({"lenses": {"lens1": "high", "lens4": "precision"}}))
-        .map(|_| ())
-        .unwrap_err();
-    assert!(e.to_string().contains("the same lens (L1)"), "{e}");
+    let e = spec(json!({"lenses": {"lens4": "precision"}})).map(|_| ());
+    let e = e.unwrap_err().to_string();
+    assert!(e.contains("no lens or group lens4"), "{e}");
 }
 
 /// メーカー・裏返しは、群の中と BS の枝の中（枝の中の群も）の玉でも読む

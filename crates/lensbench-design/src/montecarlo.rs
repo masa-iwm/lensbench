@@ -58,7 +58,7 @@ pub use crate::tol_report::{SurrogateCheck, SurrogateInfo};
 use inverse::run_inverse;
 pub use inverse::{GlassShift, Inverse, InverseTarget, InverseTol};
 use lenses::{lens_links, lens_units_in, LinkSpan};
-pub use lenses::{lens_units, split_passes, LensUnit};
+pub use lenses::{lens_units, LensUnit};
 
 /// 分布。設定の JSON では名前の文字列（"uniform"・"normal"・"normal:σの数"・"end"・"disc_x"・"disc_y:normal" など）
 #[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize, schemars::JsonSchema)]
@@ -1105,7 +1105,7 @@ pub struct LensTol {
     pub decenter: f64,
     /// 玉の傾き x・y [deg]
     pub tilt: f64,
-    /// 玉の後の空気の間隔 [mm]（次に玉がある場合）
+    /// 玉の後の空気の間隔 [mm]（後ろをまた玉が通る場合。鏡で戻る同じ玉も）
     pub space: f64,
     /// くさびを玉の前の面に入れる（false は後ろの面）。前・後ろは玉のもとの向きで、裏返して置いた玉（[`lensbench_core::units::Unit::flipped`]）
     /// では系の中で光の通る順の逆（往復する玉は往きの範囲の順）
@@ -1211,10 +1211,11 @@ pub fn simple(
     };
     let one = |p: Param| vec![(p, 1.0)];
     let auto: Vec<usize> = (0..s.units.len()).filter(|&u| s.units[u].auto).collect();
-    let starts: Vec<usize> = auto.iter().map(|&u| s.units[u].spans[0][0]).collect();
+    // 面 b より後ろを通る玉があるか（鏡の直前の玉では、その玉の戻り）
+    let lens_after = |b: usize| (auto.iter()).any(|&u| s.units[u].spans.iter().any(|x| x[0] > b));
     let links = lens_links(s);
     let lenses = lens_units_in(s, &links);
-    for (k, &u) in auto.iter().enumerate() {
+    for &u in &auto {
         let unit = &s.units[u];
         let Some(LensUnit { name, unit: mu, .. }) = lenses.iter().find(|l| l.auto == u) else {
             continue;
@@ -1343,7 +1344,7 @@ pub fn simple(
             t.tilt,
             false,
         );
-        if k + 1 < starts.len() && b < starts[k + 1] {
+        if lens_after(b) {
             // 玉の後の間隔。逆向きの範囲では範囲の前の間隔（符号が逆）
             let mut v = vec![(Param::new(b, Kind::Thick), 1.0)];
             for o in &others {

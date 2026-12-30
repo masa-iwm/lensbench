@@ -114,8 +114,8 @@ pub fn flagged(c: Cell, sys: &Sys, at: At, text: &str) -> Cell {
 pub struct AutoLens {
     pub auto: String,
     pub block: String,
-    /// 光束が 1 回だけ通る（自動の玉はその 1 回の面だけ、ブロックは通る面全部を動かす。1 回なら同じ動き）
-    pub once: bool,
+    /// 面の範囲がブロックと同じ（偏心・傾きも同じ動き。置き方つきで往復する玉のブロックは、範囲に座標ブレークを含むので違う）
+    pub whole: bool,
 }
 
 /// 玉・群 units の自動の玉の名前
@@ -126,7 +126,7 @@ pub fn auto_lenses(units: &[crate::lens_data::Unit]) -> Vec<AutoLens> {
         out.extend(all.filter(|a| **a != u.name).map(|a| AutoLens {
             auto: a.clone(),
             block: u.name.clone(),
-            once: u.spans.len() == 1,
+            whole: (units.iter()).any(|v| v.auto && v.name == *a && v.spans == u.spans),
         }));
     }
     out
@@ -388,7 +388,7 @@ pub fn cands(sys: &Sys, set: Set) -> Vec<Cand> {
 pub fn names(sys: &Sys, set: Set) -> Vec<(String, String)> {
     // 自動の玉の名前（`lens1`）は、同じ玉・群のブロックの名前（`L1`）があれば並べない
     let twice = |u: &String| {
-        let same = |a: &AutoLens| a.once && a.auto == *u && sys.units.contains(&a.block);
+        let same = |a: &AutoLens| a.whole && a.auto == *u && sys.units.contains(&a.block);
         sys.autos.iter().any(same)
     };
     let units = || sys.units.iter().filter(|u| !twice(u));

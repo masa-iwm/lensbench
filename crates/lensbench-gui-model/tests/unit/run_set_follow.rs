@@ -62,12 +62,12 @@ fn sys() -> Sys {
             AutoLens {
                 auto: "lens1".into(),
                 block: "A".into(),
-                once: true,
+                whole: true,
             },
             AutoLens {
                 auto: "lens2".into(),
                 block: "B".into(),
-                once: false,
+                whole: false,
             },
         ],
         gaps: vec![("d1".into(), "A_air".into())],

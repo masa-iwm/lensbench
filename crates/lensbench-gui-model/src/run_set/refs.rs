@@ -331,8 +331,8 @@ fn is_numbered(at: At, s: &str) -> bool {
 pub fn named(sys: &Sys, at: At, s: &str) -> Option<String> {
     if let Some((n, rest)) = auto(at, s) {
         let l = sys.autos.iter().find(|l| l.auto == n)?;
-        // 光束が 2 回以上通る玉の lens1.tx は 1 回分の面だけを動かすので、玉の全部を動かす名前には直さない
-        return (at == At::Lens || l.once).then(|| format!("{}{rest}", l.block));
+        // 面の範囲がブロックと違う玉の lens1.tx は動きが違うので、ブロックの名前には直さない
+        return (at == At::Lens || l.whole).then(|| format!("{}{rest}", l.block));
     }
     if let Some(g) = gap(at, s).and_then(|n| sys.gaps.iter().find(|g| g.0 == n)) {
         return Some(format!("{}.t", g.1));

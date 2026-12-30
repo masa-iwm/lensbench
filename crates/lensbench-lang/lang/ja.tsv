@@ -4728,7 +4728,6 @@ there is glass after surface {after} of {block}	{block} の面 {after} の後は
 state {state} changes {k} of {block}	状態 {state} が {block} の {k} を変えています
 a mechanical part holds {x}	機構部品が {x} を保持しています
 the parts list has its own entry for {at}	部品表に {at} の行があります
-light passes block {block} more than once, and each pass of a lens in it ({names}) gets its own decenter and tilt (write each lens as its own block to move both passes together)	光がブロック {block} を 2 回以上通り、その中のレンズ（{names}）の偏心・チルトは通るたびに別々にずれます（往きと戻りを一緒にずらすには、レンズを 1 つずつ別のブロックにします）
 the settings (variables, tolerances, analyses or states) use {} as a whole element or gap	設定（変数・公差・解析・状態）が {} を要素か間隔まるごとで使っています
 the number of surfaces of {id} is not known	{id} の面の数が分かりません
 the length of the tilted block {id} is not known	チルトしたブロック {id} の長さが分かりません

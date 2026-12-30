@@ -150,11 +150,11 @@ pub struct SurfOrigin {
 }
 
 /// プロジェクトのブロックの木の中の位置（上から順の段）
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodePath(pub Vec<NodeStep>);
 
 /// [`NodePath`] の段
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NodeStep {
     /// 並び（最上位・群の中）の i 番目のブロック
     Block(usize),
@@ -769,6 +769,7 @@ pub(crate) fn expand_body(
     // 玉・群のパラメータ: 玉モードの玉 lens1 … と、id のあるブロック・群（同じ id の範囲は 1 つの玉・群）
     let mut rx = s.prescription().clone();
     rx.units = s.lens_units();
+    crate::twins::join_lenses(&mut rx.units, &map, &p.blocks);
     // 取り込んだ .zmx の膜ファイル（面の膜の名前はそのファイルで引く）。違うファイルの .zmx が 2 つ以上なら最初のもの
     crate::zmx_links::carry_notes(&mut rx, &zpicks);
     crate::zmx_links::coating_file(
@@ -832,6 +833,12 @@ pub(crate) fn expand_body(
                 })?;
                 for d in &dropped {
                     leftover_autos(&mut s, d, &spans)?;
+                }
+                if !dropped.is_empty() {
+                    s.edit_raw(|rx| {
+                        crate::twins::join_lenses(&mut rx.units, &map, &p.blocks);
+                        Ok(())
+                    })?;
                 }
             }
             Err(e) => {

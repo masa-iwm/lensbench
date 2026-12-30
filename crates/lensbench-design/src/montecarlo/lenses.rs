@@ -12,7 +12,7 @@ pub struct LensUnit {
     pub auto: usize,
     /// 偏心・傾きを与える玉・群の番号（名前の元。ブロックが無ければ auto と同じ）
     pub unit: usize,
-    /// 自動の玉の名前（lens1 …。往復する玉は範囲ごとに 1 つ）。設定ではこの名前で書いてもこの玉に当たる
+    /// 自動の玉の名前（lens1 …。範囲ごとに分かれた玉をまとめたら、それぞれの名前）。設定ではこの名前で書いてもこの玉に当たる
     pub aliases: Vec<String>,
 }
 
@@ -25,7 +25,7 @@ pub(super) fn lens_units_in(s: &System, links: &[LensLink]) -> Vec<LensUnit> {
     (0..s.units.len())
         .filter(|&u| s.units[u].auto)
         // 往復する玉の 2 つ目からの範囲は、最初の範囲の玉にまとめる
-        .filter(|&u| !links.iter().any(|l| l.others.iter().any(|o| o.auto == u)))
+        .filter(|&u| !links.iter().any(|l| l.twins.contains(&u)))
         .map(|u| {
             let same = |v: &Unit| !v.auto && v.spans == s.units[u].spans;
             let link = links.iter().find(|l| l.first == u);
@@ -38,7 +38,7 @@ pub(super) fn lens_units_in(s: &System, links: &[LensLink]) -> Vec<LensUnit> {
                 auto: u,
                 unit,
                 aliases: std::iter::once(u)
-                    .chain(link.iter().flat_map(|l| l.others.iter().map(|o| o.auto)))
+                    .chain(link.iter().flat_map(|l| l.twins.iter().copied()))
                     .map(|k| s.units[k].name.clone())
                     .collect(),
             }
@@ -46,30 +46,9 @@ pub(super) fn lens_units_in(s: &System, links: &[LensLink]) -> Vec<LensUnit> {
         .collect()
 }
 
-/// 往復するブロックの中の玉のうち、範囲ごとに別の玉として数える物（1 つのブロックに玉が 2 つ以上・玉のほかの面もある
-/// ときなど）の、ブロックの id と自動の玉の番号。剛体の偏心・傾きが、往きと戻りで別々にずれる
-pub fn split_passes(s: &System) -> Vec<(String, Vec<usize>)> {
-    let links = lens_links(s);
-    let tied =
-        |u: usize| (links.iter()).any(|l| l.first == u || l.others.iter().any(|o| o.auto == u));
-    let blocks = s.units.iter().filter(|b| !b.auto && b.spans.len() > 1);
-    let of = |b: &Unit| -> Vec<usize> {
-        let inside = |a: &[usize; 2]| b.spans.iter().any(|x| x[0] <= a[0] && a[1] <= x[1]);
-        (0..s.units.len())
-            .filter(|&u| s.units[u].auto && !tied(u) && s.units[u].spans.iter().all(inside))
-            .collect()
-    };
-    blocks
-        .map(|b| (b.name.clone(), of(b)))
-        .filter(|x| !x.1.is_empty())
-        .collect()
-}
-
-/// 往復する玉の 2 つ目からの範囲（自動の玉の番号と、最初の範囲に対する向き）
+/// 往復する玉の 2 つ目からの範囲と、最初の範囲に対する向き
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct LinkSpan {
-    /// 自動の玉（lens1 …）の番号
-    pub auto: usize,
     /// 範囲 [始め, 終わり]
     pub span: [usize; 2],
     /// 最初の範囲と逆向きにたどる（鏡で折り返した戻り）
@@ -107,16 +86,20 @@ impl LinkSpan {
     }
 }
 
-/// 鏡で折り返して同じ玉を往復する（範囲が 2 つ以上あり、どの範囲も自動の玉の範囲と同じ）ブロックの玉
+/// 同じ玉を往復する（範囲が 2 つ以上ある）玉
 #[derive(Debug, Clone)]
 pub(super) struct LensLink {
-    /// 往復の範囲を持つ玉（ブロック）の番号
+    /// 偏心・傾きを与える玉・群の番号（往復の範囲を全部持つブロックか自動の玉）
     pub unit: usize,
     /// 最初の範囲の自動の玉の番号
     pub first: usize,
+    /// 2 つ目からの範囲だけの自動の玉の番号（自動の玉が範囲を全部持てば空）
+    pub twins: Vec<usize>,
     pub others: Vec<LinkSpan>,
 }
 
+/// 往復する玉。プロジェクトを展開した系では自動の玉が往復の範囲を全部持つ。ほかの系（.zmx を直接読んだ系など）では、
+/// どの範囲も自動の玉 1 つの範囲と同じ玉・群（`define_unit`）で往復を知る
 pub(super) fn lens_links(s: &System) -> Vec<LensLink> {
     // 置き方（偏心・傾き）つきのブロックの範囲は前後の座標ブレークを含むので、玉の面だけの範囲にする
     let trim = |sp: &[usize; 2]| {
@@ -130,44 +113,42 @@ pub(super) fn lens_links(s: &System) -> Vec<LensLink> {
         }
         [a, b]
     };
-    let auto_of = |sp: &[usize; 2]| {
-        s.units
-            .iter()
-            .position(|v| v.auto && v.spans.len() == 1 && v.spans[0] == *sp)
-    };
-    let mut out = Vec::new();
-    for (i, u) in s.units.iter().enumerate() {
-        if u.auto || u.spans.len() < 2 {
-            continue;
-        }
-        let spans: Vec<[usize; 2]> = u.spans.iter().map(trim).collect();
-        let Some(autos) = spans.iter().map(auto_of).collect::<Option<Vec<usize>>>() else {
-            continue;
-        };
-        let [a, b] = spans[0];
-        let n = b - a;
+    let blocks: Vec<(usize, Vec<[usize; 2]>)> = (s.units.iter().enumerate())
+        .filter(|(_, u)| !u.auto && u.spans.len() > 1)
+        .map(|(i, u)| (i, u.spans.iter().map(trim).collect()))
+        .collect();
+    let link = |unit: usize, autos: &[usize], spans: &[[usize; 2]]| {
+        let len = |sp: &[usize; 2]| sp[1] - sp[0];
         let dir = |sp: &[usize; 2]| s.surfaces[sp[0]].t.signum();
-        let mut others = Vec::new();
-        let mut fine = true;
-        for (k, sp) in spans.iter().enumerate().skip(1) {
-            if sp[1] - sp[0] != n {
-                fine = false;
-                break;
-            }
-            others.push(LinkSpan {
-                auto: autos[k],
-                span: *sp,
-                reversed: dir(sp) != dir(&spans[0]),
-                before: sp[0].checked_sub(1),
-            });
-        }
-        if fine {
-            out.push(LensLink {
-                unit: i,
-                first: autos[0],
-                others,
-            });
-        }
-    }
+        let fine = spans.iter().all(|sp| len(sp) == len(&spans[0]));
+        fine.then(|| LensLink {
+            unit,
+            first: autos[0],
+            twins: autos[1..].to_vec(),
+            others: (spans[1..].iter())
+                .map(|sp| LinkSpan {
+                    span: *sp,
+                    reversed: dir(sp) != dir(&spans[0]),
+                    before: sp[0].checked_sub(1),
+                })
+                .collect(),
+        })
+    };
+    let whole = s
+        .units
+        .iter()
+        .enumerate()
+        .filter(|(_, u)| u.auto && u.spans.len() > 1);
+    let mut out: Vec<LensLink> = whole
+        .filter_map(|(i, u)| {
+            let block = blocks.iter().find(|b| b.1 == u.spans);
+            link(block.map_or(i, |b| b.0), &[i], &u.spans)
+        })
+        .collect();
+    let auto_of = |sp: &[usize; 2]| s.units.iter().position(|v| v.auto && v.spans == [*sp]);
+    out.extend(blocks.iter().filter_map(|(i, spans)| {
+        let autos: Vec<usize> = spans.iter().map(auto_of).collect::<Option<_>>()?;
+        link(*i, &autos, spans)
+    }));
     out
 }

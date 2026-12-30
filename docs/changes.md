@@ -5,6 +5,9 @@
 
 ## 次の版（v0.32.0 の後）
 
+- **往復するレンズの自動の名前**: プロジェクトで光が 2 回以上通るレンズは、自動の名前（`lens1` …）が 1 つになり、通る所を全部動かす。
+  2 回目からの名前（往復する 2 枚なら `lens3`・`lens4`）は無くなった。変数・公差（`lenses.lens4`・`lens4.dx`）に書いていれば、最初に
+  通る所の名前か、レンズのブロックの id に直す
 - **`zernike`・`zernike-field`・`full-field-aberration` の設定 `surface` を消した**: 途中の面での評価は、像面で決まる解析に共通の `image_at` になった。
   同じ値にするには近軸の焦点を選ぶ: CLI は `--surface 4` を `--image-at 4 --image-offset focus` に、serve・レポートの並び・Python の `run` は
   `"surface": 4` を `"image_at": {"surface": 4, "offset": "focus"}` に書き換える。面の後の光が平行（アフォーカル）なら、焦点の代わりに

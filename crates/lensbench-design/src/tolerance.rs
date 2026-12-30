@@ -229,12 +229,14 @@ pub fn lens_geometry(s: &System) -> HashMap<String, LensGeom> {
             efl: e.efl(s.primary),
             glasses,
         };
-        let auto = format!("lens{}", k + 1);
         // 自動の玉は範囲で探す（同じ名前のブロックがあると、自動の玉の名前は lens{k} ではない）
         let span = [e.from, e.from + e.surfaces.len() - 1];
-        let hit = |u: &&lensbench_core::units::Unit| u.auto && u.spans == [span];
+        let hit = |u: &&lensbench_core::units::Unit| u.auto && u.spans.contains(&span);
         if let Some(u) = s.units.iter().find(hit) {
-            // 鏡で折り返して往復する玉は、最初の範囲がこの玉のブロック
+            // 往復する玉の形は、最初の範囲から
+            if u.spans[0] != span {
+                continue;
+            }
             for v in s
                 .units
                 .iter()
@@ -243,8 +245,17 @@ pub fn lens_geometry(s: &System) -> HashMap<String, LensGeom> {
                 m.insert(v.name.clone(), g);
             }
             m.insert(u.name.clone(), g);
-        } else if s.find_unit(&auto).is_none_or(|i| s.units[i].auto) {
+            continue;
+        }
+        let auto = format!("lens{}", k + 1);
+        if s.find_unit(&auto).is_none_or(|i| s.units[i].auto) {
             m.insert(auto, g);
+        }
+    }
+    // 置き方つきで往復する玉のブロックは、範囲が座標ブレークを含むので上では合わない
+    for l in crate::montecarlo::lens_units(s) {
+        if let Some(&g) = m.get(&s.units[l.auto].name) {
+            m.entry(l.name).or_insert(g);
         }
     }
     m
@@ -1067,7 +1078,7 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
     // 構成で同じ注意は 1 度だけ
     let mut notes: Vec<String> = Vec::new();
     let solves = spec.problem.configs.iter().flat_map(tolerance::solve_notes);
-    for n in solves.chain(pass_notes(spec)) {
+    for n in solves {
         if !notes.contains(&n) {
             notes.push(n);
         }
@@ -1136,26 +1147,4 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
         }),
         notes: (!notes.is_empty()).then_some(notes),
     }
-}
-
-/// 往復する 1 つのブロックの中の玉に、往きと戻りで別々の偏心・傾きを与えるときの注意
-fn pass_notes(spec: &McSpec) -> Vec<String> {
-    let Some(s) = spec.problem.configs.first() else {
-        return Vec::new();
-    };
-    let moved = |u: &usize| {
-        let on = |p: &Param| p.target == lensbench_core::param::Target::Unit(*u);
-        spec.tols.iter().any(|t| t.params.iter().any(on))
-    };
-    (crate::montecarlo::split_passes(s).into_iter())
-        .filter_map(|(block, lenses)| {
-            let names: Vec<&str> = (lenses.iter().filter(|u| moved(u)))
-                .map(|&u| s.units[u].name.as_str())
-                .collect();
-            let names = Some(names).filter(|x| !x.is_empty())?.join(", ");
-            Some(format!(
-                "light passes block {block} more than once, and each pass of a lens in it ({names}) gets its own decenter and tilt (write each lens as its own block to move both passes together)"
-            ))
-        })
-        .collect()
 }

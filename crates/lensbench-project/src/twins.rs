@@ -53,6 +53,58 @@ fn local(o: &SurfOrigin, nf: Option<usize>) -> Option<usize> {
     nf?.checked_sub(f.index + 1)
 }
 
+/// ブロックごとの往路（1 回目）の面の数
+fn forward_faces(map: &[SurfOrigin]) -> HashMap<&NodePath, usize> {
+    let mut nf = HashMap::new();
+    for f in map.iter().filter(|o| o.part.is_none()) {
+        if let Some(f) = f.face.as_ref().filter(|f| !f.cb && !f.back && f.pass == 0) {
+            *nf.entry(&f.node).or_insert(0) += 1;
+        }
+    }
+    nf
+}
+
+/// 読込で作る玉（lens1 …）のうち、同じ玉の 2 回目からの範囲を、最初の範囲の玉にまとめる（1 つの玉が通る範囲を全部持つ。
+/// 偏心・傾きが往きと戻りの両方を動かす）。残す玉の名前は変えない。同じ玉: 面の並びが、同じブロックの同じ面の順か、その逆
+pub(crate) fn join_lenses(
+    units: &mut Vec<lensbench_core::units::Unit>,
+    map: &[SurfOrigin],
+    blocks: &[Block],
+) {
+    let nf = forward_faces(map);
+    let faces = |[a, b]: [usize; 2]| -> Option<Vec<(&NodePath, usize)>> {
+        let mut v = Vec::new();
+        for o in map.get(a..=b)? {
+            let f = o.face.as_ref()?;
+            // BS の面は、たどる道ごとに別の面
+            let node = crate::writeback::node(blocks, &f.node)?;
+            if matches!(node, Block::Splitter { .. }) {
+                return None;
+            }
+            if !f.cb {
+                v.push((&f.node, local(o, nf.get(&f.node).copied())?));
+            }
+        }
+        let r: Vec<_> = v.iter().rev().copied().collect();
+        Some(if r < v { r } else { v })
+    };
+    let mut first: HashMap<Vec<(&NodePath, usize)>, usize> = HashMap::new();
+    let mut k = 0;
+    while k < units.len() {
+        let key = Some(&units[k])
+            .filter(|u| u.auto)
+            .and_then(|u| faces(u.spans[0]));
+        match key.map(|x| *first.entry(x).or_insert(k)) {
+            Some(j) if j != k => {
+                let u = units.remove(k);
+                units[j].spans.extend(u.spans);
+                units[j].spans.sort();
+            }
+            _ => k += 1,
+        }
+    }
+}
+
 /// 展開した系 s（出どころ map、ブロックの木 blocks）の、同じ面の 2 回目からのたどりを最初のたどりへつなぐ。足したピックアップを返す
 pub(crate) fn link(
     s: &mut System,
@@ -63,15 +115,7 @@ pub(crate) fn link(
     if map.len() != sf.len() || !map.iter().any(|o| o.back) {
         return Ok(Vec::new());
     }
-    // ブロックごとの往路（1 回目）の面の数
-    let mut nf: HashMap<&NodePath, usize> = HashMap::new();
-    for o in map {
-        if let Some(f) = &o.face {
-            if !f.cb && !f.back && f.pass == 0 && o.part.is_none() {
-                *nf.entry(&f.node).or_insert(0) += 1;
-            }
-        }
-    }
+    let nf = forward_faces(map);
     // (ブロック, 面の番号) ごとの、たどった系の面
     let mut at: HashMap<(&NodePath, usize), Vec<usize>> = HashMap::new();
     for (j, o) in map.iter().enumerate() {

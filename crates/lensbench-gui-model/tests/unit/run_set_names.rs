@@ -163,10 +163,10 @@ fn names_go_both_ways() {
 /// 自動の玉の名前は、同じ玉のブロックの名前があれば候補に並べない。光束が 2 回通る玉は、動きが違うので両方並べる
 #[test]
 fn an_automatic_lens_name_is_not_listed_beside_its_block() {
-    let auto = |auto: &str, block: &str, once| AutoLens {
+    let auto = |auto: &str, block: &str, whole| AutoLens {
         auto: auto.into(),
         block: block.into(),
-        once,
+        whole,
     };
     let s = Sys {
         units: ["lens1", "lens2", "lens3", "L1", "L2"]
