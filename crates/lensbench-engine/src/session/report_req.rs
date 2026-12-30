@@ -227,9 +227,8 @@ pub fn drawing(sess: &Session, r: &DrawingReq) -> Result<Value, RpcErr> {
     };
     let (v, notes) = dr::drawings(&c.sys, &parts, &o)?;
     if v.is_empty() {
-        return Err(RpcErr::app(
-            "no elements to draw (catalog elements are drawn with catalog: true)",
-        ));
+        let none = "no elements to draw (catalog elements are drawn with catalog: true)";
+        return Err(RpcErr::app(dr::nothing_drawn(&notes, none)));
     }
     let title = if o.title.is_empty() {
         c.sys.name.clone()

@@ -88,9 +88,9 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
 }
 
 // `drawing` の引数と説明
-/// Write ISO 10110 drawings of the elements (custom elements by default): section with dimensions, the surface and material table, aspheric equation and sag table with the departure from the best-fit sphere, title block
+/// Write ISO 10110 drawings of the elements (custom elements by default): section with dimensions, the surface and material table, equation, coefficients and sag table of the surfaces that aren't spherical, title block
 ///
-/// One sheet (A4 landscape) per glass element (the pieces of a cemented lens get a, b, …). An .html file holds every sheet (prints to PDF); an .svg file holds one sheet, or one file per element named <name>-<element>.svg. Tolerance fields are filled from a tolerance setting (--tolerance, the JSON of tolerance) and left blank otherwise
+/// One sheet (A4 landscape) per glass element (the pieces of a cemented lens get a, b, …), and more sheets when the shape of a surface doesn't fit. An .html file holds every sheet (prints to PDF); an .svg file holds one sheet, or one file per sheet named <name>-<element>.svg (<name>-<element>-sheet2.svg, …). Tolerance fields are filled from a tolerance setting (--tolerance, the JSON of tolerance) and left blank otherwise
 #[derive(clap::Args)]
 pub(crate) struct DrawingArgs {
     #[command(flatten)]
@@ -150,7 +150,8 @@ pub(crate) fn drawing(a: DrawingArgs) -> Result<Value, AppError> {
     };
     let (v, notes) = dr::drawings(&r.sys, &parts, &o)?;
     if v.is_empty() {
-        return Err("no elements to draw (catalog elements are drawn with --catalog)".into());
+        let none = "no elements to draw (catalog elements are drawn with --catalog)";
+        return Err(dr::nothing_drawn(&notes, none).into());
     }
     let title = if o.title.is_empty() {
         r.sys.name.clone()

@@ -4058,7 +4058,17 @@ from BFS	最適球から
 Scale	縮尺
 Title	題
 Unit	単位
-Not an even asphere: the shape is given by the sag table.	偶数次非球面ではありません。形は矢高の表で示します。
+Surface shape	面の形状
+see the shape	形状の欄を参照
+sheet	続きの紙
+The section drawing is the y–z plane.	断面図は y–z 面です。
+Fresnel facets: the slope is that of z_F.	フレネル面: 溝の勾配は z_F の勾配です。
+The data here don't give the whole shape.	この欄の値だけでは面の形は決まりません。
+{name}: the drawing doesn't give the whole shape of surface {j} ({typ})	{name}: 面 {j}（{typ}）の形は、図面の値だけでは決まりません
+{name}: not drawn (surfaces {a}–{b}): {why}	{name}: 図面を書きません（面 {a}–{b}）: {why}
+the glass after a mirror surface	ミラー面の後のガラスです
+a tilt or decenter between its surfaces	2 つの面の間にチルトか偏心があります
+{name}: no sag table for surface {j}: {e}	{name}: 面 {j} の矢高の表を作れません: {e}
 ISO 10110-1:2019. 3/ form, 4/ centering (surface tilt), 5/ imperfections, 6/ laser damage.	ISO 10110-1:2019。3/ 面形状、4/ 偏心（面のチルト）、5/ 表面の欠陥、6/ レーザー損傷。
 0/ stress birefringence, 1/ bubbles, 2/ inhomogeneity. Blank fields are not specified.	0/ 応力複屈折、1/ 泡と異物、2/ 不均質。空欄は指定なし。
 {name}: the surfaces have no sag at the mechanical semi-diameter	{name}: 面の矢高が機械半径で求まりません
@@ -4066,8 +4076,8 @@ ISO 10110-1:2019. 3/ form, 4/ centering (surface tilt), 5/ imperfections, 6/ las
 {}: the extension must be html or svg	{}: 拡張子は html か svg にしてください
 no elements to draw (catalog elements are drawn with --catalog)	描く要素がありません（カタログ品は --catalog で描きます）
 no elements to draw (catalog elements are drawn with catalog: true)	描く要素がありません（カタログ品は catalog: true で描きます）
-Write ISO 10110 drawings of the elements (custom elements by default): section with dimensions, the surface and material table, aspheric equation and sag table with the departure from the best-fit sphere, title block	要素の ISO 10110 の図面をエクスポート（デフォルトは特注の要素）: 寸法つきの断面図、面と材料の表、非球面の式と最適球からのずれの矢高の表、表題欄
-One sheet (A4 landscape) per glass element (the pieces of a cemented lens get a, b, …). An .html file holds every sheet (prints to PDF); an .svg file holds one sheet, or one file per element named <name>-<element>.svg. Tolerance fields are filled from a tolerance setting (--tolerance, the JSON of tolerance) and left blank otherwise	ガラスの要素ごとに 1 枚（A4 横。貼り合わせのレンズの要素は a・b … を付ける）。.html は全部の図面を 1 つに（印刷で PDF にできる）、.svg は 1 枚、2 枚以上なら要素ごとに <名前>-<要素>.svg。公差の欄は公差の設定（--tolerance、tolerance の JSON）から入れ、無ければ空ける
+Write ISO 10110 drawings of the elements (custom elements by default): section with dimensions, the surface and material table, equation, coefficients and sag table of the surfaces that aren't spherical, title block	要素の ISO 10110 の図面をエクスポート（デフォルトは特注の要素）: 寸法つきの断面図、面と材料の表、球面でない面の式・係数・矢高の表、表題欄
+One sheet (A4 landscape) per glass element (the pieces of a cemented lens get a, b, …), and more sheets when the shape of a surface doesn't fit. An .html file holds every sheet (prints to PDF); an .svg file holds one sheet, or one file per sheet named <name>-<element>.svg (<name>-<element>-sheet2.svg, …). Tolerance fields are filled from a tolerance setting (--tolerance, the JSON of tolerance) and left blank otherwise	ガラスの要素ごとに 1 枚（A4 横。貼り合わせのレンズの要素は a・b … を付ける）。面の形が入らなければ続きの紙が付く。.html は全部の図面を 1 つに（印刷で PDF にできる）、.svg は 1 枚、2 枚以上なら 1 枚ずつ <名前>-<要素>.svg（続きの紙は <名前>-<要素>-sheet2.svg …）。公差の欄は公差の設定（--tolerance、tolerance の JSON）から入れ、無ければ空ける
 File to write (.html for every sheet, .svg)	エクスポートするファイル（全部の図面は .html、.svg）
 Tolerance setting (the JSON file of tolerance) for the tolerance fields	公差の欄に使う公差の設定（tolerance の JSON ファイル）
 Draw catalog elements too	カタログ品の要素も描く

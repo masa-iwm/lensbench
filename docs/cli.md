@@ -76,7 +76,7 @@ lensbench mtf      system.zmx --at iris=5.6                    # F/5.6 まで絞
 lensbench coat-kinks scan.ctab
 lensbench coat-model measured.ctab --out coat_models.lbcm --kinks 0.45,0.5
 lensbench layout   system.zmx --out layout.svg --out layout.png --out lens.glb --out lens.step
-lensbench drawing  system.zmx -o drawings.html --tolerance tol.json   # 特注の要素の ISO 10110 の図面（非球面の式と最適球からのずれ）
+lensbench drawing  system.zmx -o drawings.html --tolerance tol.json   # 特注の要素の ISO 10110 の図面（球面でない面の式・係数と矢高の表）
 lensbench report   project.json -o report.html                       # プリスクリプション・レンズ・部品表・カーディナルポイント・解析の図を 1 つの HTML に（印刷で PDF）
 lensbench layout   project.json --notes all --out layout.svg --out layout.dxf   # 品の名前・型番の引き出し線と主な間隔の寸法線を書く
 lensbench layout   project.json --whole-rays --out layout.svg    # 途中でケラレる光線を描かない（除いた数は --json の hidden_rays_2d）
