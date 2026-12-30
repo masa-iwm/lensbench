@@ -48,6 +48,8 @@ impl Kind {
             "errangle" => Kind::ErrAngle,
             "rx" => Kind::RadiusX,
             "kx" => Kind::ConicX,
+            "lines" => Kind::Lines,
+            "order" => Kind::Order,
             "nd" => Kind::ModelNd,
             "vd" => Kind::ModelVd,
             "dpgf" => Kind::ModelDpgf,
@@ -128,6 +130,9 @@ impl Kind {
                         return Ok(Kind::Wave((n - 1) as u8));
                     }
                 }
+                if let Some(k) = l.strip_prefix("ph").and_then(xy_term) {
+                    return Ok(Kind::Phase(k));
+                }
                 if let Some(k) = xy_term(&l) {
                     return Ok(Kind::Xy(k));
                 }
@@ -146,7 +151,7 @@ impl Kind {
                         return Ok(Kind::Asph((n / 2 - 1) as u8));
                     }
                 }
-                invalid!("parameter type {s} (c r k a2..a480 z1..z231 cx rx kx x<i>y<j> t dx dy tx ty tz dn disp objx objy wave1.. wwt1.. primary aper fx1.. fy1.. fwt1.. u_<setting>, for pickups also semi p1.. before0..4 after0..4 coating)")
+                invalid!("parameter type {s} (c r k a2..a480 z1..z231 cx rx kx x<i>y<j> lines order phx<i>y<j> t dx dy tx ty tz dn disp objx objy wave1.. wwt1.. primary aper fx1.. fy1.. fwt1.. u_<setting>, for pickups also semi p1.. before0..4 after0..4 coating)")
             }
         })
     }
@@ -169,6 +174,12 @@ impl Kind {
             Kind::Xy(k) => {
                 let (i, j) = crate::biconic::term_powers(*k as usize);
                 format!("x{i}y{j}")
+            }
+            Kind::Lines => "lines".into(),
+            Kind::Order => "order".into(),
+            Kind::Phase(k) => {
+                let (i, j) = crate::biconic::term_powers(*k as usize);
+                format!("phx{i}y{j}")
             }
             Kind::Thick => "t".into(),
             Kind::Dx => "dx".into(),

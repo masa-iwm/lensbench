@@ -289,6 +289,23 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
                     .collect(),
             ));
         }
+        // Binary 1 の位相: 係数はそのままで正規化半径が (1 + α ΔT) 倍になるのと同じに、係数を (1 + α ΔT)^(−m − n) 倍にする
+        for (m, n, a) in d.bin1().into_iter().flat_map(|b| b.poly.terms()) {
+            let kind = Kind::Phase(crate::biconic::term_index(m, n) as u8);
+            let v = dts
+                .iter()
+                .map(|dt| a * crate::jet::powi(1.0 + al[j] * dt, -((m + n) as i32)))
+                .collect();
+            rows.push((Param::new(j, kind), v));
+        }
+        // 回折格子の溝の間隔が (1 + α ΔT) 倍
+        if let Some(g) = d.grating() {
+            let v = dts
+                .iter()
+                .map(|dt| g.lines_per_mm / (1.0 + al[j] * dt))
+                .collect();
+            rows.push((Param::new(j, Kind::Lines), v));
+        }
         if lost {
             warnings.push(format!(
                 "surface {j}: the surface type parameters are not scaled (they can't be configuration rows of this surface type)"
@@ -369,10 +386,6 @@ fn unscaled(d: &Surface, j: usize) -> Option<String> {
         SurfType::Binary2 => {
             format!("surface {j}: the normalization radius of the binary 2 phase is not scaled")
         }
-        SurfType::Binary1 => {
-            format!("surface {j}: the normalization radius of the binary 1 phase is not scaled")
-        }
-        SurfType::Grating => format!("surface {j}: the groove density of the grating is not scaled"),
         SurfType::User | SurfType::UserShape => {
             format!("surface {j}: the parameters of the user-defined surface are not scaled")
         }

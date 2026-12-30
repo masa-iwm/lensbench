@@ -91,6 +91,8 @@ pub fn state_changes_shape(
         _ => (["asph", "shape", "toroid"].into_iter())
             .chain(ZERN_FIELDS)
             .chain(["bic_free", "bic_cx", "bic_kx", "xy_norm", "xy_coef"])
+            .chain(["grating_lines", "grating_order", "binary2_order"])
+            .chain(["binary1_order", "binary1_norm", "binary1_coef"])
             .any(owns),
     }
 }

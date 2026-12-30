@@ -352,3 +352,139 @@ fn inch_files_scale_only_lengths() {
         .unwrap();
     assert_eq!((g.lines_per_mm, g.order), (300.0, 1.0));
 }
+
+/// 溝の密度・次数・位相の係数はパラメータで読み書きでき、.zmx の番号（`p1` は 本/µm）のピックアップは、ほかの量へ結んでも
+/// 本/µm の値で働く
+#[test]
+fn diffraction_values_are_parameters() {
+    use lensbench_core::param::{Kind, Param};
+    use lensbench_core::pickup::Pickup;
+    let mut s = sys(
+        5.0,
+        &format!(
+            "SURF 1\n  STOP\n{}SURF 2\n{}SURF 3\n{}{}",
+            grating(0.6, -1.0, 10.0, &glass(1.5)),
+            grating(0.3, 1.0, 10.0, ""),
+            binary("BINARY_1", 1.0, 7.0, &[1.0, -30.0, 2.5], ""),
+            plane(4, 0.0)
+        ),
+    );
+    let get = |s: &System, n: &str| s.get_param(s.param(n).unwrap()).unwrap();
+    assert_eq!(get(&s, "1.lines"), 600.0);
+    assert_eq!(get(&s, "1.order"), -1.0);
+    assert_eq!(get(&s, "3.phx0y1"), -30.0);
+    assert_eq!(get(&s, "3.order"), 1.0);
+    for bad in ["3.lines", "1.phx0y1", "4.order"] {
+        assert!(s.param(bad).and_then(|p| s.get_param(p)).is_err(), "{bad}");
+    }
+    // p1 どうし（本/µm）: 倍率 0.5、ずれ 0.01 本/µm
+    s.add_pickup(Pickup::new(2, 1, Kind::Parm(1), 0.5, 0.01))
+        .unwrap();
+    assert!((get(&s, "2.lines") - 310.0).abs() < 1e-12);
+    // 本/µm の溝の密度を厚さへ
+    s.add_pickup(Pickup {
+        from: Some(Kind::Parm(1)),
+        ..Pickup::new(3, 1, Kind::Thick, 20.0, 1.0)
+    })
+    .unwrap();
+    assert!((get(&s, "3.t") - 13.0).abs() < 1e-14);
+    // 元の溝の密度を変えると、どちらも付いて行く
+    let t = s
+        .with_params(&[(Param::new(1, Kind::Lines), 700.0)])
+        .unwrap();
+    assert!((get(&t, "2.lines") - 360.0).abs() < 1e-12);
+    assert!((get(&t, "3.t") - 15.0).abs() < 1e-14);
+}
+
+/// マルチコンフィグの行（溝の密度・次数・位相の係数）が .zmx で往復する（溝の密度は 本/µm の `PRAM` 1）
+#[test]
+fn configuration_rows_round_trip() {
+    use lensbench_core::param::{Kind, Param};
+    use lensbench_formats::zmx::LoadOptions;
+    let s = sys(
+        0.0,
+        &format!(
+            "SURF 1\n  STOP\n{}SURF 2\n{}{}",
+            grating(0.6, -1.0, 10.0, &glass(1.5)),
+            binary("BINARY_1", 1.0, 7.0, &[1.0, -30.0, 2.5], ""),
+            plane(3, 0.0)
+        ),
+    );
+    let phase = |n: &str| s.param(n).unwrap().kind;
+    for (j, kind, v) in [
+        (1, Kind::Lines, [600.0, 831.6]),
+        (1, Kind::Order, [-1.0, 2.0]),
+        (2, Kind::Order, [1.0, -1.0]),
+        (2, phase("2.phx0y1"), [-30.0, 12.5]),
+        (2, phase("2.phx2y0"), [2.5, 0.0]),
+    ] {
+        let p = Param::new(j, kind);
+        let mut m = s.clone();
+        m.set_config_count(2).unwrap();
+        m.set_config_rows(vec![(p, v.to_vec())]).unwrap();
+        let text = zmx_write::write(&m).unwrap();
+        // 位相の係数は拡張データの番号の行（OpticStudio は `PRAM` の 13 番からの行をファイルから読まない）
+        let edva = text.lines().any(|l| l.starts_with("EDVA "));
+        assert_eq!(edva, matches!(kind, Kind::Phase(_)), "{text}");
+        let raw = zmx::parse_text(&text).unwrap();
+        for k in [1, 2] {
+            let o = LoadOptions {
+                cfg: k,
+                ..Default::default()
+            };
+            let r = zmx::build(&raw, &o, &[], None).unwrap();
+            assert_eq!(m.config(k).unwrap().get_param(p).unwrap(), v[k - 1]);
+            assert_eq!(r.get_param(p).unwrap(), v[k - 1], "{kind:?}");
+            assert_eq!(r.surfaces[j].form, m.config(k).unwrap().surfaces[j].form);
+        }
+    }
+    // 構成のピックアップ: ずれも 本/µm で書き、読むと 本/mm に戻る
+    let p = Param::new(1, Kind::Lines);
+    let mut m = s.clone();
+    m.set_config_count(2).unwrap();
+    m.set_config_rows(vec![(p, vec![600.0, 600.0])]).unwrap();
+    m.set_config_pickup(p, 2, 1, 0.5, 10.0).unwrap();
+    assert_eq!(m.config(2).unwrap().get_param(p).unwrap(), 310.0);
+    let raw = zmx::parse_text(&zmx_write::write(&m).unwrap()).unwrap();
+    let r = zmx::build(&raw, &LoadOptions::default(), &[], None).unwrap();
+    let r = r.config(2).unwrap().get_param(p).unwrap();
+    assert!((r - 310.0).abs() < 1e-12, "{r}");
+}
+
+/// 位相の係数・項の数が違う 2 つの系を 1 つの .zmx にまとめると、面は 1 組のまま違う係数だけが `EDVA` の行になり、
+/// 読み直すと元の系に戻る
+#[test]
+fn systems_with_other_phases_share_one_file() {
+    use lensbench_formats::zmx::LoadOptions;
+    let of = |c: &[f64]| {
+        sys(
+            0.0,
+            &format!(
+                "SURF 1\n  STOP\n{}{}",
+                binary("BINARY_1", 1.0, 7.0, c, &glass(1.5)),
+                plane(2, 0.0)
+            ),
+        )
+    };
+    let few = of(&[1.0, -30.0]);
+    let many = of(&[1.0, 12.5, 2.5, 0.0, -0.75]);
+    for ss in [[few.clone(), many.clone()], [many, few]] {
+        let text = zmx_write::write_configs(&ss, &[]).unwrap();
+        // 項の数（XDAT 1）は 1 つだけなので、多い方の系の数。違う項は y・x²・y²（XDAT の 2 は正規化半径、項は 3 から）
+        assert!(text.contains("\n  XDAT 1 5 "), "{text}");
+        let rows = text.lines().filter_map(|l| l.strip_prefix("EDVA 1 "));
+        let rows: Vec<&str> = rows.map(|l| l.split(' ').nth(3).unwrap()).collect();
+        assert_eq!(rows, ["4", "4", "5", "5", "7", "7"]);
+        assert!(!text.contains("\nPRAM "), "{text}");
+        assert!(!text.contains("\nIGNR "), "{text}");
+        let raw = zmx::parse_text(&text).unwrap();
+        for (k, s) in ss.iter().enumerate() {
+            let o = LoadOptions {
+                cfg: k + 1,
+                ..Default::default()
+            };
+            let r = zmx::build(&raw, &o, &[], None).unwrap();
+            assert_eq!(r.surfaces[1].form, s.surfaces[1].form);
+        }
+    }
+}

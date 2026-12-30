@@ -153,6 +153,15 @@ pub(super) fn field_turn(key: &str) -> Option<Turn> {
         k.strip_prefix('a')
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
     };
+    // 位相の項は、x の向きだけが変わる
+    if let Ok(Kind::Phase(k)) = Kind::parse(key) {
+        let (i, _) = lensbench_core::biconic::term_powers(k as usize);
+        return Some(if i.is_multiple_of(2) {
+            Turn::Same
+        } else {
+            Turn::Odd
+        });
+    }
     // XY 多項式の項は、z の符号と x の向きが変わる（x の奇数次の項は 2 回変わって元のまま）
     if let Ok(Kind::Xy(k)) = Kind::parse(key) {
         let (i, _) = lensbench_core::biconic::term_powers(k as usize);
@@ -164,6 +173,8 @@ pub(super) fn field_turn(key: &str) -> Option<Turn> {
     }
     Some(match key {
         "cx" | "rx" => Turn::Odd,
+        // 溝は x に平行なので、y 軸のまわりの 180° で変わらない
+        "lines" | "order" => Turn::Same,
         "kx" => Turn::Same,
         "radius" | "r" | "c" | "curv" | "asph" | "dx" | "tx" | "tz" => Turn::Odd,
         k if asph(k) => Turn::Odd,
@@ -222,6 +233,25 @@ fn turn_xy(v: &Value) -> Value {
         }
     }
     v
+}
+
+/// `action` の上書きを裏返す（回折の面だけ。溝・次数はそのまま、位相は x の奇数次の項の符号が変わる）
+fn turn_action(v: &Value) -> Option<Value> {
+    let o = v.as_object()?;
+    if !o
+        .keys()
+        .all(|k| matches!(k.as_str(), "grating" | "binary1" | "binary2"))
+    {
+        return None;
+    }
+    let mut v = v.clone();
+    let terms = v.pointer_mut("/binary1/phase/terms");
+    for t in terms.and_then(Value::as_array_mut).into_iter().flatten() {
+        if t[0].as_u64().is_some_and(|i| !i.is_multiple_of(2)) {
+            t[2] = negate(&t[2]);
+        }
+    }
+    Some(v)
 }
 
 /// `figure_error` の上書きを裏返す（z の符号と x の向きが変わる）。Zernike の項・格子を一部だけ書いたものは、項の
@@ -332,6 +362,7 @@ impl Turner<'_> {
                     }
                     ("biconic", _) => (Turn::Same, turn_biconic(x)),
                     ("xy", _) => (Turn::Same, turn_xy(x)),
+                    ("action", _) => (Turn::Same, turn_action(x).ok_or_else(no)?),
                     ("figure_error", _) => (Turn::Same, turn_figure(x).ok_or_else(no)?),
                     (_, Some(Turn::Odd)) => (Turn::Odd, negate(x)),
                     (_, Some(t)) => (t, x.clone()),

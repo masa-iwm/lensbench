@@ -258,6 +258,24 @@ fn zern_ui(ui: &mut Ui, z: &Value) -> Map<String, Value> {
     out
 }
 
+/// 回折格子・Binary 1 の面のデータ d の欄（溝の密度・次数・位相の正規化半径と係数）。変えた値を、面の値の名前で
+fn phase_ui(ui: &mut Ui, d: &Value, nums: Vec<sf::PhaseNum>) -> Map<String, Value> {
+    let mut out = Map::new();
+    for f in nums {
+        let mut x = f.value;
+        let unit = match f.unit {
+            "" => String::new(),
+            u => format!(" {u}"),
+        };
+        let changed = num_row(ui, &f.name, None, &mut x, &unit, Step::Digits).changed();
+        // 正規化半径は 0 にできない
+        if changed && !(f.key == "binary1_norm" && x <= 0.0) {
+            out.extend(sf::phase_with(d, &f, x));
+        }
+    }
+    out
+}
+
 /// バイコーニックの面のデータ d の欄（x の向きの断面・正規化半径・項の係数）。変えた値を、面の値の名前で
 fn biconic_ui(
     ui: &mut Ui,
@@ -422,6 +440,12 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
         let title = tr("Biconic + XY polynomial");
         section(ui, "surf-biconic", title, true, |ui| {
             data.extend(biconic_ui(ui, bufs, d, b, &mut err));
+        });
+    }
+    let nums = sf::phase_nums(d);
+    if !nums.is_empty() {
+        section(ui, "surf-phase", sf::phase_title(d), true, |ui| {
+            data.extend(phase_ui(ui, d, nums));
         });
     }
     section(ui, "surf-aperture", tr("Aperture"), true, |ui| {

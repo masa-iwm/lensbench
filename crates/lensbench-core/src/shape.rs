@@ -239,10 +239,17 @@ impl Surface {
         self.typ() == SurfType::CoordBrk
     }
 
-    /// 形のパラメータ（曲率・円錐係数・非球面の係数・Zernike の項）を変数・微分にできる面: 標準面・偶数次非球面と
+    /// 形のパラメータ（曲率・円錐係数・非球面の係数・Zernike の項）を変数・微分にできる面: 標準面・偶数次非球面・それに位相の付いた面と
     /// 回転対称でない面（[`Shape::is_freeform`]）。どのパラメータが形に効くかは [`Shape::takes`]
     pub(crate) fn shape_params(&self) -> bool {
-        matches!(self.typ(), SurfType::Standard | SurfType::EvenAsph) || self.shape().is_freeform()
+        matches!(
+            self.typ(),
+            SurfType::Standard
+                | SurfType::EvenAsph
+                | SurfType::Grating
+                | SurfType::Binary1
+                | SurfType::Binary2
+        ) || self.shape().is_freeform()
     }
 
     /// 形のパラメータ kind を変数・微分にできるか（[`Surface::shape_params`] の面で、形に効くもの）

@@ -221,6 +221,11 @@ pub(super) fn config_table(
                 };
                 // 書いていない構成の値は今の系の値（全部の構成に値があれば使わない。今の構成で開口の無い面の半径の行など）。
                 // 同じパラメータの行（FVAN と FTAN）は後の行が勝つ
+                // 溝の密度の行は 本/µm（表は 本/mm）
+                let unit = if kind == Kind::Lines { 1e3 } else { 1.0 };
+                let vals: Vec<Option<f64>> = vals.iter().map(|v| v.map(|v| v * unit)).collect();
+                let mut picks = picks;
+                picks.iter_mut().for_each(|q| q.offset *= unit);
                 let now = match s.get_param(p) {
                     Err(_) if vals.iter().all(Option::is_some) => 0.0,
                     v => v?,
@@ -248,6 +253,9 @@ pub(super) fn config_table(
         match sp.filter(|&sp| sp.kind == d.kind && in_table(sp) && in_table(d)) {
             Some(sp) => {
                 q.row = Some(sp);
+                if d.kind == Kind::Lines {
+                    q.offset *= 1e3;
+                }
                 if let Some(r) = out.iter_mut().find(|r| r.param == d) {
                     r.picks.retain(|x| x.k != q.k);
                     r.picks.push(q);
@@ -505,6 +513,9 @@ fn xdat_kind(d: &lensbench_core::surface::Surface, i: i64) -> Option<lensbench_c
         // XDAT 1 は項の数、2 は正規化半径、2 + j は項 j の係数
         SurfType::ZernikeStd | SurfType::ZernikeFringe if i > 2 => {
             u16::try_from(i - 2).ok().map(Kind::Zern)
+        }
+        SurfType::Binary1 if i > 2 && d.bin1().is_some() => {
+            u8::try_from(i - 3).ok().map(Kind::Phase)
         }
         SurfType::BiconicXy if i > 2 && d.xy().is_some() => u8::try_from(i - 3).ok().map(Kind::Xy),
         _ => None,

@@ -160,7 +160,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 状態のピックアップ（`picks`、OpticStudio のコンフィグのピックアップ）: 状態の行 `to` の値を、状態 `from`（省略は基本）の行 `src`
   （省略は `to`）の値 × `scale`（デフォルト 1）＋ `offset`（デフォルト 0）にする。数でない値は写すだけ。行はブロックの項目
   `{"block": id, "item": 名前}`（`set` と同じ名前）、システムの値 `{"system": 名前}`（状態の `system` と同じ名前）、ブロックの面の欄
-  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`zernike_coef`・`zernike_norm`（`zernike` の `coef`・`norm`）・`biconic`・`xy`・`figure_error_on`・`figure_error_size`（`size` の `value`）・`figure_error_scale`・`figure_error_angle`・`t`・`medium`・`semi`・`mech`・
+  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`zernike_coef`・`zernike_norm`（`zernike` の `coef`・`norm`）・`biconic`・`xy`・`grating_lines`・`grating_order`（`action` の `grating` の溝の密度・次数）・`binary1`（Binary 1 の位相の全体）・`figure_error_on`・`figure_error_size`（`size` の `value`）・`figure_error_scale`・`figure_error_angle`・`t`・`medium`・`semi`・`mech`・
   `dn`・`disp`・`chip`・`coating`・`comment`・`ignore`・`aperture` で、値もブロックを光が進む向きの符号（平面の `radius` は null）。
   モデルガラスの数の `nd`・`vd`・`dpgf` も。並びの値は `"index"` で何番目か）。面の欄の `block` は、インポート（`import`）の中のブロックへの道 `T/L2`（入れ子は `T/U/L2`）でもよく、
   インポートしたプロジェクト・カタログの品の中のレンズの値を状態で変えられる（ブロックの項目 `{"block": "T/L2", "item": …}` も同じ）。
@@ -191,6 +191,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   変える）。ガラスの名前・屈折率だけの媒質・空気の面に書くとエラー（GUI で基本の材料を実在のガラスに替えると、数だけを変えていた
   状態には、それまでの材料が `medium` として残る）。
   面の種類は `shape`（形の種類の名前）、偶数次非球面にするのは空の `asph`（`[]`。係数を消すのは `null`）、paraxial・jones にするのは値の無い `action`（`{"paraxial": {}}`）で変える。
+  回折の面は `{"action": {"grating": {"lines_per_mm": 600}}}`・`{"action": {"binary1": {"phase": {"terms": […]}}}}`・`{"action": {"binary2": {"phase": {"order": -1}}}}` のように、
+  書いた項目だけを変える（grating・binary1 は、ほかの種類の面もその種類にする。binary1 にする上書きに `terms` を書くなら `norm` も要る。反射型にするのは媒質 `MIRROR`）。
   Zernike の面にするのは `shape` と `zernike`（`{"shape": "zernike_fringe", "zernike": {"coef": [0, 0, 0, 0, 1e-4], "norm": 12, "extrapolate": true}}`）。
   `zernike` は書いた項目（`coef`・`norm`・`extrapolate`・`dx`・`dy`）だけを変える。係数の順は `shape` で決まるので、面の行と違い `fringe` は書かない。
   `biconic`（`null` で y の向きと同じ）・`xy`（`null` で項なし）も書いた項目だけを変える。`terms` は並びを丸ごと置き換える。

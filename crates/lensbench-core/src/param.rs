@@ -76,6 +76,12 @@ pub enum Kind {
     ConicX,
     /// XY 多項式の項の係数（[`crate::biconic::term_index`] の番号。名前は x2y1 のように x・y のべき）
     Xy(u8),
+    /// 回折格子の溝の密度 [本/mm]（ピックアップの `p1` は .zmx と同じ 本/µm）
+    Lines,
+    /// 回折格子・Binary 1・Binary 2 の回折次数
+    Order,
+    /// Binary 1 の位相の項の係数 [rad]（番号は [`Kind::Xy`] と同じ並び。名前は phx2y1）
+    Phase(u8),
     /// 面の誤差（[`crate::figure`]）を効かせるか（1 で効かせる、0 で外す）。マルチコンフィグの行。最適化の変数には使えない
     ErrOn,
     /// 面の誤差の大きさ（誤差の `size` の値。単位も `size` のもの）
@@ -540,6 +546,9 @@ impl System {
                     p.kind.name()
                 ),
             },
+            Kind::Lines | Kind::Order | Kind::Phase(_) if d.phase_param(p.kind).is_none() => {
+                invalid!("surface {j} ({:?}) {}", d.typ(), p.kind.name());
+            }
             _ => {}
         }
         // 形に効かない値（Tilted の c・k、Tilted の 3 番目からの asph など）は
@@ -663,6 +672,7 @@ impl System {
                 .xy()
                 .and_then(|p| p.coef().get(i as usize).copied())
                 .unwrap_or(0.0),
+            Kind::Lines | Kind::Order | Kind::Phase(_) => d.phase_param(p.kind).unwrap_or(0.0),
             Kind::ErrOn | Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => {
                 let e = d.figure_error.as_deref();
                 match p.kind {
@@ -1241,6 +1251,12 @@ impl System {
                 Kind::Xy(i) => {
                     let xy = d.xy_mut().and_then(|p| p.as_mut()).expect("XY polynomial");
                     std::sync::Arc::make_mut(xy).set(i as usize, v);
+                }
+                Kind::Lines | Kind::Order | Kind::Phase(_) => {
+                    if !d.set_phase_param(p.kind, v) {
+                        let j = p.index();
+                        invalid!("surface {j} ({:?}) {}", d.typ(), p.kind.name());
+                    }
                 }
                 Kind::ErrOn | Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle => {
                     let e = d.figure_error.as_mut().expect("a figure error");

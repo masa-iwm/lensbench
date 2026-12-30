@@ -98,6 +98,21 @@ pub struct SurfaceView {
     pub xy_norm: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xy_coef: Option<Vec<f64>>,
+    /// 回折格子の溝の密度 [本/mm] と次数（この種類の面だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grating_lines: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grating_order: Option<f64>,
+    /// Binary 1 の位相の次数・正規化半径 [mm]・係数 [rad]（並びは `xy_coef` と同じ。この種類の面だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary1_order: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary1_norm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary1_coef: Option<Vec<f64>>,
+    /// Binary 2 の次数（この種類の面だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary2_order: Option<f64>,
     /// x の曲率（Toroidal）
     #[serde(with = "fnum")]
     pub cx: f64,

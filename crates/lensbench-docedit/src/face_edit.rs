@@ -498,6 +498,12 @@ impl FaceMap {
                 fields.extend(lensbench_project::surface_edit::biconic_fields(k, &v)?);
             }
         }
+        // 回折の面の溝・位相も
+        for k in ["grating", "bin1"] {
+            if let (false, Some(v)) = (m.is_end(j), fields.remove(k)) {
+                fields.extend(lensbench_project::surface_edit::phase_data_fields(k, &v)?);
+            }
+        }
         // 物体面・像面はプロジェクトの object・image と物体距離
         if m.is_end(j) {
             if fields.get("material").is_some_and(is_mirror_name) {

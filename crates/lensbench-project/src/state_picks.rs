@@ -101,6 +101,11 @@ fn face_surfaces(e: &Expansion, block: &str, surface: usize) -> lensbench_core::
 const ZERNIKE_COEF: &str = "zernike_coef";
 const ZERNIKE_NORM: &str = "zernike_norm";
 
+/// 回折格子の溝の密度・次数と、Binary 1 の位相（`surface_edits` では `action` の中）
+const LINES: &str = "grating_lines";
+const ORDER: &str = "grating_order";
+const BINARY1: &str = "binary1";
+
 /// 面の誤差の、効くか・大きさの値・倍率・角度（`surface_edits` では `figure_error` の中の `on`・`size.value`・`scale`・`angle`）
 const FIGURE: &str = "figure_error_";
 
@@ -113,9 +118,15 @@ fn face_set(field: &str, v: Value) -> Map<String, Value> {
     if let Some(v) = figure {
         return Map::from_iter([("figure_error".to_string(), v)]);
     }
-    let (k, v) = match field.strip_prefix("zernike_") {
-        Some(k) => ("zernike", serde_json::json!({ k: v })),
-        None => (field, v),
+    let (k, v) = match (field, field.strip_prefix("zernike_")) {
+        (_, Some(k)) => ("zernike", serde_json::json!({ k: v })),
+        (LINES, _) => (
+            "action",
+            serde_json::json!({ "grating": { "lines_per_mm": v } }),
+        ),
+        (ORDER, _) => ("action", serde_json::json!({ "grating": { "order": v } })),
+        (BINARY1, _) => ("action", serde_json::json!({ "binary1": { "phase": v } })),
+        _ => (field, v),
     };
     Map::from_iter([(k.to_string(), v)])
 }
@@ -132,6 +143,10 @@ const FACE_KEYS: &[(&str, &[&str])] = &[
     // x の向きの断面と XY 多項式は、項目をまとめた 1 つの値
     ("biconic", &["bic_free", "bic_cx", "bic_kx"]),
     ("xy", &["xy_norm", "xy_coef"]),
+    (LINES, &["grating_lines"]),
+    (ORDER, &["grating_order"]),
+    // 位相は、項目をまとめた 1 つの値
+    (BINARY1, &["binary1_order", "binary1_norm", "binary1_coef"]),
     ("figure_error_on", &["err_on"]),
     ("figure_error_size", &["err_size"]),
     ("figure_error_scale", &["err_scale"]),
@@ -194,6 +209,9 @@ fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> 
         },
         ZERNIKE_COEF => set["zernike"]["coef"].clone(),
         ZERNIKE_NORM => set["zernike"]["norm"].clone(),
+        LINES => set["action"]["grating"]["lines_per_mm"].clone(),
+        ORDER => set["action"]["grating"]["order"].clone(),
+        BINARY1 => set["action"]["binary1"]["phase"].clone(),
         "figure_error_size" => set
             .get("figure_error")
             .map_or(Value::Null, |e| e["size"]["value"].clone()),

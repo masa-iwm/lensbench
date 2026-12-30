@@ -33,6 +33,11 @@ impl Kind {
         )
     }
 
+    /// 回折の面の値（溝の密度・次数・位相の係数）。面の形には効かず、光線の向きと光路長だけを変える
+    pub fn is_phase(&self) -> bool {
+        matches!(self, Kind::Lines | Kind::Order | Kind::Phase(_))
+    }
+
     /// ピックアップの量（[`crate::pickup::Pickup::what`] と元）になる種類
     pub fn is_pick(&self) -> bool {
         matches!(
@@ -44,6 +49,7 @@ impl Kind {
                 | Kind::Dn
                 | Kind::Disp
                 | Kind::Xy(_)
+                | Kind::Phase(_)
                 | Kind::Semi
                 | Kind::MechSemi
                 | Kind::Parm(_)

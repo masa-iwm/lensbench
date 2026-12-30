@@ -596,3 +596,47 @@ fn groups_that_cannot_be_reversed_say_why() {
     );
     assert!(e.unwrap_err().contains("the number of surfaces of L1"));
 }
+
+/// 回折の面の位相は、群の裏返しで x の奇数次の項だけ符号が変わる（面の上書き・状態の値・変数の範囲）。溝の密度と次数は同じ
+#[test]
+fn diffractive_values_turn_with_the_group() {
+    let phase = json!({"action": {"binary1": {"phase": {"order": 1, "norm": 8,
+        "terms": [[2, 1, 3.0], [1, 2, -2.0], [0, 1, 30.0], [1, 0, 12.0]]}}}});
+    let g = json!([
+        with(
+            l1(),
+            json!({"tilt": [2, 0, 0], "surface_edits": [{"surface": 1, "set": phase}]})
+        ),
+        air(3.0),
+        with(
+            l2(),
+            json!({"surface_edits": [{"surface": 0, "set": {"action": {"grating": {"lines_per_mm": 100, "order": -1}}}}]})
+        )
+    ]);
+    let more = json!({
+        "states": [{"name": "s", "set": {
+            "L1": {"surface_edits": [{"surface": 1, "set": {"action": {"binary1": {"phase":
+                {"order": 2, "norm": 8, "terms": [[2, 0, 1.0], [1, 0, 2.0]]}}}}}]},
+            "L2": {"surface_edits": [{"surface": 0, "set": {"action": {"grating": {"lines_per_mm": 50}}}}]}}}],
+        "design": {"optimize": {"vars": ["L1:1.phx2y1=-1:2", "L1:1.phx1y2=-1:2", "L1:1.order", "L2:0.lines=50:200"]}}
+    });
+    let p = project(system(g), more);
+    let q = reversed(&p, "G").unwrap();
+    for s in [None, Some("s")] {
+        let a = build(&p, s);
+        assert!(a.system.surfaces.iter().any(|d| d.bin1().is_some()));
+        assert!(a.system.surfaces.iter().any(|d| d.grating().is_some()));
+        check(&a, &build(&q, s), "G");
+    }
+    let vars = serde_json::to_value(&q).unwrap()["design"]["optimize"]["vars"].clone();
+    let last = vars[3].as_str().unwrap();
+    assert!(last.ends_with(".lines=50:200"), "{last}");
+    assert_eq!(
+        vars.as_array().unwrap()[..3],
+        [
+            json!("L1:0.phx2y1=-1:2"),
+            json!("L1:0.phx1y2=-2:1"),
+            json!("L1:0.order")
+        ]
+    );
+}

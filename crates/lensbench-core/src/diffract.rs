@@ -4,9 +4,11 @@
 //! 面を通る光線の光路長に (λ/2π) Φ を足し、n′k′ の接線成分に (λ/2π) ∇Φ の接平面への射影を足す。屈折でも反射でも、
 //! 光が −z へ進む所でも同じ符号（OpticStudio 26.1 の実測と同じ）。追跡は [`crate::batch`] の `diffract_step` の 1 か所
 
-use crate::biconic::XyPoly;
+use crate::biconic::{XyPoly, MAX_TERMS};
+use crate::param::Kind;
 use crate::surface::{Binary2, Surface};
 use crate::usershape::UserShape;
+use std::sync::Arc;
 
 /// 回折格子: 溝は面の局所 x に平行で、溝の間隔は y について一定。位相 Φ = 2π · order · lines_per_mm · y
 #[derive(
@@ -123,6 +125,42 @@ impl Diffraction<'_> {
 }
 
 impl Surface {
+    /// 回折の面の値 kind（溝の密度・次数・位相の係数）。この面が持たない値は None
+    pub fn phase_param(&self, kind: Kind) -> Option<f64> {
+        match kind {
+            Kind::Lines => self.grating().map(|g| g.lines_per_mm),
+            Kind::Order => (self.grating().map(|g| g.order))
+                .or_else(|| self.bin1().map(|b| b.order))
+                .or_else(|| self.bin2().map(|b| b.order)),
+            Kind::Phase(k) if usize::from(k) < MAX_TERMS => {
+                let c = self.bin1()?.poly.coef();
+                Some(c.get(usize::from(k)).copied().unwrap_or(0.0))
+            }
+            _ => None,
+        }
+    }
+
+    /// 回折の面の値 kind を v に。この面が持たない値なら false
+    pub fn set_phase_param(&mut self, kind: Kind, v: f64) -> bool {
+        if self.phase_param(kind).is_none() {
+            return false;
+        }
+        if let Some(g) = self.grating_mut() {
+            match kind {
+                Kind::Lines => g.lines_per_mm = v,
+                _ => g.order = v,
+            }
+        } else if let Some(b) = self.bin1_mut().and_then(|b| b.as_mut()) {
+            match kind {
+                Kind::Phase(k) => Arc::make_mut(b).poly.set(usize::from(k), v),
+                _ => Arc::make_mut(b).order = v,
+            }
+        } else if let Some(b) = self.bin2_mut().and_then(|b| b.as_mut()) {
+            Arc::make_mut(b).order = v;
+        }
+        true
+    }
+
     /// 形のほかに、光線の曲げ方が軸のまわりに回転対称でないか: 後ろの GRIN の公差の項・形の傾き、回折の位相
     pub(crate) fn asymmetric_medium_or_phase(&self) -> bool {
         self.grin().is_some_and(|g| !g.symmetric())

@@ -244,6 +244,8 @@ const FACE_KEYS: &[(&str, &str)] = &[
     ("asph", "asph"),
     ("zern_coef", "zernike_coef"),
     ("zern_norm", "zernike_norm"),
+    ("grating_lines", "grating_lines"),
+    ("grating_order", "grating_order"),
     ("semi", "semi"),
     ("ignore", "ignore"),
     ("material", "medium"),

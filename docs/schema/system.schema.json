@@ -2395,6 +2395,32 @@
           "type": "object"
         },
         {
+          "const": "Lines",
+          "description": "回折格子の溝の密度 [本/mm]（ピックアップの `p1` は .zmx と同じ 本/µm）",
+          "type": "string"
+        },
+        {
+          "const": "Order",
+          "description": "回折格子・Binary 1・Binary 2 の回折次数",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Binary 1 の位相の項の係数 [rad]（番号は [`Kind::Xy`] と同じ並び。名前は phx2y1）",
+          "properties": {
+            "Phase": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Phase"
+          ],
+          "type": "object"
+        },
+        {
           "const": "ErrOn",
           "description": "面の誤差（[`crate::figure`]）を効かせるか（1 で効かせる、0 で外す）。マルチコンフィグの行。最適化の変数には使えない",
           "type": "string"

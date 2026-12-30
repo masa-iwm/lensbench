@@ -788,3 +788,55 @@ fn ungrouping_lists_every_setting_of_the_group() {
         "shift in 2 states, decenter in 1 states, tilt in 1 states, ON/OFF in 1 states"
     );
 }
+
+/// 回折格子の列は溝の密度と次数、Binary 1 は偶数次の係数・次数・正規化半径・位相の項。種類を替えた面は、溝・項の無い 1 次から
+#[test]
+fn diffraction_values_are_columns() {
+    let start = Row {
+        r: 50.0,
+        semi: 8.0,
+        ..row_of("STANDARD")
+    };
+    let put = |r: &mut Row, i: u8, v: f64| {
+        for (k, v) in par_fields(r, i, v).unwrap() {
+            r.set(&k, &v);
+        }
+    };
+    let mut g = start.clone();
+    g.set_type("DGRATING").unwrap();
+    assert_eq!((par_count(&g), g.r), (2, 50.0));
+    assert_eq!([par_value(&g, 1), par_value(&g, 2)], [Some(0.0), Some(1.0)]);
+    put(&mut g, 1, 600.0);
+    put(&mut g, 2, -1.0);
+    let p = g.phase.clone().unwrap();
+    assert_eq!((p.lines, p.order), (600.0, -1.0));
+    assert_eq!(mc_field(&g, Col::Par(1)), Some(("grating_lines", None)));
+    let name = |r: &Row, i| config_param(r, 3, Col::Par(i));
+    assert_eq!(name(&g, 1).as_deref(), Some("3.lines"));
+    assert_eq!(name(&g, 2).as_deref(), Some("3.order"));
+    let pick = |r: &Row, i| Col::Par(i).pick_what(&r.typ);
+    assert_eq!(pick(&g, 1).as_deref(), Some("p1"));
+
+    let mut b = start;
+    b.set_type("BINARY_1").unwrap();
+    assert_eq!(par_count(&b), 24);
+    let label = |i| par_label("BINARY_1", i).unwrap().into_owned();
+    assert_eq!([label(11), label(17)], ["Phase x1y0", "Phase x2y1"]);
+    assert_eq!(
+        [par_value(&b, 9), par_value(&b, 10)],
+        [Some(1.0), Some(8.0)]
+    );
+    put(&mut b, 2, 1e-6);
+    put(&mut b, 12, 30.0);
+    assert!(par_fields(&b, 10, 0.0).is_err());
+    let p = b.phase.clone().unwrap();
+    assert_eq!((p.coef, &b.asph), (vec![0.0, 30.0], &vec![0.0, 1e-6]));
+    assert_eq!(mc_field(&b, Col::Par(12)), Some(("binary1_coef", Some(1))));
+    assert_eq!(name(&b, 9).as_deref(), Some("3.order"));
+    assert_eq!(name(&b, 10), None);
+    assert_eq!(name(&b, 12).as_deref(), Some("3.phx0y1"));
+    assert_eq!(pick(&b, 9).as_deref(), Some("p0"));
+    assert_eq!(pick(&b, 12).as_deref(), Some("phx0y1"));
+    b.set_type("STANDARD").unwrap();
+    assert!(b.phase.is_none());
+}

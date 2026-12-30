@@ -59,9 +59,9 @@ const IRR_LABELS: [&str; 8] = [
 ];
 
 /// 種類の列で選べない面タイプ: 面の上書きに書けないか、形のデータをファイルから読むので、替えただけでは面にならない
-const NO_MAKE: [&str; 11] = [
-    "COORDBRK", "GRID_SAG", "FRESNELS", "CFRESNEL", "BINARY_2", "BINARY_1", "DGRATING", "GRINSUR8",
-    "GRINSUR9", "GRINSUR5", "USER",
+const NO_MAKE: [&str; 9] = [
+    "COORDBRK", "GRID_SAG", "FRESNELS", "CFRESNEL", "BINARY_2", "GRINSUR8", "GRINSUR9", "GRINSUR5",
+    "USER",
 ];
 
 /// 面の種類を typ に替えられない理由（替えられるなら None）
@@ -122,6 +122,35 @@ pub fn xy_shown(n: usize) -> usize {
         .find(|&m| m >= n)
         .unwrap_or(n)
         .min(lensbench_core::biconic::MAX_TERMS)
+}
+
+/// Binary 1・2 の面のパラメータの列: 1〜8 は偶数次の係数、9 は次数。Binary 1 は 10 が位相の正規化半径、11 から位相の項
+pub(super) const BIN_ORDER: u8 = 9;
+pub(super) const BIN_NORM: u8 = 10;
+/// 回折格子の面のパラメータの列
+const GRATING_LABELS: [&str; 2] = [n_("Lines per mm"), n_("Diffraction order")];
+
+/// Binary 1 の面の種類か
+pub fn is_binary1(typ: &str) -> bool {
+    typ == "BINARY_1"
+}
+
+/// Binary 1 の面のパラメータの列 i の、位相の項の番号（0 から。項の列でなければ None）
+pub(super) fn phase_term(i: u8) -> Option<usize> {
+    Some(usize::from(i.checked_sub(BIN_NORM + 1)?))
+}
+
+/// 種類 typ の面のパラメータの列 i が回折の値なら、面の値の名前と、並びの何番目か
+pub(super) fn phase_field(typ: &str, i: u8) -> Option<(&'static str, Option<usize>)> {
+    Some(match (typ, i) {
+        ("DGRATING", 1) => ("grating_lines", None),
+        ("DGRATING", 2) => ("grating_order", None),
+        ("BINARY_2", BIN_ORDER) => ("binary2_order", None),
+        ("BINARY_1", BIN_ORDER) => ("binary1_order", None),
+        ("BINARY_1", BIN_NORM) => ("binary1_norm", None),
+        ("BINARY_1", _) if i <= MAX_PAR => ("binary1_coef", Some(phase_term(i)?)),
+        _ => return None,
+    })
 }
 
 /// 種類の列に打った文字に合う面タイプ（前方一致を先に、次に名前・説明の部分一致）
@@ -191,6 +220,12 @@ pub fn par_label(typ: &str, i: u8) -> Option<Cow<'static, str>> {
     if let (true, Some(n)) = (is_biconic(typ) && i <= MAX_PAR, xy_term(i)) {
         return Some(xy_name(n).into());
     }
+    match phase_field(typ, i) {
+        Some((_, Some(n))) => return Some(trf("Phase {}", &[&xy_name(n)]).into()),
+        Some(("binary1_norm", _)) => return Some(tr("Phase normalization radius").into()),
+        Some((_, None)) if typ != "DGRATING" => return Some(tr(GRATING_LABELS[1]).into()),
+        _ => {}
+    }
     let i = i as usize;
     let l = match typ {
         "EVENASPH" | "FRESNELS" | "CFRESNEL" | "BINARY_1" | "BINARY_2" => {
@@ -199,6 +234,7 @@ pub fn par_label(typ: &str, i: u8) -> Option<Cow<'static, str>> {
         "SZERNSAG" | "FZERNSAG" if i == usize::from(ZERN_NORM) => n_("Normalization radius"),
         "SZERNSAG" | "FZERNSAG" if i > 8 => ZERN_DEC.get(i - 9)?,
         "SZERNSAG" | "FZERNSAG" => ASPH_LABELS.get(i.checked_sub(1)?)?,
+        "DGRATING" => GRATING_LABELS.get(i.checked_sub(1)?)?,
         "BICONICXY" => BIC_LABELS.get(i.checked_sub(1)?)?,
         "TOROIDAL" if i == 1 => n_("Radius of rotation"),
         "TOROIDAL" => TOR_LABELS.get(i.checked_sub(2)?)?,
@@ -213,7 +249,7 @@ pub fn par_label(typ: &str, i: u8) -> Option<Cow<'static, str>> {
     Some(tr(l).into())
 }
 
-/// 面 r のパラメータの数（Zernike の項は、面の持つ項だけ。XY 多項式は [`xy_shown`]。表の列に入りきらない項は右の設定で）
+/// 面 r のパラメータの数（Zernike の項は、面の持つ項だけ。XY 多項式と Binary 1 の位相は [`xy_shown`]。表の列に入りきらない項は右の設定で）
 pub fn par_count(r: &Row) -> u8 {
     if is_zernike(&r.typ) {
         let n = r.zern.as_ref().map_or(0, |z| z.coef.len());
@@ -223,6 +259,10 @@ pub fn par_count(r: &Row) -> u8 {
         let n = xy_shown(r.bic.as_ref().map_or(0, |b| b.coef.len()));
         return XY_NORM + n.min(usize::from(MAX_PAR - XY_NORM)) as u8;
     }
+    if is_binary1(&r.typ) {
+        let n = xy_shown(r.phase.as_ref().map_or(0, |p| p.coef.len()));
+        return BIN_NORM + n.min(usize::from(MAX_PAR - BIN_NORM)) as u8;
+    }
     (1..=MAX_PAR)
         .take_while(|&i| par_label(&r.typ, i).is_some())
         .count() as u8
@@ -231,6 +271,13 @@ pub fn par_count(r: &Row) -> u8 {
 /// 面 r のパラメータ i の値
 pub fn par_value(r: &Row, i: u8) -> Option<f64> {
     par_label(&r.typ, i)?;
+    if let Some((key, n)) = phase_field(&r.typ, i) {
+        let p = r.phase.clone().unwrap_or_default();
+        return Some(match n {
+            Some(n) => p.coef.get(n).copied().unwrap_or(0.0),
+            None => p.num(key),
+        });
+    }
     if is_zernike(&r.typ) && i > 8 {
         let z = r.zern.clone().unwrap_or_default();
         return Some(match (i, zern_term(i)) {
@@ -273,6 +320,22 @@ pub fn par_value(r: &Row, i: u8) -> Option<f64> {
 /// 面 r のパラメータ i を v にする面の値（serve の edit の set_surface の fields）
 pub fn par_fields(r: &Row, i: u8, v: f64) -> Result<Map<String, Value>, String> {
     let mut f = Map::new();
+    if let Some((key, n)) = phase_field(&r.typ, i) {
+        let v = match n {
+            Some(n) => {
+                let mut a = r.phase.as_ref().map_or(Vec::new(), |p| p.coef.clone());
+                a.resize(a.len().max(n + 1), 0.0);
+                a[n] = v;
+                json!(a)
+            }
+            None if key == "binary1_norm" && v <= 0.0 => {
+                return Err(tr("The normalization radius must be larger than 0").into())
+            }
+            None => json!(v),
+        };
+        f.insert(key.into(), v);
+        return Ok(f);
+    }
     if is_zernike(&r.typ) && i > 8 {
         let (key, v) = match (i, zern_term(i)) {
             (_, Some(n)) => {

@@ -55,7 +55,11 @@ pub fn doc_sys(
         surfs: rows.iter().map(surf).collect(),
         terms: rows
             .iter()
-            .map(|r| r.bic.as_ref().map_or(r.asph.len(), |b| b.coef.len()))
+            .map(|r| match (&r.bic, &r.phase) {
+                (Some(b), _) => b.coef.len(),
+                (_, Some(p)) => p.coef.len(),
+                _ => r.asph.len(),
+            })
             .collect(),
         models: (rows.iter().enumerate())
             .filter(|(_, r)| MatKind::of(&r.material) == MatKind::Model)

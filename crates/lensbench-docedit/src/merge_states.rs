@@ -561,6 +561,7 @@ fn surface_edits(a: &Value, b: &Value, by_row: bool, why: &mut Vec<String>) -> O
                     ("t", true) => put(m, &k, json!(0.0)),
                     ("zernike", _) => put(m, &k, zernike_diff(x, y)),
                     ("biconic", _) => put(m, &k, biconic_set(v)),
+                    ("action", _) => put(m, &k, lensbench_project::surface_edit::action_set(v)),
                     ("figure_error", _) => put(m, &k, figure_set(v)),
                     _ => put(m, &k, v),
                 }
@@ -594,6 +595,7 @@ fn surface_edits(a: &Value, b: &Value, by_row: bool, why: &mut Vec<String>) -> O
                     let v = match k {
                         "zernike" => lensbench_project::surface_edit::zernike_set(v),
                         "biconic" => biconic_set(v),
+                        "action" => lensbench_project::surface_edit::action_set(v),
                         "figure_error" => figure_set(v),
                         _ => v,
                     };

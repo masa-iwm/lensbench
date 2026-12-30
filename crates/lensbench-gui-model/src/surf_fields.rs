@@ -7,6 +7,7 @@
 //! - 複屈折材の板: [`Bire`]
 //! - Zernike の項（正規化半径・偏心・係数の表）: [`zern`]・[`ZERN_NUMS`]・[`zern_term`]
 //! - バイコーニック + XY 多項式（x の向きの断面・正規化半径・係数の表・まとめて打つ欄）: [`biconic`]・[`xy_with`]・[`XyText`]
+//! - 回折格子の溝と次数、Binary 1 の位相: [`phase_nums`]・[`phase_with`]
 //! - 全部の項目（JSON）: [`all_fields`]・[`changed_fields`]
 
 use lensbench_gui_base::i18n::{n_, tr, trf};
@@ -91,8 +92,6 @@ pub struct TextField {
 const JSON_ITEMS: &[(&str, &str, &[&str])] = &[
     ("grid", n_("Grid Sag grid"), &["GridSag"]),
     ("bin2", n_("Binary 2 phase"), &["Binary2"]),
-    ("bin1", n_("Binary 1 phase"), &["Binary1"]),
-    ("grating", n_("Diffraction grating"), &["Grating"]),
     ("cylf", "Cylinder Fresnel", &["CylFresnel"]),
     (
         "grin",
@@ -796,19 +795,114 @@ pub fn overlay(d: &mut Value, key: &str, v: &Value) {
     if key.starts_with("xy_") && d["xy"].is_null() {
         d["xy"] = json!({ "norm": xy_norm(d), "terms": [] });
     }
+    let terms = |v: &Value| {
+        let a: Vec<f64> = serde_json::from_value(v.clone()).unwrap_or_default();
+        let terms = XyPoly::new(1.0, a).map(|p| p.terms().collect::<Vec<_>>());
+        json!(terms.unwrap_or_default())
+    };
     match key {
         "bic_free" if v == false => d["x"] = Value::Null,
         "bic_free" => {}
         "bic_cx" => d["x"]["c"] = v.clone(),
         "bic_kx" => d["x"]["k"] = v.clone(),
         "xy_norm" => d["xy"]["norm"] = v.clone(),
-        "xy_coef" => {
-            let a: Vec<f64> = serde_json::from_value(v.clone()).unwrap_or_default();
-            let terms = XyPoly::new(1.0, a).map(|p| p.terms().collect::<Vec<_>>());
-            d["xy"]["terms"] = json!(terms.unwrap_or_default());
-        }
+        "xy_coef" => d["xy"]["terms"] = terms(v),
+        "grating_lines" => d["grating"]["lines_per_mm"] = v.clone(),
+        "grating_order" => d["grating"]["order"] = v.clone(),
+        "binary1_order" => d["bin1"]["order"] = v.clone(),
+        "binary1_norm" => d["bin1"]["poly"]["norm"] = v.clone(),
+        "binary1_coef" => d["bin1"]["poly"]["terms"] = terms(v),
+        "binary2_order" => d["bin2"]["order"] = v.clone(),
         _ => d[key] = v.clone(),
     }
+}
+
+// ---- 回折格子・Binary 1 の位相 ----
+
+/// 回折の面の数の欄 1 つ
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhaseNum {
+    /// 面の値の名前（[`Act::Data`] の項目）と、係数の並びの何番目か
+    pub key: &'static str,
+    pub idx: Option<usize>,
+    /// 表示名と単位
+    pub name: String,
+    pub unit: &'static str,
+    pub value: f64,
+}
+
+/// 面のデータ d の回折の値の欄（回折格子は溝の密度・次数、Binary 1 は次数・正規化半径・位相の係数。ほかの面は空）
+pub fn phase_nums(d: &Value) -> Vec<PhaseNum> {
+    let num = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let one = |key, name: &str, unit, v: &Value| PhaseNum {
+        key,
+        idx: None,
+        name: name.into(),
+        unit,
+        value: num(v),
+    };
+    match typ_of(d) {
+        "Grating" => {
+            let g = &d["grating"];
+            vec![
+                one(
+                    "grating_lines",
+                    tr("Lines per mm"),
+                    "/mm",
+                    &g["lines_per_mm"],
+                ),
+                one("grating_order", tr("Diffraction order"), "", &g["order"]),
+            ]
+        }
+        "Binary1" => {
+            let b = &d["bin1"];
+            let norm = tr("Phase normalization radius");
+            let mut v = vec![
+                one("binary1_order", tr("Diffraction order"), "", &b["order"]),
+                one("binary1_norm", norm, "mm", &b["poly"]["norm"]),
+            ];
+            let coef = phase_coefs(d);
+            v.extend(coef.into_iter().enumerate().map(|(i, value)| PhaseNum {
+                key: "binary1_coef",
+                idx: Some(i),
+                name: trf("Phase {}", &[&xy_name(i)]),
+                unit: "rad",
+                value,
+            }));
+            v
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// [`phase_nums`] の欄の見出し
+pub fn phase_title(d: &Value) -> &'static str {
+    match typ_of(d) {
+        "Grating" => tr("Diffraction grating"),
+        _ => tr("Binary 1 phase"),
+    }
+}
+
+/// Binary 1 の位相の係数（[`xy_shown`] の数だけ）
+fn phase_coefs(d: &Value) -> Vec<f64> {
+    let poly: Option<XyPoly> = serde_json::from_value(d["bin1"]["poly"].clone()).ok();
+    let mut a = poly.map_or(Vec::new(), |p| p.coef().to_vec());
+    a.resize(xy_shown(a.len()), 0.0);
+    a
+}
+
+/// 欄 f の値を x にする面の値
+pub fn phase_with(d: &Value, f: &PhaseNum, x: f64) -> Map<String, Value> {
+    let v = match f.idx {
+        Some(i) => {
+            let mut a = phase_coefs(d);
+            a.resize(a.len().max(i + 1), 0.0);
+            a[i] = x;
+            json!(a)
+        }
+        None => json!(x),
+    };
+    Map::from_iter([(f.key.to_string(), v)])
 }
 
 // ---- 全部の項目（JSON）----

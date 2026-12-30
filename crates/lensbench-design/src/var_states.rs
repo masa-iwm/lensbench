@@ -106,16 +106,18 @@ pub(crate) fn face_places(
                     "variable {name}: the thickness after the last surface of block {block} belongs to the next block (vary the air block, id.t)"
                 )));
             }
-            let on_face = q.kind.is_shape() && !matches!(q.kind, Kind::User(_));
+            let on_face =
+                q.kind.is_phase() || q.kind.is_shape() && !matches!(q.kind, Kind::User(_));
             if !on_face && q.kind != Kind::Thick {
                 return Err(Error::Invalid(format!(
-                    "variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms), the thickness inside the block (t), or a number of a model glass (nd, vd, dpgf)"
+                    "variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms), a number of a diffractive surface (lines, order, phase terms), the thickness inside the block (t), or a number of a model glass (nd, vd, dpgf)"
                 )));
             }
             let to = Place::of(c, s, q);
             // 裏から通る面の形は、表から通るときと符号が逆（厚さは往路の 1 回だけなので、ここには来ない）
             let back = in_back(sp, block, j);
             let shape = !matches!(q.kind, Kind::Conic | Kind::ConicX | Kind::Thick)
+                && !q.kind.is_phase()
                 && (!q.kind.is_figure_error() || matches!(q.kind, Kind::ErrTerm(_)));
             at.push(if back && shape { to.flipped() } else { to });
         }

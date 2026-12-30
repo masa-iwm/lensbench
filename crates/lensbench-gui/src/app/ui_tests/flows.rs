@@ -22,6 +22,7 @@ mod conditions;
 mod coordinates;
 mod deleting;
 mod devices;
+mod diffraction;
 mod doc_tabs;
 mod dragging;
 mod figure_bar;

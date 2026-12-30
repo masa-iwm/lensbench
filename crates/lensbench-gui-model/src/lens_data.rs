@@ -63,7 +63,7 @@ pub use row_edit::{split_item, RowEdit, RowEdited, TableRows};
 pub use sys_ops::{outside_face_after, SysOps};
 pub use typed::{typed_before, TypedRows};
 pub use types::{
-    is_biconic, is_zernike, par_count, par_fields, par_label, par_value, type_footer, type_matches,
-    type_off, xy_shown, TYPE_NAMES,
+    is_biconic, is_binary1, is_zernike, par_count, par_fields, par_label, par_value, type_footer,
+    type_matches, type_off, xy_shown, TYPE_NAMES,
 };
 pub use values::{kind_in, route, write_ops, ValueOps};

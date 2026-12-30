@@ -148,10 +148,13 @@ fn splits_x(d: &Surface, what: Kind) -> bool {
     d.typ() == SurfType::BiconicXy && d.x_section().is_none() && matches!(what, Kind::Parm(1 | 2))
 }
 
-/// パラメータ Kind::Asph（a2・a4…）を持てる面か（偶数次非球面と自由曲面）
+/// パラメータ Kind::Asph（a2・a4…）を持てる面か（偶数次非球面・Binary 1・2 と自由曲面）
 #[doc(hidden)]
 pub fn takes_asph(d: &Surface) -> bool {
-    d.typ() == SurfType::EvenAsph || (d.typ() != SurfType::BiconicXy && d.shape().is_freeform())
+    matches!(
+        d.typ(),
+        SurfType::EvenAsph | SurfType::Binary1 | SurfType::Binary2
+    ) || (d.typ() != SurfType::BiconicXy && d.shape().is_freeform())
 }
 
 /// 面タイプのパラメータ i（.zmx の PARM の番号）の値。この面タイプで値を持たない番号は None（[`Surface::parm`]）
@@ -186,6 +189,7 @@ pub fn pick_get(d: &Surface, what: Kind) -> Option<f64> {
                 .copied()
                 .unwrap_or(0.0)
         }),
+        Kind::Phase(_) => d.phase_param(what),
         Kind::Xy(k) => (d.xy()).map(|p| p.coef().get(k as usize).copied().unwrap_or(0.0)),
         // 面の誤差の値（往復でたどる同じ面のつなぎに使う）
         Kind::ErrSize => d.figure_error.as_ref()?.size().map(|s| s.value),
@@ -237,6 +241,7 @@ pub fn pick_set(d: &mut Surface, what: Kind, v: f64) -> bool {
                 std::sync::Arc::make_mut(p).set(k as usize, v);
             }
         }
+        Kind::Phase(_) => return d.set_phase_param(what, v),
         Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle | Kind::ErrTerm(_) => {
             if pick_get(d, what) == Some(v) {
                 return true;
@@ -324,6 +329,16 @@ pub fn pick_kind(d: &Surface, kind: Kind) -> Option<Kind> {
         Kind::CurvX | Kind::RadiusX if d.x_section().is_some() => Some(Kind::Parm(1)),
         Kind::ConicX if d.x_section().is_some() => Some(Kind::Parm(2)),
         Kind::Xy(k) if d.xy().is_some() => Some(Kind::Xy(k)),
+        // 溝の密度は回折格子の PARM 1、次数は PARM 2（Binary 1・2 は PARM 0）
+        Kind::Lines | Kind::Order | Kind::Phase(_) => {
+            d.phase_param(kind)?;
+            Some(match kind {
+                Kind::Lines => Kind::Parm(1),
+                Kind::Order if d.typ() == SurfType::Grating => Kind::Parm(2),
+                Kind::Order => Kind::Parm(0),
+                k => k,
+            })
+        }
         Kind::ErrSize | Kind::ErrScale | Kind::ErrAngle | Kind::ErrTerm(_) => Some(kind),
         k if d.is_coord_break() => k.tilt_index().map(|i| Kind::Parm(i as u8 + 1)),
         k => k.tilt_index().map(|i| Kind::Before(i as u8)),
@@ -342,6 +357,7 @@ pub fn kind_of_pick(d: &Surface, what: Kind) -> Option<Kind> {
         | Kind::Disp
         | Kind::Zern(_)
         | Kind::Xy(_)
+        | Kind::Phase(_)
         | Kind::ErrSize
         | Kind::ErrScale
         | Kind::ErrAngle
@@ -355,6 +371,12 @@ pub fn kind_of_pick(d: &Surface, what: Kind) -> Option<Kind> {
                 2 => Some(Kind::ConicX),
                 _ => None,
             },
+            SurfType::Grating => match i {
+                1 => Some(Kind::Lines),
+                2 => Some(Kind::Order),
+                _ => None,
+            },
+            SurfType::Binary1 | SurfType::Binary2 if i == 0 => Some(Kind::Order),
             t if takes_asph(d)
                 && asph_parm_base(t)
                     .is_some_and(|b| (b..=asph_parm_last(t)).contains(&(i as usize))) =>
@@ -632,10 +654,10 @@ impl System {
                     let (dst, what) = (pk.dst, pk.what);
                     notimpl!("derivative of surface {dst} {what:?} (a pickup target)");
                 };
-                let r = (
-                    Param::new(pk.dst, kind),
-                    f * pk.slope(&self.surfaces[pk.src]),
-                );
+                // 溝の密度の p1 は 本/µm、パラメータ lines は 本/mm
+                let per_parm = |k: Kind| if k == Kind::Lines { 1e-3 } else { 1.0 };
+                let slope = pk.slope(&self.surfaces[pk.src]) * per_parm(q.kind) / per_parm(kind);
+                let r = (Param::new(pk.dst, kind), f * slope);
                 out.push(r);
                 stack.push(r);
             }
@@ -652,7 +674,7 @@ pub fn pick_kind_parse(s: &str) -> Result<Kind> {
         _ => {
             let s = s.trim();
             invalid!(
-                "pickup quantity {s} (c r t k p1.. x<i>y<j> dn disp semi mech coating before0..4 after0..4)"
+                "pickup quantity {s} (c r t k p1.. x<i>y<j> phx<i>y<j> dn disp semi mech coating before0..4 after0..4)"
             )
         }
     }

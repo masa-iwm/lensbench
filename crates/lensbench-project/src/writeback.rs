@@ -584,6 +584,7 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
     let s = s.strip_prefix("surf:").unwrap_or(s);
     let j: usize = s.trim().parse().map_err(|_| no())?;
     use lensbench_core::param::{Kind, Param};
+    use lensbench_core::surface::SurfType;
     let kind = Kind::parse(k).map_err(|e| e.to_string())?;
     // 並びの値は面の値の名前で全部を書く
     let list = |s: &System| match kind {
@@ -592,6 +593,9 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
             .and_then(|e| e.added())
             .map(|z| ("err_added", serde_json::json!(z.coef))),
         Kind::Xy(_) => (s.surfaces[j].xy()).map(|p| ("xy_coef", serde_json::json!(p.coef()))),
+        Kind::Phase(_) => {
+            (s.surfaces[j].bin1()).map(|b| ("binary1_coef", serde_json::json!(b.poly.coef())))
+        }
         _ => None,
     };
     let key = match kind {
@@ -607,6 +611,12 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
         Kind::ModelNd => Some("nd"),
         Kind::ModelVd => Some("vd"),
         Kind::ModelDpgf => Some("dpgf"),
+        Kind::Lines => Some("grating_lines"),
+        Kind::Order => match cur.surfaces.get(j).map(|d| d.typ()) {
+            Some(SurfType::Grating) => Some("grating_order"),
+            Some(SurfType::Binary1) => Some("binary1_order"),
+            _ => Some("binary2_order"),
+        },
         _ => None,
     };
     // 今と同じ値なら書くものは無い（注意も出さない）

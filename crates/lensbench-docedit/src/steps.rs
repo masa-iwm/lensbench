@@ -820,7 +820,7 @@ fn parts_changed(f: &str, [a, b]: [Option<&Value>; 2]) -> Vec<(String, [Option<V
         return inside(Some(x), Some(y));
     }
     // 末尾の 0 を持たない並びなので、数を揃えて比べる
-    if let ("xy_coef", Some(Value::Array(x)), Some(Value::Array(y))) = (f, a, b) {
+    if let ("xy_coef" | "binary1_coef", Some(Value::Array(x)), Some(Value::Array(y))) = (f, a, b) {
         let n = x.len().max(y.len());
         let fill = |a: &[Value]| {
             let mut a = a.to_vec();
@@ -900,7 +900,9 @@ fn face_part(f: &str, path: &[String]) -> String {
                 None => head.into(),
             }
         }
-        ("asph" | "zern_coef" | "xy_coef", Some(i)) => field_label(f, i.parse().ok()),
+        ("asph" | "zern_coef" | "xy_coef" | "binary1_coef", Some(i)) => {
+            field_label(f, i.parse().ok())
+        }
         _ => field_label(f, None),
     }
 }

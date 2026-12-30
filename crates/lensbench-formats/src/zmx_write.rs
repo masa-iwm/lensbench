@@ -31,6 +31,22 @@ fn f(v: f64) -> String {
     }
 }
 
+/// 面 k の XY の多項式の係数 coef を、マルチコンフィグの行が変える項まで 0 で延ばしたもの（項の数は `XDAT` 1 の 1 つだけで、
+/// 全部の構成に共通。多項式は末尾の 0 を持たないので、今の構成の項の数では、ほかの構成の後ろの項が入らない）
+fn poly_terms(s: &System, k: usize, coef: &[f64]) -> Vec<f64> {
+    use lensbench_core::param::Kind;
+    let rows = s.configs.iter().flat_map(|c| &c.rows);
+    let top = rows.filter(|r| r.param.index() == k).map(|r| r.param.kind);
+    let top = top.map(|q| match q {
+        Kind::Xy(i) | Kind::Phase(i) => i as usize + 1,
+        _ => 0,
+    });
+    let n = top.max().unwrap_or(0).max(coef.len());
+    let mut v = coef.to_vec();
+    v.resize(n, 0.0);
+    v
+}
+
 /// ピックアップの元の列のコード（0 = 同じ列）
 fn col(q: &lensbench_core::pickup::Pickup) -> i64 {
     q.from.and_then(|k| k.column()).unwrap_or(0)
@@ -503,7 +519,8 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                 for (i, a) in d.asph().iter().enumerate() {
                     w(&mut o, format!("  PARM {} {}", i + 1, f(*a)));
                 }
-                let (coef, norm) = b.map_or((&[][..], 1.0), |b| (b.poly.coef(), b.poly.norm()));
+                let coef = poly_terms(s, k, b.map_or(&[], |b| b.poly.coef()));
+                let norm = b.map_or(1.0, |b| b.poly.norm());
                 w(&mut o, format!("  XDAT 1 {} 0 0 1 0 0 \"\"", coef.len()));
                 w(&mut o, format!("  XDAT 2 {} 0 0 1 0 0 \"\"", f(norm)));
                 for (i, a) in coef.iter().enumerate() {
@@ -600,10 +617,11 @@ pub(crate) fn write_as(s: &System, coat_file: &str) -> Result<String> {
                 w(&mut o, format!("  PARM 2 {}", f(d.parm(2).unwrap_or(0.0))));
             }
             SurfType::BiconicXy => {
-                let (nt, norm) = d.xy().map_or((0, 100.0), |p| (p.coef().len(), p.norm()));
-                w(&mut o, format!("  XDAT 1 {nt} 0 0 1 0 0 \"\""));
+                let coef = poly_terms(s, k, d.xy().map_or(&[], |p| p.coef()));
+                let norm = d.xy().map_or(100.0, |p| p.norm());
+                w(&mut o, format!("  XDAT 1 {} 0 0 1 0 0 \"\"", coef.len()));
                 w(&mut o, format!("  XDAT 2 {} 0 0 1 0 0 \"\"", f(norm)));
-                for (i, a) in d.xy().iter().flat_map(|p| p.coef()).enumerate() {
+                for (i, a) in coef.iter().enumerate() {
                     w(&mut o, format!("  XDAT {} {} 0 0 1 0 0 \"\"", i + 3, f(*a)));
                 }
             }

@@ -452,8 +452,8 @@ multi-configuration row {} pickup {} → {}	状態の表の行 {} のピック�
 solve {n} needs another surface (other)	ソルブ {n} には別の面（other）が必要です
 macro number {param}	マクロの番号 {param}
 solve type {name} ({})	ソルブの種類 {name}（{}）
-pickup quantity {s} (c r t k p1.. x<i>y<j> dn disp semi mech coating before0..4 after0..4)	ピックアップの量 {s}（c r t k p1〜 x<i>y<j> dn disp semi mech coating before0〜4 after0〜4）
-parameter type {s} (c r k a2..a480 z1..z231 cx rx kx x<i>y<j> t dx dy tx ty tz dn disp objx objy wave1.. wwt1.. primary aper fx1.. fy1.. fwt1.. u_<setting>, for pickups also semi p1.. before0..4 after0..4 coating)	パラメータの種類 {s}（c r k a2〜a480 z1〜z231 cx rx kx x<i>y<j> t dx dy tx ty tz dn disp objx objy wave1〜 wwt1〜 primary aper fx1〜 fy1〜 fwt1〜 u_<設定>、ピックアップでは semi p1〜 before0〜4 after0〜4 coating も）
+pickup quantity {s} (c r t k p1.. x<i>y<j> phx<i>y<j> dn disp semi mech coating before0..4 after0..4)	ピックアップの量 {s}（c r t k p1〜 x<i>y<j> phx<i>y<j> dn disp semi mech coating before0〜4 after0〜4）
+parameter type {s} (c r k a2..a480 z1..z231 cx rx kx x<i>y<j> lines order phx<i>y<j> t dx dy tx ty tz dn disp objx objy wave1.. wwt1.. primary aper fx1.. fy1.. fwt1.. u_<setting>, for pickups also semi p1.. before0..4 after0..4 coating)	パラメータの種類 {s}（c r k a2〜a480 z1〜z231 cx rx kx x<i>y<j> lines order phx<i>y<j> t dx dy tx ty tz dn disp objx objy wave1〜 wwt1〜 primary aper fx1〜 fy1〜 fwt1〜 u_<設定>、ピックアップでは semi p1〜 before0〜4 after0〜4 coating も）
 no surface named {t}	名前 {t} の面がありません
 several surfaces are named {t} ({hits:?}); use the number	名前 {t} の面が複数あります（{hits:?}）。番号で指定してください
 parameter {s} (write surface.type, e.g. 3.t)	パラメータ {s}（面.種類 の形で、例 3.t）
@@ -469,6 +469,12 @@ surface {j} Zernike term {n} is over the limit	面 {j} の Zernike の項 {n} �
 surface {j} is not a Zernike Sag surface ({})	面 {j} は Zernike Sag の面ではありません（{}）
 surface {j} ({typ:?}): {kind} doesn't change the shape of this surface type	面 {j}（{typ:?}）: {kind} はこの種類の面の形を変えません
 surface {j} is not a biconic surface ({name})	面 {j} はバイコーニックの面ではありません（{name}）
+surface {j}: write binary1_norm with binary1_coef	面 {j}: binary1_coef には binary1_norm も書いてください
+binary1: write phase.norm with phase.terms	binary1: phase.terms には phase.norm も書いてください
+surface {j} is not a Binary 1 surface ({name})	面 {j} は Binary 1 の面ではありません（{name}）
+surface {j} is not {what} ({name})	面 {j} は {what} ではありません（{name}）
+grating can't set {k} (it can set lines_per_mm order)	grating は {k} を変えられません（変えられるのは lines_per_mm・order）
+phase can't set {k} (it can set order norm terms)	phase は {k} を変えられません（変えられるのは order・norm・terms）
 surface {j} has no XY polynomial ({name})	面 {j} は XY 多項式を持ちません（{name}）
 the normalization radius of the XY polynomial must be over 0 ({norm})	XY 多項式の正規化半径は 0 より大きい数にします（{norm}）
 the XY polynomial has a term over degree {MAX_DEGREE}	XY 多項式に {MAX_DEGREE} 次を超える項があります
@@ -1664,7 +1670,7 @@ finishes: block {id} is a coordinate break	finishes: ブロック {id} は座標
 finishes: a surface is not an object	finishes: 面がオブジェクトではありません
 medium {n:?}: write a number (index) or {"n": …, "v": …} (a model glass), not a string	媒質 {n:?}: 文字列ではなく、数（屈折率）か {"n": …, "v": …}（モデルガラス）で書いてください
 a gradient index medium only goes on a surface	屈折率分布の媒質は面にだけ書けます
-action: only the focal length of paraxial or the matrix of jones can be set	action: 変えられるのは paraxial の焦点距離と jones の行列だけです
+action: only the focal length of paraxial, the matrix of jones, or the values of grating, binary1 and binary2 can be set	action: 変えられるのは paraxial の焦点距離、jones の行列、grating・binary1・binary2 の値だけです
 {}: item {item} is not a mirror	{}: 品 {item} はミラーではありません
 {}: item {name} is not a single block	{}: 品 {name} は 1 つのブロックではありません
 {}: item {item} is not a BS	{}: 品 {item} は BS ではありません
@@ -1917,7 +1923,7 @@ state must be a string or null	state は文字列か null にしてください
 {} JSON can't be read: {e}	{} の JSON が読めません: {e}
 surface {j} to find glasses for (1 to {})	ガラスを探す面 {j}（1〜{}）
 variable {name}: the thickness after the last surface of block {block} belongs to the next block (vary the air block, id.t)	変数 {name}: ブロック {block} の最後の面の後の厚みは次のブロックの値です（空気のブロックの id.t を変数にしてください）
-variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms), the thickness inside the block (t), or a number of a model glass (nd, vd, dpgf)	変数 {name}: ブロックの面の変数にできるのは、面の形（c・r・k・非球面と Zernike の項）、ブロックの中の厚み（t）、モデルガラスの数（nd・vd・dpgf）だけです
+variable {name}: a block face variable takes a surface shape (c, r, k, aspheric or Zernike terms), a number of a diffractive surface (lines, order, phase terms), the thickness inside the block (t), or a number of a model glass (nd, vd, dpgf)	変数 {name}: ブロックの面の変数にできるのは、面の形（c・r・k・非球面と Zernike の項）、回折の面の数（lines・order・位相の項）、ブロックの中の厚み（t）、モデルガラスの数（nd・vd・dpgf）だけです
 variable {name}: block {block} is passed more than once, so its thickness can't be a variable	変数 {name}: ブロック {block} は光が 2 回以上通るので、厚みを変数にできません
 distribution {t} (2 parabolic and 3 user defined are not supported; 0 normal and 1 uniform)	分布 {t}（2 の放物線と 3 のユーザー定義には対応していません。0 が正規、1 が一様）
 parameter {n} of a {t:?} surface (only even asphere PARM 1 to 8 are supported)	{n} 番のパラメータ（{t:?} の面。対応しているのは偶数次非球面の PARM 1〜8 だけ）
@@ -3441,8 +3447,6 @@ surface {j}: the radius of rotation and the aspheric terms of the toroidal surfa
 surface {j}: the Zernike terms and their normalization radius and decenter are not scaled	面 {j}: Zernike の項と正規化半径・偏心は伸び縮みさせません
 surface {j}: the Zernike terms and the grid of the grid sag surface are not scaled	面 {j}: Grid Sag の Zernike の項とグリッドは伸び縮みさせません
 surface {j}: the normalization radius of the binary 2 phase is not scaled	面 {j}: Binary 2 の位相の正規化半径は伸び縮みさせません
-surface {j}: the normalization radius of the binary 1 phase is not scaled	面 {j}: Binary 1 の位相の正規化半径は伸び縮みさせません
-surface {j}: the groove density of the grating is not scaled	面 {j}: 回折格子の溝の密度は伸び縮みさせません
 surface {j}: the parameters of the user-defined surface are not scaled	面 {j}: ユーザー定義の面のパラメータは伸び縮みさせません
 removed the curvature solve of surface {j} (the value of the original system is kept)	面 {j} の曲率のソルブを外しました（値は元のシステムのまま）
 removed the thickness solve of surface {j} (the value of the original system is kept)	面 {j} の厚みのソルブを外しました（値は元のシステムのまま）

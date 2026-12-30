@@ -156,13 +156,15 @@ fn write_after(row: &mut SurfRow, key: &str, v: &Value) -> bool {
     }
 }
 
+/// 面の種類ごとの値の、名前の頭
+const KIND_VALUES: [&str; 5] = ["zern_", "bic_", "xy_", "grating_", "binary"];
+
 /// 値 field を書くと、同じ面の前の上書き old が要らなくなるか（材料を替えると、前の材料の数だけの上書きも。面の種類を
-/// 替えると、前の種類の Zernike の項・x の向きの断面・XY 多項式・トロイダルの x の曲率の上書きも）
+/// 替えると、前の種類の Zernike の項・x の向きの断面・XY 多項式・回折・トロイダルの x の曲率の上書きも）
 pub(crate) fn replaced(field: &str, old: &str) -> bool {
     old == field
         || (field == "material" && MODEL_NUMS.contains(&old))
-        || (field == "type"
-            && (old == "cx" || ["zern_", "bic_", "xy_"].iter().any(|p| old.starts_with(p))))
+        || (field == "type" && (old == "cx" || KIND_VALUES.iter().any(|p| old.starts_with(p))))
 }
 
 /// 面の種類を ty（.zmx の名前）に替えたら外す値か: 前の種類だけの値（[`replaced`]）と、ty が持てなければ非球面の係数

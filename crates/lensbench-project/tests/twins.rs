@@ -333,7 +333,7 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
     same_rays("dn", &by_param, &by_block);
 }
 
-/// 文書にまだ無い XY 多項式・Zernike の項も、往路の面で変えると復路の面に入る（値を書いた面で展開し直した系と同じ）
+/// 文書にまだ無い XY 多項式・Zernike・Binary 1 の位相の項も、往路の面で変えると復路の面に入る（値を書いた面で展開し直した系と同じ）
 #[test]
 fn a_term_not_yet_in_the_file_moves_every_pass() {
     let face = |shape: &str| {
@@ -349,17 +349,25 @@ fn a_term_not_yet_in_the_file_moves_every_pass() {
             r#""shape": "zernike_standard", "zernike": {{"coef": [{coef}], "norm": 8, "fringe": false, "extrapolate": true}}"#
         ))
     };
+    let phase = |terms: &str| {
+        face(&format!(
+            r#""action": {{"binary1": {{"phase": {{"norm": 5, "order": 1, "terms": [[0, 1, 5.0]{terms}]}}}}}}"#
+        ))
+    };
     let edits = [
         ("x2y0", -0.01, xy(""), xy(", [2, 0, -0.01]")),
         ("x3y4", 0.02, xy(""), xy(", [3, 4, 0.02]")),
+        ("phx2y1", 2.0, phase(""), phase(", [2, 1, 2.0]")),
+        ("phx1y0", 9.0, phase(""), phase(", [1, 0, 9.0]")),
         ("z6", 0.01, zern("0"), zern("0, 0, 0, 0, 0, 0.01")),
     ];
     for c in &CASES {
         let j = first(&build(c, "[]"), 0);
         for (kind, v, from, to) in &edits {
             let s = rebuilt(c, F0, from);
-            // 鏡の後の面では項の符号が逆
+            // 鏡の後の面では矢高の項の符号が逆（位相はそのまま）
             let (sc, _) = lensbench_project::surface_edit::signs_at(&s, j);
+            let sc = if kind.starts_with("ph") { 1.0 } else { sc };
             let moved = s
                 .with_params(&[(Param::new(j, Kind::parse(kind).unwrap()), v * sc)])
                 .unwrap();

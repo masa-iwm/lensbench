@@ -10,7 +10,7 @@ use lensbench_docedit::face_edit::{FaceAt, FaceMap, PassRow};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::Project;
 
-use super::types::{XY_NORM, ZERN_NORM};
+use super::types::{phase_field, XY_NORM, ZERN_NORM};
 use super::{is_biconic, locked_cell, par_label, Block, Col, Row};
 
 /// 要素のブロックの id と、系の面の範囲（serve の `blocks`）
@@ -295,6 +295,14 @@ pub fn override_fields(col: Col, typ: &str) -> &'static [&'static str] {
         Col::Par(2) if is_biconic(typ) => &["bic_kx", "bic_free"],
         Col::Par(XY_NORM) if is_biconic(typ) => &["xy_norm"],
         Col::Par(_) if is_biconic(typ) => &["xy_coef"],
+        Col::Par(i) if phase_field(typ, i).is_some() => match phase_field(typ, i) {
+            Some(("grating_lines", _)) => &["grating_lines"],
+            Some(("grating_order", _)) => &["grating_order"],
+            Some(("binary1_order", _)) => &["binary1_order"],
+            Some(("binary1_norm", _)) => &["binary1_norm"],
+            Some(("binary1_coef", _)) => &["binary1_coef"],
+            _ => &["binary2_order"],
+        },
         Col::Par(9) => &["zern_dx"],
         Col::Par(10) => &["zern_dy"],
         Col::Par(ZERN_NORM) => &["zern_norm"],

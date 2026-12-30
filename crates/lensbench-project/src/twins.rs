@@ -27,6 +27,9 @@ fn shape_kinds(a: &Surface, b: &Surface) -> Vec<Kind> {
     if a.xy().is_some() && b.xy().is_some() {
         v.extend((0..MAX_TERMS as u8).map(Kind::Xy));
     }
+    if a.bin1().is_some() && b.bin1().is_some() {
+        v.extend((0..MAX_TERMS as u8).map(Kind::Phase));
+    }
     // 面の誤差（持っていない値は、値が無いので結ばない）
     if a.figure_error.is_some() && b.figure_error.is_some() {
         v.extend([Kind::ErrSize, Kind::ErrScale, Kind::ErrAngle]);
@@ -332,6 +335,7 @@ pub(crate) fn name_blocks(
         let nz = sf[j]
             .zern()
             .map_or(0, |z| z.coef.len().min(u16::MAX as usize));
+        let nph = sf[j].bin1().map_or(0, |b| b.poly.coef().len()) as u8;
         let nxy = sf[j].xy().map_or(0, |p| p.coef().len()) as u8;
         let nadd = (sf[j].figure_error.as_ref())
             .and_then(|e| e.added())
@@ -341,6 +345,8 @@ pub(crate) fn name_blocks(
             .chain((1..=nz as u16).map(Kind::Zern))
             .chain([Kind::CurvX, Kind::RadiusX, Kind::ConicX])
             .chain((0..nxy).map(Kind::Xy))
+            .chain([Kind::Lines, Kind::Order])
+            .chain((0..nph).map(Kind::Phase))
             .chain([Kind::ErrSize, Kind::ErrScale, Kind::ErrAngle])
             .chain((1..=nadd as u16).map(Kind::ErrTerm));
         for k in kinds {

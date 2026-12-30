@@ -283,3 +283,33 @@ fn xy_terms_typed_at_once() {
         assert!(XyText::Anamorphic.read(&d, bad).is_err(), "{bad}");
     }
 }
+
+/// 回折の値の欄は面のデータの形から読み、書いた値を重ねた形はそのまま面のデータとして読める
+#[test]
+fn diffraction_values_overlay_the_surface_data() {
+    let put = |d: &mut Value, i: usize, x: f64| {
+        let f = phase_nums(d)[i].clone();
+        for (k, v) in &phase_with(d, &f, x) {
+            overlay(d, k, v);
+        }
+    };
+    let mut d = json!({"typ": "Grating", "grating": {"lines_per_mm": 300.0, "order": 1.0}});
+    put(&mut d, 0, 600.0);
+    put(&mut d, 1, -1.0);
+    assert_eq!(d["grating"], json!({"lines_per_mm": 600.0, "order": -1.0}));
+    let mut d = json!({"typ": "Binary1",
+        "bin1": {"order": 1.0, "poly": {"norm": 8.0, "terms": [[0, 1, 30.0]]}}});
+    let n = phase_nums(&d);
+    assert_eq!(
+        (n.len(), n[3].name.as_str(), n[3].value),
+        (16, "Phase x0y1", 30.0)
+    );
+    put(&mut d, 1, 9.0);
+    put(&mut d, 8, 2.0);
+    let b: lensbench_core::diffract::Binary1 = serde_json::from_value(d["bin1"].clone()).unwrap();
+    assert_eq!(
+        (b.poly.norm(), b.poly.get(0, 1), b.poly.get(2, 1)),
+        (9.0, 30.0, 2.0)
+    );
+    assert!(phase_nums(&json!({"typ": "Standard"})).is_empty());
+}

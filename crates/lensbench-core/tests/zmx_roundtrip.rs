@@ -112,3 +112,31 @@ fn biconic_configuration_rows_round_trip() {
         }
     }
 }
+
+/// 今の構成には無い後ろの項（0）を変える XY 多項式の行も往復する: `XDAT` 1 の項の数は、どれかの構成が使う項まで
+#[test]
+fn configuration_rows_of_later_polynomial_terms_round_trip() {
+    use lensbench_core::biconic::XyPoly;
+    use lensbench_core::param::{Kind, Param};
+    use lensbench_core::surface::SurfType;
+    let path = root().join("tests/refs/A0/system.zmx");
+    let mut rx = zmx::load_with(&path, &opt()).unwrap().into_prescription();
+    let d = &mut rx.surfaces[1];
+    d.set_type(SurfType::BiconicXy);
+    *d.xy_mut().unwrap() = Some(std::sync::Arc::new(
+        XyPoly::new(5.0, vec![1e-3, 2e-3]).unwrap(),
+    ));
+    let mut m = rx.build_raw().unwrap();
+    m.set_config_count(2).unwrap();
+    let p = Param::new(1, Kind::Xy(4));
+    m.set_config_rows(vec![(p, vec![0.0, 4e-3])]).unwrap();
+    let text = zmx_write::write(&m).unwrap();
+    assert!(text.contains("\n  XDAT 1 5 "), "{text}");
+    let raw = zmx::parse_text(&text).unwrap();
+    for (k, v) in [(1, 0.0), (2, 4e-3)] {
+        let o = LoadOptions { cfg: k, ..opt() };
+        let r = zmx::build(&raw, &o, &o.catalog_dirs, None).unwrap();
+        assert_eq!(r.get_param(p).unwrap(), v);
+        assert_eq!(r.surfaces[1].xy(), m.config(k).unwrap().surfaces[1].xy());
+    }
+}

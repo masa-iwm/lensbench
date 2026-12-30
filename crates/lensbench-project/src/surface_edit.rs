@@ -5,6 +5,7 @@
 //! `sc`、厚さは `st` を掛けた値が系の面の値になる（展開が鏡の後の面を裏返すのと同じ）。`null` は既定へ戻す。
 
 use lensbench_core::biconic::{XSection, XyPoly};
+use lensbench_core::diffract::{Binary1, Grating};
 use lensbench_core::figure::FigureError;
 use lensbench_core::surface as cs;
 use schemars::JsonSchema;
@@ -96,8 +97,148 @@ pub fn biconic_set(mut row: Value) -> Value {
     row
 }
 
+/// `action` のうち、値を項目ごとに書く働き
+const ACTION_PARTS: [&str; 3] = ["grating", "binary1", "binary2"];
+
+/// 面の行の `action` の値を、上書きの値に（反射型かは媒質で決まるので持たない）
+pub fn action_set(mut row: Value) -> Value {
+    for k in ACTION_PARTS {
+        if let Some(o) = row.get_mut(k).and_then(Value::as_object_mut) {
+            o.remove("mirror");
+        }
+    }
+    row
+}
+
+/// 回折の働き kind（[`ACTION_PARTS`]）の上書き o を系の面の値の名前に。値の無い格子と Binary 1 は、面の種類だけを変える
+/// （値があれば、当てるときに種類も合わせる。[`phase_type`]）
+fn phase_fields(
+    kind: &str,
+    o: &Map<String, Value>,
+    out: &mut Map<String, Value>,
+) -> Result<(), String> {
+    let mut put = |f: &str, v: Value| out.insert(f.into(), v);
+    let phase = match (kind, o.get("phase")) {
+        ("grating", _) => {
+            if o.is_empty() {
+                put("type", json!("DGRATING"));
+            }
+            for (k, v) in o {
+                match k.as_str() {
+                    "lines_per_mm" => put("grating_lines", json!(num("grating.lines_per_mm", v)?)),
+                    "order" => put("grating_order", json!(num("grating.order", v)?)),
+                    _ => {
+                        return Err(format!(
+                            "grating can't set {k} (it can set lines_per_mm order)"
+                        ))
+                    }
+                };
+            }
+            return Ok(());
+        }
+        (_, p) => p,
+    };
+    if let Some(k) = o.keys().find(|k| *k != "phase") {
+        return Err(format!("{kind} can't set {k} (it can set phase)"));
+    }
+    let phase = match phase {
+        Some(Value::Object(p)) if kind != "binary1" || !p.is_empty() => p,
+        None | Some(Value::Object(_)) if kind == "binary1" => {
+            put("type", json!("BINARY_1"));
+            return Ok(());
+        }
+        _ => return Err(format!("{kind}: phase")),
+    };
+    for (k, v) in phase {
+        match (kind, k.as_str()) {
+            (_, "order") => put(&format!("{kind}_order"), json!(num("phase.order", v)?)),
+            ("binary1", "norm") => put("binary1_norm", json!(num("phase.norm", v)?)),
+            ("binary1", "terms") => {
+                let t: Vec<(u32, u32, f64)> =
+                    serde_json::from_value(v.clone()).map_err(|e| format!("phase.terms: {e}"))?;
+                put("binary1_coef", json!(XyPoly::from_terms(1.0, &t)?.coef()))
+            }
+            ("binary1", _) => {
+                return Err(format!("phase can't set {k} (it can set order norm terms)"))
+            }
+            _ => return Err(format!("phase can't set {k} (it can set order)")),
+        };
+    }
+    Ok(())
+}
+
+/// 面の値の名前 field を持つのが回折格子か Binary 1 だけなら、その種類の名前
+pub(crate) fn phase_type(field: &str) -> Option<&'static str> {
+    match field {
+        f if f.starts_with("grating_") => Some("DGRATING"),
+        f if f.starts_with("binary1_") => Some("BINARY_1"),
+        _ => None,
+    }
+}
+
+/// 面 surface の上書き edits に Binary 1 の位相の項があって、正規化半径がどこにも無いか
+pub(crate) fn lacks_norm(edits: &[SurfaceEdit], surface: usize) -> bool {
+    let has = |k: &str| {
+        (edits.iter().filter(|e| !e.coordbrk && e.surface == surface)).any(|e| {
+            let v = e.set.get("action").and_then(|a| a.get("binary1"));
+            v.and_then(|b| b.get("phase")?.get(k))
+                .is_some_and(|v| v.as_array().is_none_or(|a| !a.is_empty()))
+        })
+    };
+    has("terms") && !has("norm")
+}
+
+/// 上書きの `action` の、回折の働きの名前と値（ほかの働きは None）
+fn phase_part(o: &Map<String, Value>) -> Option<(&'static str, &Map<String, Value>)> {
+    ACTION_PARTS
+        .iter()
+        .find_map(|k| Some((*k, o.get(*k)?.as_object()?)))
+}
+
+/// 面の値の名前 f（`grating_` などで始まる）の値を、上書きの `action` に足す（[`phase_fields`] の逆）
+fn phase_set(f: &str, v: &Value, out: &mut Map<String, Value>) -> Result<(), String> {
+    let Some((kind, key)) = f.split_once('_') else {
+        return Err(format!("surface value {f}"));
+    };
+    let action = out.entry("action").or_insert_with(|| json!({}));
+    let v = match key {
+        "coef" => {
+            let a = v.as_array().ok_or("binary1_coef: a list")?;
+            let a: Result<Vec<f64>, _> = a.iter().map(|x| num(f, x)).collect();
+            json!(XyPoly::new(1.0, a?)?.terms().collect::<Vec<_>>())
+        }
+        _ => json!(num(f, v)?),
+    };
+    match key {
+        "lines" => action[kind]["lines_per_mm"] = v,
+        "coef" => action[kind]["phase"]["terms"] = v,
+        _ if kind == "grating" => action[kind][key] = v,
+        _ => action[kind]["phase"][key] = v,
+    }
+    Ok(())
+}
+
+/// 面のデータ（`surface_data`）の `grating`・`bin1` の値 v を、面の値の名前と値に
+pub fn phase_data_fields(key: &str, v: &Value) -> Result<Map<String, Value>, String> {
+    let bad = |e: serde_json::Error| format!("{key}: {e}");
+    let out = match key {
+        "grating" => {
+            let g: Grating = serde_json::from_value(v.clone()).map_err(bad)?;
+            json!({ "grating_lines": g.lines_per_mm, "grating_order": g.order })
+        }
+        _ => {
+            let b: Binary1 = serde_json::from_value(v.clone()).map_err(bad)?;
+            json!({ "binary1_order": b.order, "binary1_norm": b.poly.norm(), "binary1_coef": b.poly.coef() })
+        }
+    };
+    Ok(match out {
+        Value::Object(m) => m,
+        _ => Map::new(),
+    })
+}
+
 /// 項目ごとに書く上書きの鍵（書いた項目だけを変える）
-pub(crate) const PART_KEYS: [&str; 4] = ["zernike", "biconic", "xy", "figure_error"];
+pub(crate) const PART_KEYS: [&str; 5] = ["zernike", "biconic", "xy", "action", "figure_error"];
 
 /// 同じ面の [`PART_KEYS`] の鍵 key の上書き new に、前の上書き old の、new に無い項目を足す
 pub(crate) fn fill_parts(key: &str, new: &mut Value, old: &Value) {
@@ -112,6 +253,16 @@ pub(crate) fn fill_parts(key: &str, new: &mut Value, old: &Value) {
         let curved = n.contains_key("radius_x") || n.contains_key("cx");
         for (k, v) in o {
             if curved && matches!(k.as_str(), "radius_x" | "cx") {
+                continue;
+            }
+            // 働きの値（回折格子の溝など）は中身も項目ごと。別の働きは足さない
+            if ACTION_PARTS.contains(&k.as_str()) || k == "phase" {
+                if let Some(x) = n.get_mut(k) {
+                    fill_parts(k, x, v);
+                }
+                continue;
+            }
+            if matches!(k.as_str(), "paraxial" | "jones") {
                 continue;
             }
             n.entry(k.clone()).or_insert_with(|| v.clone());
@@ -521,6 +672,11 @@ pub fn set_to_fields(
                 out.insert(k.clone(), tilt_data(k, v)?);
             }
             // 値の無い paraxial・jones は面の種類だけを変える
+            ("action", Value::Object(o)) if o.len() == 1 && phase_part(o).is_some() => {
+                if let Some((kind, o)) = phase_part(o) {
+                    phase_fields(kind, o, &mut out)?;
+                }
+            }
             ("action", Value::Object(o)) => match (o.get("paraxial"), o.get("jones")) {
                 (Some(p), None) if o.len() == 1 => match p.get("f") {
                     Some(f) => {
@@ -539,7 +695,7 @@ pub fn set_to_fields(
                     }
                 },
                 _ => return Err(
-                    "action: only the focal length of paraxial or the matrix of jones can be set"
+                    "action: only the focal length of paraxial, the matrix of jones, or the values of grating, binary1 and binary2 can be set"
                         .into(),
                 ),
             },
@@ -648,6 +804,9 @@ pub fn fields_to_set(
                 let t: Vec<_> = p.terms().collect();
                 out.entry("xy").or_insert_with(|| json!({}))["terms"] = json!(t);
             }
+            f if f.starts_with("grating_") || f.starts_with("binary") => {
+                phase_set(f, v, &mut out)?;
+            }
             "err_on" | "err_scale" | "err_angle" => {
                 let e = out.entry("figure_error").or_insert_with(|| json!({}));
                 e[&k["err_".len()..]] = v.clone();
@@ -725,6 +884,8 @@ pub fn fields_to_set(
                     "EVENASPH" => ("asph", json!([])),
                     "PARAXIAL" => ("action", json!({ "paraxial": {} })),
                     "JONESMAT" => ("action", json!({ "jones": {} })),
+                    "DGRATING" => ("action", json!({ "grating": {} })),
+                    "BINARY_1" => ("action", json!({ "binary1": {} })),
                     _ => match SHAPES.iter().find(|(_, n)| *n == t) {
                         Some((a, _)) => ("shape", json!(a)),
                         None => {

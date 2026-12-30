@@ -27,8 +27,8 @@ pub fn quantity(what: &str) -> Option<&str> {
         "c" | "t" | "dn" | "semi" | "mech" | "k" | "coating" => Some(what),
         w => {
             let parm = |w: &str| w.strip_prefix('p').is_some_and(|n| n.parse::<u8>().is_ok());
-            // XY 多項式の項（x2y1）
-            let xy = |w| matches!(pick_kind_parse(w), Ok(Kind::Xy(_)));
+            // XY 多項式と Binary 1 の位相の項（x2y1・phx2y1）
+            let xy = |w| matches!(pick_kind_parse(w), Ok(Kind::Xy(_) | Kind::Phase(_)));
             (parm(w) || xy(w)).then_some(w)
         }
     }

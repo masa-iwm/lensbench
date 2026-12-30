@@ -292,7 +292,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `make_thermal` | temps（足す状態の温度 [°C]）・pressures（足す状態の気圧 [atm]、省くと今の気圧）。今の状態を状態 1 にして温度の状態を作る（[エクスポート](export.md) の make-thermal） |
 | `set_config` | k（表の操作でない操作・`set` で表の行の値を変えると、今の状態の列も変わる） |
 | `set_system_data` | data（`system_data` の data と同じ形で、書いた項目だけ変える。波長・視野の数も変えられる） |
-| `set_surface_data` | surface・data（`surface_data` の data と同じ形で、書いた項目だけ変える。開口 ap・前後のチルト偏心 before・after・面タイプの形のデータ zern grid bin2 cylf grin もここで。stop・mirror・n は変えない）。開口は `{"type": "circular", "max": 3}` か null、inf は `{"$f": "inf"}` |
+| `set_surface_data` | surface・data（`surface_data` の data と同じ形で、書いた項目だけ変える。開口 ap・前後のチルト偏心 before・after・面タイプの形のデータ zern grid bin1 bin2 grating x xy（バイコーニックの X 断面と XY 多項式）cylf grin もここで。stop・mirror・n は変えない）。開口は `{"type": "circular", "max": 3}` か null、inf は `{"$f": "inf"}` |
 
 `glasses`・`lenses`・`catalog_search` は読み込んだシステムと関係なく使える（GUI のカタログブラウザ）。
 

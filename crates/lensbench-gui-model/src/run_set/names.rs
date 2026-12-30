@@ -208,6 +208,9 @@ pub fn param_desc(name: &str) -> String {
         "cx" => tr("X curvature").into(),
         "rx" => tr("X radius").into(),
         "kx" => tr("X conic").into(),
+        "lines" => tr("Lines per mm").into(),
+        "order" => tr("Diffraction order").into(),
+        p if p.starts_with("phx") => trf("Phase {}", &[&&p[2..]]),
         "t" => tr("Thickness").into(),
         "dx" => tr("Decenter X").into(),
         "dy" => tr("Decenter Y").into(),
@@ -279,10 +282,16 @@ fn coef_kinds(typ: &str, terms: usize) -> Vec<String> {
     let mut v = Vec::new();
     let asph = |t| {
         t == SurfType::EvenAsph
+            || matches!(t, SurfType::Binary1 | SurfType::Binary2)
             || t != SurfType::BiconicXy && lensbench_core::freeform::is_freeform(t)
     };
     if t.is_some_and(asph) {
-        v.extend((1..=terms.max(8)).map(|i| format!("a{}", 2 * i)));
+        let n = if t == Some(SurfType::Binary1) {
+            8
+        } else {
+            terms.max(8)
+        };
+        v.extend((1..=n).map(|i| format!("a{}", 2 * i)));
     }
     if matches!(t, Some(SurfType::ZernikeStd | SurfType::ZernikeFringe)) {
         v.extend((1..=37).map(|i| format!("z{i}")));
@@ -290,6 +299,14 @@ fn coef_kinds(typ: &str, terms: usize) -> Vec<String> {
     if t == Some(SurfType::BiconicXy) {
         v.extend(strs(&["rx", "kx"]));
         v.extend((0..crate::lens_data::xy_shown(terms)).map(lensbench_docedit::names::xy_name));
+    }
+    match t {
+        Some(SurfType::Grating) => v.extend(strs(&["lines"])),
+        Some(SurfType::Binary1) => v.extend(
+            (0..crate::lens_data::xy_shown(terms))
+                .map(|i| format!("ph{}", lensbench_docedit::names::xy_name(i))),
+        ),
+        _ => {}
     }
     v
 }
@@ -303,8 +320,14 @@ fn surf_ok(sys: &Sys, j: usize, k: &str) -> bool {
     let (typ, _, mirror) = &sys.surfs[j];
     let t = lensbench_core::edit::surf_type_parse(typ).ok();
     let curved = t.is_some_and(|t| {
-        matches!(t, SurfType::Standard | SurfType::EvenAsph)
-            || lensbench_core::freeform::is_freeform(t)
+        matches!(
+            t,
+            SurfType::Standard
+                | SurfType::EvenAsph
+                | SurfType::Grating
+                | SurfType::Binary1
+                | SurfType::Binary2
+        ) || lensbench_core::freeform::is_freeform(t)
     });
     let cb = t == Some(SurfType::CoordBrk);
     match k {

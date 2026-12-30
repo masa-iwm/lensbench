@@ -8,7 +8,7 @@ use lensbench_gui_base::num::{accept, Step, MAX_LEN};
 use lensbench_gui_base::text::edit_num;
 use serde_json::{json, Value};
 
-use super::types::{xy_term, zern_term, XY_NORM, ZERN_NORM};
+use super::types::{phase_field, xy_term, zern_term, XY_NORM, ZERN_NORM};
 use super::{is_biconic, is_zernike, mat_short, par_label, par_value, type_matches, MatKind, Row};
 
 /// 表の列（変えられる値）。Par は面タイプのパラメータ（8 までは OpticStudio の Par 1〜8 と同じ番号。その先は Zernike の面の値、
@@ -35,7 +35,11 @@ pub const MAX_PAR: u8 = 48;
 
 /// 面タイプ typ のパラメータの列 i が、ソルブ・ピックアップの量 pN になるか
 fn is_parm(typ: &str, i: u8) -> bool {
-    i <= if is_biconic(typ) { 2 } else { 8 }
+    i <= match typ {
+        t if is_biconic(t) => 2,
+        "DGRATING" => 2,
+        _ => 8,
+    }
 }
 
 impl Col {
@@ -119,6 +123,12 @@ impl Col {
             Col::Conic => "k".into(),
             Col::Par(i) if is_parm(typ, i) => format!("p{i}"),
             Col::Par(i) if is_biconic(typ) => xy_name(xy_term(i)?),
+            // 次数は .zmx の PARM 0
+            Col::Par(i) => match phase_field(typ, i)? {
+                (_, Some(n)) => format!("ph{}", xy_name(n)),
+                ("binary1_norm", _) => return None,
+                _ => "p0".into(),
+            },
             Col::Material => "dn".into(),
             Col::Coating => "coating".into(),
             _ => return None,
@@ -309,6 +319,7 @@ pub fn mc_field(r: &Row, col: Col) -> Option<(&'static str, Option<usize>)> {
         // 座標ブレーク（要素の設定で変える）・トロイダルの回転半径・近軸面・Jones 行列は行にしない
         Col::Par(i) if par_label(&r.typ, i).is_some() => match r.typ.as_str() {
             "COORDBRK" | "PARAXIAL" | "JONESMAT" => return None,
+            t if phase_field(t, i).is_some() => return phase_field(t, i),
             "TOROIDAL" if i == 1 => return None,
             "SZERNSAG" | "FZERNSAG" if i > 8 => match zern_term(i) {
                 None if i != ZERN_NORM => return None,
@@ -342,7 +353,17 @@ pub fn config_param(r: &Row, j: usize, col: Col) -> Option<String> {
                 2 => "kx".into(),
                 _ => xy_name(xy_term(i)?),
             },
-            "EVENASPH" | "SZERNSAG" | "FZERNSAG" if (1..=8).contains(&i) => format!("a{}", 2 * i),
+            t if phase_field(t, i).is_some() => match phase_field(t, i)? {
+                (_, Some(n)) => format!("ph{}", xy_name(n)),
+                ("grating_lines", _) => "lines".into(),
+                ("binary1_norm", _) => return None,
+                _ => "order".into(),
+            },
+            "EVENASPH" | "SZERNSAG" | "FZERNSAG" | "BINARY_1" | "BINARY_2"
+                if (1..=8).contains(&i) =>
+            {
+                format!("a{}", 2 * i)
+            }
             "COORDBRK" if (1..=5).contains(&i) => {
                 ["dx", "dy", "tx", "ty", "tz"][i as usize - 1].into()
             }

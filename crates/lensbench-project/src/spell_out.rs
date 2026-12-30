@@ -85,6 +85,10 @@ fn row_value(row: &Value, key: &str, base: &Value, last: bool) -> Option<Map<Str
             "zernike",
             crate::surface_edit::zernike_set(has("zernike").unwrap_or_default()),
         ),
+        "action" => (
+            "action",
+            crate::surface_edit::action_set(has("action").unwrap_or_default()),
+        ),
         "figure_error" => (
             "figure_error",
             crate::surface_edit::figure_set(has("figure_error").unwrap_or_default()),

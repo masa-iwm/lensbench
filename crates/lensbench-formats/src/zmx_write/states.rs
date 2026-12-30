@@ -263,6 +263,8 @@ fn surface_params(j: usize) -> Vec<Param> {
         Kind::Conic,
         Kind::RadiusX,
         Kind::ConicX,
+        Kind::Lines,
+        Kind::Order,
         Kind::Ignore,
         Kind::ApMax,
         Kind::ApMin,
@@ -282,6 +284,7 @@ fn surface_params(j: usize) -> Vec<Param> {
         Kind::Tz,
     ];
     v.extend((0..8).map(Kind::Asph));
+    v.extend((0..lensbench_core::biconic::MAX_TERMS as u8).map(Kind::Phase));
     v.extend((0..5).flat_map(|i| [Kind::Before(i), Kind::After(i)]));
     v.into_iter().map(|k| Param::new(j, k)).collect()
 }

@@ -76,6 +76,45 @@ impl Biconic {
     }
 }
 
+/// 回折の面（回折格子・Binary 1・Binary 2）の値。種類に無い値は 0 のまま
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Phase {
+    /// 溝の密度 [本/mm]（回折格子）
+    pub lines: f64,
+    /// 次数
+    pub order: f64,
+    /// 位相の正規化半径と係数 [rad]（Binary 1。項の順は [`lensbench_core::biconic::term_powers`]）
+    pub norm: f64,
+    pub coef: Vec<f64>,
+}
+
+impl Phase {
+    /// 面の値の名前 key の数
+    pub fn num(&self, key: &str) -> f64 {
+        match key {
+            "grating_lines" => self.lines,
+            "binary1_norm" => self.norm,
+            _ => self.order,
+        }
+    }
+
+    /// 種類を typ に替えた面の、値の名前と値
+    pub fn fields(&self, typ: &str) -> Vec<(&'static str, Value)> {
+        match typ {
+            "DGRATING" => vec![
+                ("grating_lines", json!(self.lines)),
+                ("grating_order", json!(self.order)),
+            ],
+            "BINARY_1" => vec![
+                ("binary1_order", json!(self.order)),
+                ("binary1_norm", json!(self.norm)),
+                ("binary1_coef", json!(self.coef)),
+            ],
+            _ => Vec::new(),
+        }
+    }
+}
+
 fn y_curv(r: &Row) -> f64 {
     match r.r.is_finite() && r.r != 0.0 {
         true => 1.0 / r.r,
@@ -124,6 +163,8 @@ pub struct Row {
     pub zern: Option<Zern>,
     /// x の向きの断面と XY 多項式（バイコーニックの面だけ）
     pub bic: Option<Biconic>,
+    /// 回折の値（回折格子・Binary 1・Binary 2 の面だけ）
+    pub phase: Option<Phase>,
     /// x の曲率（Toroidal）
     pub cx: f64,
     /// 座標ブレークの偏心 x y・傾き x y z と順序
@@ -175,7 +216,7 @@ impl Row {
     /// 面の種類を typ に替える。Zernike の面にするときは項も: 項のある面なら同じ形（Standard と Fringe で係数の順と
     /// 大きさが違う）、無い面なら係数 0・正規化半径はクリア半径で、正規化半径の外にも項を使う（縁に段を作らない）。
     /// もう一方の順に無い項があれば誤りで、行は変えない。バイコーニックの面にするときは、x の向きが y と同じで項の無い、
-    /// 今の面と同じ形から
+    /// 今の面と同じ形から。回折格子・Binary 1 の面は、溝・位相の項の無い 1 次から
     pub fn set_type(&mut self, typ: &str) -> Result<(), String> {
         use lensbench_core::freeform::ZernSag;
         let fringe = typ == "FZERNSAG";
@@ -220,6 +261,12 @@ impl Row {
                 }
                 false => None,
             };
+            // 回折の面は、1 次で、溝・位相の項の無い所から
+            self.phase = matches!(typ, "DGRATING" | "BINARY_1").then(|| Phase {
+                order: 1.0,
+                norm: clear_radius(self),
+                ..Phase::default()
+            });
         }
         // x の曲率（トロイダル面）は、ほかの種類に持ち越さない
         if self.typ == "TOROIDAL" && typ != "TOROIDAL" {
@@ -294,6 +341,16 @@ impl Row {
                         nums(&mut b.coef);
                         b.norm.get_or_insert(norm);
                     }
+                    _ => {}
+                }
+            }
+            (k, x, _) if k.starts_with("grating_") || k.starts_with("binary") => {
+                let Some(p) = self.phase.as_mut() else { return };
+                match (k, x) {
+                    ("binary1_coef", _) => nums(&mut p.coef),
+                    ("binary1_norm", Some(x)) => p.norm = x,
+                    ("grating_lines", Some(x)) => p.lines = x,
+                    (_, Some(x)) => p.order = x,
                     _ => {}
                 }
             }
@@ -380,6 +437,12 @@ pub fn parse_view(r: SurfacesView) -> (Vec<Row>, Vec<Unit>) {
                 norm: f.xy_norm,
                 coef: f.xy_coef.unwrap_or_default(),
             }),
+            phase: (f.grating_order.or(f.binary1_order).or(f.binary2_order)).map(|order| Phase {
+                lines: f.grating_lines.unwrap_or_default(),
+                order,
+                norm: f.binary1_norm.unwrap_or_default(),
+                coef: f.binary1_coef.unwrap_or_default(),
+            }),
             cx: f.cx,
             cb: f.cb,
             cb_order: f.cb_order,
@@ -418,6 +481,10 @@ pub fn face_value(r: &Row, field: &str) -> Option<Value> {
         "bic_kx" => json!(r.bic.as_ref()?.x_section(r)[1]),
         "xy_coef" => json!(r.bic.as_ref().map_or(&[][..], |b| &b.coef)),
         "xy_norm" => json!(r.bic.as_ref()?.norm(r)),
+        "binary1_coef" => json!(r.phase.as_ref().map_or(&[][..], |p| &p.coef)),
+        f if f.starts_with("grating_") || f.starts_with("binary") => {
+            json!(r.phase.as_ref()?.num(f))
+        }
         "cb" => json!(r.cb),
         "aperture" => r.aperture.clone(),
         _ => return None,

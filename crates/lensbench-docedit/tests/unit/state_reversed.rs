@@ -573,6 +573,8 @@ fn a_type_change_clears_the_same_face_in_a_turned_state() {
     let kinds = [
         ("BICONICXY", "xy_coef", json!(xy)),
         ("FZERNSAG", "zern_coef", json!([0.0, 0.0, 0.0, 1e-3])),
+        ("DGRATING", "grating_lines", json!(600.0)),
+        ("BINARY_1", "binary1_coef", json!([0.0, 20.0])),
         ("BICONICXY", "asph", json!([0.0, 1e-5])),
     ];
     let set = |p: &Project, st: &str, face: usize, key: &str, v: &Value| {
@@ -584,6 +586,11 @@ fn a_type_change_clears_the_same_face_in_a_turned_state() {
         for rel in 0..N {
             for (st, at) in [("fwd", rel), ("back", N - 1 - rel)] {
                 for (to, key, val) in &kinds {
+                    // 回折の面の種類は、面の行でなく上書きに書く。上書きは、どの向きの状態でも同じ番号の面に効く
+                    let at = match *to {
+                        "DGRATING" | "BINARY_1" => rel,
+                        _ => at,
+                    };
                     let why = format!("reversed {reversed} 面 {rel} {st} {key}");
                     // 値を持てる種類にして、状態だけの値を書く。持てない種類の面には書けない
                     let from = match *key {
@@ -601,7 +608,7 @@ fn a_type_change_clears_the_same_face_in_a_turned_state() {
                     };
                     let q = write(&p, None, rel, "type", json!(to));
                     let set = serde_json::to_string(&q.states).unwrap();
-                    for gone in ["xy", "zern", "asph"] {
+                    for gone in ["xy", "zern", "asph", "grating", "binary1"] {
                         assert!(!set.contains(gone), "{why}: {set}");
                     }
                     assert_eq!(typ(&q, Some(st), at), typ(&q, None, rel), "{why}: {set}");

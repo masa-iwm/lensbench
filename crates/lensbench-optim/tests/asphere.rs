@@ -185,3 +185,92 @@ fn local_curvature_term() {
     assert!(val(&a, CurvData::Inflection) < 0.0);
     assert!(val(&a, CurvData::Min) * val(&a, CurvData::Max) < 0.0);
 }
+
+/// Binary 1 の x²・y² の位相の係数を変数にすると、平行光を距離 L の像面に集める値（Φ = −π ρ²/(λL) の 2 次の係数）になる。
+/// 溝の密度は、回折した光線の向きの目標から決まる
+#[test]
+fn diffraction_values_are_variables() {
+    use lensbench_core::param::Kind;
+    use lensbench_core::pickup::Pickup;
+    use lensbench_core::System;
+    use lensbench_formats::zmx;
+    let (wl, l) = (0.8, 500.0);
+    let sys = |face: &str| -> System {
+        let image = 2 + face.matches("SURF").count();
+        let t = format!(
+            "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 2\nFTYP 0 0 1 1 0 0 0\nYFLN 0\nFWGN 1\n\
+             WAVM 1 {wl} 1\nPWAV 1\nSURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+             SURF 1\n  STOP\n{face}  CURV 0.0\n  DISZ {l}\nSURF {image}\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+        );
+        zmx::build(
+            &zmx::parse_text(&t).unwrap(),
+            &Default::default(),
+            &[],
+            None,
+        )
+        .unwrap()
+    };
+    let s = sys("  TYPE BINARY_1\n  PARM 0 1\n  XDAT 1 5 0 0\n  XDAT 2 1 0 0\n  XDAT 3 0 0 0\n");
+    let mut q = Problem::single(s);
+    q.add_default(DefaultMerit::Spot, 3, RmsRef::Chief);
+    for n in ["1.phx2y0", "1.phx0y2"] {
+        q.add_var(n).unwrap();
+    }
+    let r = dls(&q, &DlsOpts::default()).unwrap();
+    let want = -std::f64::consts::PI / (wl * 1e-3 * l);
+    for x in &r.x {
+        assert!((x / want - 1.0).abs() < 1e-4, "{x} {want}");
+    }
+    let mut q = Problem::single(sys("  TYPE DGRATING\n  PARM 1 0.1\n  PARM 2 1\n"));
+    q.add_var("1.lines").unwrap();
+    q.terms.push(Term {
+        side: Default::default(),
+        config: 0,
+        weight: 1.0,
+        kind: TermKind::Ray {
+            field: lensbench_core::system::FieldSel::Index(0),
+            wave: Some(0),
+            px: 0.0,
+            py: 0.0,
+            surf: None,
+            q: lensbench_optim::RayQ::M,
+            // sin θ = λT
+            target: 0.2,
+        },
+    });
+    let r = dls(&q, &DlsOpts::default()).unwrap();
+    assert!((r.x[0] - 250.0).abs() < 1e-6, "{:?}", r.x);
+    // 溝の密度（ピックアップの p1 は 本/µm）に結んだ厚さの分も、微分に入る
+    let mut s = sys(
+        "  TYPE DGRATING\n  PARM 1 0.1\n  PARM 2 1\n  CURV 0.0\n  DISZ 0\nSURF 2\n  TYPE STANDARD\n",
+    );
+    s.add_pickup(Pickup {
+        from: Some(Kind::Parm(1)),
+        ..Pickup::new(2, 1, Kind::Thick, 5000.0, 0.0)
+    })
+    .unwrap();
+    let mut q = Problem::single(s);
+    q.analytic_min = 0;
+    q.add_var("1.lines").unwrap();
+    q.terms.push(Term {
+        side: Default::default(),
+        config: 0,
+        weight: 1.0,
+        kind: TermKind::Ray {
+            field: lensbench_core::system::FieldSel::Index(0),
+            wave: Some(0),
+            px: 0.0,
+            py: 0.0,
+            surf: None,
+            q: lensbench_optim::RayQ::Y,
+            target: 0.0,
+        },
+    });
+    // y = L tan θ、L = 5 T、sin θ = λT（T は 本/mm、λ は mm）
+    let (lam, t) = (wl * 1e-3, 100.0);
+    let m: f64 = lam * t;
+    let c = (1.0 - m * m).sqrt();
+    let want = 5.0 * m / c + 5.0 * t * lam / (c * c * c);
+    let (_, j) = q.jacobian(&[t]).unwrap();
+    assert!((j[0] / want - 1.0).abs() < 1e-6, "{} {want}", j[0]);
+}

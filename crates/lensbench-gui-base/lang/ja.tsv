@@ -1363,6 +1363,10 @@ Radius of rotation	回転半径
 Normalization radius	正規化半径
 Number of terms	項数
 Zernike decenter X	Zernike の偏心 X
+Lines per mm	溝の密度（本/mm）
+Diffraction order	回折次数
+Phase normalization radius	位相の正規化半径
+Phase {}	位相 {}
 X section of its own	X 断面を別に持つ
 figure error	面の誤差
 figure error on	面の誤差を効かせる
@@ -1375,6 +1379,11 @@ X conic	X コーニック
 X radius	X 曲率半径
 XY term {}	XY の項 {}
 XY polynomial normalization radius	XY 多項式の正規化半径
+lines per mm	溝の密度（本/mm）
+diffraction order	回折次数
+phase normalization radius	位相の正規化半径
+phase coefficients	位相の係数
+phase {}	位相 {}
 XY polynomial coefficients	XY 多項式の係数
 Zernike decenter Y	Zernike の偏心 Y
 The normalization radius must be larger than 0	正規化半径は 0 より大きくしてください

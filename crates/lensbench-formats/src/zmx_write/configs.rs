@@ -94,6 +94,9 @@ pub(super) fn config_op(s: &System, p: lensbench_core::param::Param) -> Option<C
         Kind::Xy(k) if d.xy().is_some() && d.x_section().is_none() => {
             ("PRAM", p.index(), Some(15 + k), id)
         }
+        Kind::Phase(k) if d.bin1().is_some() => ("PRAM", p.index(), Some(15 + k), id),
+        // 溝の密度は 本/µm で書く
+        Kind::Lines if d.grating().is_some() => ("PRAM", p.index(), Some(1), super::per_um),
         // Biconic の PARM 1 は x の向きの半径
         Kind::CurvX => {
             lensbench_core::pickup::pick_kind(d, Kind::CurvX)?;

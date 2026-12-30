@@ -149,6 +149,12 @@ pub const SURF_FIELDS: &[&str] = &[
     "bic_kx",
     "xy_norm",
     "xy_coef",
+    "grating_lines",
+    "grating_order",
+    "binary1_order",
+    "binary1_norm",
+    "binary1_coef",
+    "binary2_order",
     "err_on",
     "err_size",
     "err_scale",
@@ -191,7 +197,8 @@ fn field_takes(name: &str, w: Kind) -> bool {
         // 材料は媒質のずれのピックアップ（材料のピックアップ）と一緒に動く
         "material" | "nd" | "vd" | "dpgf" => w == Kind::Dn,
         // 面タイプのパラメータに入る値
-        "asph" | "cb" | "cx" | "bic_cx" | "bic_kx" | "bic_free" | "focal" | "jones" => {
+        "asph" | "cb" | "cx" | "bic_cx" | "bic_kx" | "bic_free" | "focal" | "jones"
+        | "grating_lines" | "grating_order" | "binary1_order" | "binary2_order" => {
             matches!(w, Kind::Parm(_))
         }
         _ => field_qty(name) == Some(w),
@@ -492,6 +499,22 @@ impl System {
                 ("xy_norm", Num(p.norm())),
                 ("xy_coef", Nums(p.coef().to_vec())),
             ]);
+        }
+        if let Some(g) = d.grating() {
+            out.extend([
+                ("grating_lines", Num(g.lines_per_mm)),
+                ("grating_order", Num(g.order)),
+            ]);
+        }
+        if let Some(b) = d.bin1() {
+            out.extend([
+                ("binary1_order", Num(b.order)),
+                ("binary1_norm", Num(b.poly.norm())),
+                ("binary1_coef", Nums(b.poly.coef().to_vec())),
+            ]);
+        }
+        if let Some(b) = d.bin2() {
+            out.push(("binary2_order", Num(b.order)));
         }
         if let Some(e) = &d.figure_error {
             out.extend([
@@ -944,6 +967,15 @@ fn apply_fields(
             Arc::make_mut(z).coef.clear();
         }
         check_terms(d, j, t)?;
+        // 正規化半径を省くと項の大きさが決まらない
+        let terms = |v: &SurfValue| v.nums("binary1_coef", None).is_ok_and(|a| !a.is_empty());
+        if t == SurfType::Binary1
+            && d.typ() != t
+            && (fields.iter()).any(|(n, v)| n == "binary1_coef" && terms(v))
+            && !fields.iter().any(|(n, _)| n == "binary1_norm")
+        {
+            invalid!("surface {j}: write binary1_norm with binary1_coef");
+        }
         set_type(d, t);
     }
     if let Some((m, txt)) = mat {
@@ -997,6 +1029,8 @@ fn apply_fields(
             }
             "bic_free" | "bic_cx" | "bic_kx" => set_x_section(d, j, name, v)?,
             "xy_norm" | "xy_coef" => set_xy(d, j, name, v)?,
+            "grating_lines" | "grating_order" | "binary1_order" | "binary1_norm"
+            | "binary1_coef" | "binary2_order" => set_phase(d, j, name, v)?,
             "err_on" | "err_size" | "err_scale" | "err_angle" | "err_added" => {
                 set_figure(d, j, name, v)?
             }
@@ -1256,6 +1290,38 @@ fn set_xy(d: &mut Surface, j: usize, name: &str, v: &SurfValue) -> Result<()> {
     Ok(())
 }
 
+/// 面 j の回折の値 name を変える。値はその種類の面だけが持つ（名前の頭が種類）
+fn set_phase(d: &mut Surface, j: usize, name: &str, v: &SurfValue) -> Result<()> {
+    if let "binary1_norm" | "binary1_coef" = name {
+        let Some(Some(b)) = d.bin1_mut() else {
+            invalid!("surface {j} is not a Binary 1 surface ({name})");
+        };
+        let p = match name {
+            "binary1_norm" => XyPoly::new(v.num(name)?, b.poly.coef().to_vec()),
+            _ => XyPoly::new(b.poly.norm(), v.nums(name, None)?),
+        };
+        match p {
+            Ok(p) => Arc::make_mut(b).poly = p,
+            Err(e) => invalid!("surface {j}: {e}"),
+        }
+        return Ok(());
+    }
+    let (kind, typ, what) = match name {
+        "grating_lines" => (Kind::Lines, SurfType::Grating, "a diffraction grating"),
+        "grating_order" => (Kind::Order, SurfType::Grating, "a diffraction grating"),
+        "binary1_order" => (Kind::Order, SurfType::Binary1, "a Binary 1 surface"),
+        _ => (Kind::Order, SurfType::Binary2, "a Binary 2 surface"),
+    };
+    let x = v.num(name)?;
+    if !x.is_finite() {
+        invalid!("surface {j} {name} = {x}");
+    }
+    if d.typ() != typ || !d.set_phase_param(kind, x) {
+        invalid!("surface {j} is not {what} ({name})");
+    }
+    Ok(())
+}
+
 /// 物体面・像面（系の外で持つ面。image は像面、j は誤りの文に書く面の番号）に面の値を当てる。名前は
 /// [`SURF_FIELDS`]（厚さ・材料は呼ぶ側で: 物体面の厚さは物体距離、像面は後の媒質を持たない）。種類は座標ブレークにできない
 pub fn set_end_surface_fields(
@@ -1327,6 +1393,13 @@ fn set_type(d: &mut Surface, typ: SurfType) {
     if typ == SurfType::Jones {
         d.c = 0.0;
         d.k = 0.0;
+    }
+    // Binary 1 の位相は、項の無い 1 次から（正規化半径は半直径）
+    let norm = if d.semi > 0.0 { d.semi } else { 1.0 };
+    if let Some(b @ None) = d.bin1_mut() {
+        *b = XyPoly::new(norm, Vec::new())
+            .ok()
+            .map(|poly| Arc::new(crate::diffract::Binary1 { order: 1.0, poly }));
     }
 }
 

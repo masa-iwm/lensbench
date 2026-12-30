@@ -34,7 +34,7 @@ pub fn route(
     map.route(j, fields, &solved, &kind_in(doc, map))
 }
 
-/// 面 row の種類を Zernike・バイコーニックに替える変更 fields に、形の値（[`Row::set_type`]）を足す
+/// 面 row の種類を Zernike・バイコーニック・回折の面に替える変更 fields に、形の値（[`Row::set_type`]）を足す
 fn with_shape(row: Option<&Row>, fields: &mut Map<String, Value>) -> Result<(), String> {
     let (Some(r), Some(t)) = (row, fields.get("type").and_then(Value::as_str)) else {
         return Ok(());
@@ -45,7 +45,11 @@ fn with_shape(row: Option<&Row>, fields: &mut Map<String, Value>) -> Result<(), 
     let mut r = r.clone();
     r.set_type(t)?;
     let zern = r.zern.iter().flat_map(Zern::fields);
-    for (k, v) in zern.chain(r.bic.iter().flat_map(Biconic::fields)) {
+    let phase = r.phase.iter().flat_map(|p| p.fields(&r.typ));
+    for (k, v) in zern
+        .chain(r.bic.iter().flat_map(Biconic::fields))
+        .chain(phase)
+    {
         fields.entry(k).or_insert(v);
     }
     Ok(())

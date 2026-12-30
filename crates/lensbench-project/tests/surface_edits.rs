@@ -1001,6 +1001,148 @@ fn biconic_xy_parameters_are_written_back() {
     }
 }
 
+/// 回折の面: 中身に書いた面と、上書きで作った面が同じになる。後の上書きは書いた項目だけを変える（位相の中も）。
+/// 反射型かは媒質で決まるので書けない。鏡の後でも位相の符号は変わらない
+#[test]
+fn diffractive_surface_edits() {
+    use lensbench_project::surface_edit::{fields_to_set, set_to_fields};
+    use serde_json::{json, Map, Value};
+    let face = |edits: &str| {
+        let s = project("", edits)?;
+        let j = s.surfaces.iter().position(|d| d.mat == "N-BK7").unwrap();
+        Ok::<_, lensbench_core::Error>(s.surfaces[j].clone())
+    };
+    let one = face(
+        r#"[{"surface": 0, "set": {"action": {"grating": {"lines_per_mm": 600, "order": -1}}}}]"#,
+    )
+    .unwrap();
+    let g = one.grating().unwrap();
+    assert_eq!((g.lines_per_mm, g.order, one.c), (600.0, -1.0, 0.02));
+    let split = face(
+        r#"[{"surface": 0, "set": {"action": {"grating": {"lines_per_mm": 300, "order": -1}}}},
+            {"surface": 0, "set": {"action": {"grating": {"lines_per_mm": 600}}}}]"#,
+    );
+    assert_eq!(split.unwrap(), one);
+    let whole = face(
+        r#"[{"surface": 0, "set": {"conic": -0.5, "asph": [0, 1e-6], "action": {"binary1": {"phase":
+             {"order": 2, "norm": 9, "terms": [[0, 1, 30], [2, 0, -4]]}}}}}]"#,
+    )
+    .unwrap();
+    let b = whole.bin1().unwrap();
+    assert_eq!((b.order, b.poly.norm(), b.poly.get(0, 1)), (2.0, 9.0, 30.0));
+    let split = face(
+        r#"[{"surface": 0, "set": {"action": {"binary1": {"phase": {"order": 2, "norm": 1, "terms": [[1, 1, 1]]}}}}},
+            {"surface": 0, "set": {"conic": -0.5, "asph": [0, 1e-6], "action": {"binary1": {"phase": {"norm": 9}}}}},
+            {"surface": 0, "set": {"action": {"binary1": {"phase": {"terms": [[2, 0, -4], [0, 1, 30]]}}}}}]"#,
+    );
+    assert_eq!(split.unwrap(), whole);
+    // 値を書かなければ、項の無い 1 次
+    let plain = face(r#"[{"surface": 0, "set": {"action": {"binary1": {}}}}]"#).unwrap();
+    assert!(plain.bin1().unwrap().poly.coef().is_empty());
+    // 項があるのに正規化半径がどこにも無ければ誤り（分けて書いても）。後の上書きにあればよい
+    let terms =
+        r#"{"surface": 0, "set": {"action": {"binary1": {"phase": {"terms": [[0, 1, 30]]}}}}}"#;
+    let kind = r#"{"surface": 0, "set": {"action": {"binary1": {}}}}"#;
+    let norm = r#"{"surface": 0, "set": {"action": {"binary1": {"phase": {"norm": 9}}}}}"#;
+    for bad in [format!("[{terms}]"), format!("[{kind}, {terms}]")] {
+        let e = face(&bad).unwrap_err().to_string();
+        assert!(e.contains("phase.norm"), "{bad}: {e}");
+    }
+    let b = face(&format!("[{kind}, {terms}, {norm}]")).unwrap();
+    assert_eq!(b.bin1().unwrap().poly.norm(), 9.0);
+    // 種類を戻す
+    let back = face(
+        r#"[{"surface": 0, "set": {"action": {"grating": {"order": 2}}}}, {"surface": 0, "set": {"action": null, "shape": "standard"}}]"#,
+    );
+    assert!(back.is_err() || back.unwrap().grating().is_none());
+    for bad in [
+        r#"{"grating": {"mirror": true}}"#,
+        r#"{"grating": {"lines": 600}}"#,
+        r#"{"binary1": {"order": 1}}"#,
+        r#"{"binary1": {"phase": {"norm": 0}}}"#,
+        r#"{"binary1": {"phase": {"norm": 9, "terms": [[0, 0, 1]]}}}"#,
+        r#"{"binary2": {"phase": {"order": 2}}}"#,
+        r#"{"grating": {"order": 1}, "binary1": {}}"#,
+    ] {
+        let e = face(&format!(
+            r#"[{{"surface": 0, "set": {{"action": {bad}}}}}]"#
+        ));
+        assert!(e.is_err(), "{bad}");
+    }
+    // 系の面の値の名前から書いて読み直す
+    for f in [
+        json!({"type": "DGRATING", "grating_lines": 600.0, "grating_order": -1.0}),
+        json!({"type": "BINARY_1", "binary1_order": 2.0, "binary1_norm": 9.0, "binary1_coef": [0.0, 30.0, -4.0]}),
+        json!({"binary2_order": -1.0}),
+    ] {
+        let f: Map<String, Value> = f.as_object().unwrap().clone();
+        for sign in [1.0, -1.0] {
+            let set = fields_to_set(&f, false, sign, 1.0).unwrap();
+            // 値があれば種類は書かず、当てるときに合わせる
+            let mut f = f.clone();
+            f.remove("type");
+            assert_eq!(set_to_fields(&set, false, sign, 1.0).unwrap(), f, "{set:?}");
+        }
+    }
+}
+
+/// 最適化などで変えた溝の密度・次数・位相の係数が、ブロックの面の上書きに書き戻る
+#[test]
+fn diffraction_parameters_are_written_back() {
+    use lensbench_core::param::Param;
+    use lensbench_project::edit_ops::EditOp;
+    use lensbench_project::writeback::{write_back, Edited};
+    let load = |action: &str| {
+        Project::from_json(&format!(
+            r#"{{ "glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+            "aperture": {{"type": "epd", "value": 5}},
+            "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 20}},
+              {{"type": "lens", "id": "L1", "source": {{"surfaces": [
+                {{"radius": 50, "action": {action}, "t": 4, "medium": "N-BK7", "semi": 8}},
+                {{"radius": -50, "semi": 8}}]}}}},
+              {{"type": "air", "t": 30}}] }}"#
+        ))
+        .unwrap()
+    };
+    let grating = r#"{"grating": {"lines_per_mm": 600, "order": 1}}"#;
+    let b1 = r#"{"binary1": {"phase": {"order": 1, "norm": 8, "terms": [[0, 1, 30]]}}}"#;
+    let b2 = r#"{"binary2": {"phase": {"order": 1, "norm": 8, "coef": [-20, 1]}}}"#;
+    for (action, name, v) in [
+        (grating, "lines", 610.5),
+        (grating, "order", -1.0),
+        (grating, "c", 0.01),
+        (b1, "order", 2.0),
+        (b1, "phx0y1", 31.5),
+        (b1, "phx2y0", -4.0),
+        (b1, "c", 0.01),
+        (b2, "order", -1.0),
+        (b2, "c", 0.01),
+    ] {
+        let mut p = load(action);
+        let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+        let j = (x.system.surfaces.iter())
+            .position(|d| d.mat == "N-BK7")
+            .unwrap();
+        let param = format!("{j}.{name}");
+        let ops: Vec<EditOp> = serde_json::from_value(serde_json::json!([
+            {"op": "set_param", "param": param, "value": v}
+        ]))
+        .unwrap();
+        let faces: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
+        let ed = Edited {
+            system: &x.system,
+            faces: &faces,
+            before: &x.system,
+        };
+        let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
+        assert!(notes.is_empty(), "{action} {name}: {notes:?}");
+        let y = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+        let q: Param = x.system.param(&param).unwrap();
+        let want = x.system.with_params(&[(q, v)]).unwrap();
+        assert_eq!(y.surfaces, want.surfaces, "{action} {name}");
+    }
+}
+
 /// x の向きの断面を別に持たせる操作（値なし）は、今の y の向きの値を断面として書き戻す。別ファイルと同じく面を上書きする
 /// ブロックでも、鏡の後（符号が逆）でも、組み直して断面が残り、形は変わらない。やめると断面が消える
 #[test]

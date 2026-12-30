@@ -719,7 +719,8 @@ fn apply_block_edits(
             // 折り返した先の、この光束が届かない面
             continue;
         } else if n > 0 {
-            apply_surface_edit(s, map, blocks, label, e, n, &fwd, &back, turned)?;
+            let bare = crate::surface_edit::lacks_norm(&edits, e.surface);
+            apply_surface_edit(s, map, blocks, label, e, n, &fwd, &back, turned, bare)?;
         }
     }
     Ok(())
@@ -806,10 +807,15 @@ fn edit_fields(
         .get("asph")
         .and_then(Value::as_array)
         .is_some_and(|a| a.iter().any(|x| x.as_f64() != Some(0.0)));
-    // paraxial の焦点距離・jones の行列はその種類の面に（種類が違えば種類も変える）
+    // paraxial の焦点距離・jones の行列・回折の値はその種類の面に（種類が違えば種類も変える）
     use lensbench_core::surface::SurfType as T;
     let typ = s.surfaces[j].typ();
-    let implied = if asph && typ == T::Standard {
+    let phase = (all.keys())
+        .find_map(|k| crate::surface_edit::phase_type(k))
+        .filter(|t| *t != lensbench_core::edit::surf_type_name(typ));
+    let implied = if phase.is_some() {
+        phase
+    } else if asph && typ == T::Standard {
         Some("EVENASPH")
     } else if all.contains_key("focal") && typ != T::Paraxial {
         Some("PARAXIAL")
@@ -887,7 +893,7 @@ fn back_gap(s: &System, map: &[SurfOrigin], j: usize) -> Option<usize> {
     Some(k)
 }
 
-/// 面の値の上書き 1 つ（n はブロックの面の数）
+/// 面の値の上書き 1 つ（n はブロックの面の数、bare はこの面の上書きに Binary 1 の項があって正規化半径が無いか）
 #[allow(clippy::too_many_arguments)]
 fn apply_surface_edit(
     s: &mut System,
@@ -899,6 +905,7 @@ fn apply_surface_edit(
     fwd: &[Vec<Option<usize>>],
     back: &[Vec<Option<usize>>],
     turned: bool,
+    bare: bool,
 ) -> lensbench_core::Result<()> {
     let err = |why: lensbench_core::Error| {
         why.map_message(|why| {
@@ -930,6 +937,11 @@ fn apply_surface_edit(
             return Ok(());
         };
         let t0 = s.surfaces[j0].t;
+        // 正規化半径を省くと項の大きさが決まらない（面の行に書くときと同じく誤り）
+        let binary1 = e.set.get("action").and_then(|a| a.get("binary1"));
+        if bare && binary1.is_some() && s.surfaces[j0].bin1().is_none() {
+            return Err(err("binary1: write phase.norm with phase.terms".into()));
+        }
         if !turned
             && turns_back(s, map, j0)
             && (e.set.keys().any(|k| gap_keys.contains(&k.as_str())))
