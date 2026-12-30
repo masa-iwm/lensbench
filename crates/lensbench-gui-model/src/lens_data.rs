@@ -41,11 +41,11 @@ pub use choices::{
     takes_choice, used_names, GlassChoice,
 };
 pub use col::{config_param, mc_field, step, var_names, Col, MAX_PAR};
-pub(crate) use faces::gap_fixed;
 pub use faces::{
     cell_ro, face_map, face_of, glass_thickness, overridden, override_fields, solved_by,
     solved_reason, BlockSpans, Built, Faces,
 };
+pub(crate) use faces::{gap_fixed, gap_held};
 pub use lensbench_docedit::group_edit::groups;
 pub use lines::{in_block, lines_of, run_end, selection, visible_key, Line};
 pub use links::{

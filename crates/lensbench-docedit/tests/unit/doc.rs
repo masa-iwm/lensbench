@@ -190,3 +190,40 @@ fn a_document_with_changed_settings_is_not_new() {
     let is = |saved, d: &Doc| doc_save::dirty(false, saved, || d.is_new());
     assert!(!is(None, &new) && is(None, &set(&new, json!({"name": "mine"}))));
 }
+
+/// 要素のロックは中身だけを止める。偏心・チルト・群の移動だけの操作は、「位置も」ロックしたときだけ断る
+#[test]
+fn a_lock_on_the_contents_leaves_the_place_free() {
+    let (v, dir) = example("P17_zoom_three_groups.json");
+    let d = Doc::open(&v, &dir, None).unwrap();
+    let ops = |v: Value| {
+        let fields = v.as_object().unwrap().clone();
+        let block = "G3".to_string();
+        [
+            DocOp::SetBlock {
+                block: block.clone(),
+                fields: fields.clone(),
+            },
+            DocOp::SetState {
+                state: "mid".into(),
+                block: Some(block),
+                fields,
+                rows: None,
+            },
+        ]
+    };
+    let place = ops(json!({"shift": 1.0, "decenter": [0.1, 0.0]}));
+    let both = ops(json!({"shift": 1.0, "surface_edits": {}}));
+    let lock = |place| d.viewed(|v| v.set_lock("G3", true, place));
+    for (doc, op, free) in [
+        (&d, &both, true),
+        (&lock(false), &place, true),
+        (&lock(false), &both, false),
+        (&lock(true), &place, false),
+    ] {
+        for o in op {
+            let one = std::slice::from_ref(o);
+            assert_eq!(doc.free(one).is_ok(), free, "{o:?}");
+        }
+    }
+}

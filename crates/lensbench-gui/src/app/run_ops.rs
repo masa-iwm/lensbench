@@ -5,7 +5,7 @@ use super::*;
 use crate::run_data::{applies_itself, finished, trim, RunAct, RunResult};
 use lensbench_docedit::runs::{Base, Progress, RunKind};
 use lensbench_docedit::selection::Pick;
-use lensbench_gui_model::run_apply::{opt_states, put, thermal};
+use lensbench_gui_model::run_apply::{locks, opt_states, put, thermal};
 use lensbench_gui_model::run_set::sets::settings_label;
 
 /// 設定のファイルを選ぶ窓の名前
@@ -160,9 +160,14 @@ impl Core {
             self.p.scripts.python_for(&self.s.scripts)?;
         }
         let p = self.run_settings(k)?;
+        let now = put::Now {
+            truth: self.d.doc.truth_ref(),
+            view: self.d.doc.gui_view(),
+        };
         let why = (k == RunKind::Optimize)
-            .then(|| opt_states::refusal(self.d.doc.truth_ref(), &p))
-            .flatten();
+            .then(|| opt_states::refusal(now.truth, &p))
+            .flatten()
+            .or_else(|| locks::refusal(now, &self.param_sys(), k, &p));
         why.map_or(Ok(p), Err)
     }
 

@@ -2,6 +2,7 @@
 
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::runs::{Base, RunKind};
+use lensbench_gui_model::run_apply::locks;
 use lensbench_gui_model::run_apply::put::{plan, refusal, tip, Now, Put, Values};
 use lensbench_gui_model::run_apply::thermal::is_now;
 use lensbench_gui_model::run_result::{finished, RunResult, Runs};
@@ -154,4 +155,116 @@ fn thermal_states_belong_to_the_system_they_were_made_from() {
     assert_eq!(runs.get(id).unwrap().note.as_deref(), Some("why"));
     runs.clear_note(id);
     assert!(runs.get(id).unwrap().note.is_none());
+}
+
+/// ロックした要素に入れる結果: 中身（面の値・ガラス）は回す前に断り、位置（群の移動・偏心・後ろの間隔）は「位置も」のロックの
+/// ときだけ断る。回した後にロックしても同じで、差し替えの組は断らない
+#[test]
+fn locks_stop_contents_and_places_separately() {
+    let t = doc();
+    let at = |ids: &[&str], place: bool| {
+        let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+        GuiView {
+            lock_place: ids.iter().filter(|_| place).cloned().collect(),
+            locked: ids,
+            ..Default::default()
+        }
+    };
+    let sys = Sys {
+        faces: vec![None, Some(("L1".into(), 0))],
+        points: vec![None, Some("L1:0".into()), None],
+        ..Default::default()
+    };
+    let why = |v: &GuiView, k, p: Value| locks::refusal(Now { truth: &t, view: v }, &sys, k, &p);
+    let opt = |v: &GuiView, p| why(v, RunKind::Optimize, p);
+    let contents = Some("The contents of L1 are locked (surfaces and glass)".to_string());
+    let (open, inside) = (at(&[], false), at(&["L1", "G"], false));
+    let all = at(&["L1", "G"], true);
+    for p in [
+        json!({"vars": ["L1:0.c"]}),
+        json!({"vars": ["G.shift", {"name": "L1:0.k = 0"}]}),
+        json!({"vars": ["1.c"]}),
+        json!({"vars": [], "glass": {"surfaces": [1]}}),
+        json!({"vars": [], "glass": {"surfaces": ["L1:0"]}}),
+    ] {
+        assert_eq!(opt(&open, p.clone()), None, "{p}");
+        assert_eq!(opt(&inside, p.clone()), contents, "{p}");
+        assert_eq!(why(&inside, RunKind::Swap, p), None);
+    }
+    for (name, of) in [("L1.decenter/0", "L1"), ("G.shift", "G")] {
+        let p = json!({"vars": [name]});
+        for k in [RunKind::Optimize, RunKind::Zoom] {
+            assert_eq!(why(&inside, k, p.clone()), None, "{name}");
+            let e = why(&all, k, p.clone());
+            assert_eq!(e, Some(format!("The position of {of} is locked")));
+        }
+    }
+    // 取り込みの中の面は、外側の要素のロックで止まる
+    let inner = opt(&at(&["T"], false), json!({"vars": ["T/L:0.c"]}));
+    let e = "The contents of T are locked (surfaces and glass)";
+    assert_eq!(inner.as_deref(), Some(e));
+    let gap = json!({"vars": ["d.t"]});
+    assert_eq!(opt(&inside, gap.clone()), None);
+    let e = opt(&all, gap).unwrap();
+    assert!(e.starts_with("d.t: The gap after an element"), "{e}");
+
+    let radius = json!({"names": ["L1:0.c"], "x": [0.01], "own": [0.01]});
+    let (runs, id) = optimized(json!({"vars": ["L1:0.c"]}), radius);
+    let now = Now {
+        truth: &t,
+        view: &inside,
+    };
+    let e = plan(&runs, id, None, now, &sys, false).unwrap();
+    assert_eq!(e.err(), contents);
+}
+
+/// 位置もロックした要素の後の間隔は、どの腕の状態を見ていても断る（並べた状態の計算では、見ていない腕の空気も変わる）
+#[test]
+fn a_locked_place_holds_the_gap_in_an_arm_out_of_view() {
+    let p = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/projects/P26_arm_stops.json"
+    );
+    let mut t = Project::from_json(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let see = |t: &Project, lock: &str, place: bool, state: &str, var: &str| {
+        let mut view = GuiView {
+            state: Some(state.into()),
+            ..Default::default()
+        };
+        view.set_lock(lock, true, place);
+        let p = json!({"vars": [var], "configs": ["test arm", "reference arm"]});
+        let now = Now {
+            truth: t,
+            view: &view,
+        };
+        locks::refusal(now, &Sys::default(), RunKind::Optimize, &p)
+    };
+    // 空気に名前が無いとき（付ける名前）と、付けた後
+    for named in [false, true] {
+        for state in ["test arm", "reference arm"] {
+            for (lock, var) in [("STOP_REF", "STOP_REF_air.t"), ("TEST", "TEST_air.t")] {
+                let e = see(&t, lock, true, state, var).unwrap_or_default();
+                let why = format!("{var}: The gap after an element");
+                assert!(e.starts_with(&why), "{named} {state}: {e}");
+                assert_eq!(see(&t, lock, false, state, var), None);
+                assert_eq!(see(&t, "BS", true, state, var), None);
+            }
+        }
+        for id in ["STOP_REF", "TEST"] {
+            let ops = lensbench_docedit::doc_edit::name_air_ops(&t, id).unwrap().0;
+            t = lensbench_project::doc_ops::apply(&t, &ops).unwrap();
+        }
+    }
+    // 口の先の頭の空気は、BS の後ろの空気
+    let mut v = serde_json::to_value(&t).unwrap();
+    for port in ["b", "c"] {
+        v["blocks"][1]["ports"][port][0]["id"] = json!(format!("head_{port}"));
+    }
+    let t = Project::from_json(&v.to_string()).unwrap();
+    for state in ["test arm", "reference arm"] {
+        for var in ["head_b.t", "head_c.t"] {
+            assert!(see(&t, "BS", true, state, var).is_some(), "{state} {var}");
+            assert_eq!(see(&t, "BS", false, state, var), None);
+        }
+    }
 }

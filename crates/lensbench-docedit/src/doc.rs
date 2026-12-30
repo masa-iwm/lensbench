@@ -214,14 +214,18 @@ impl Doc {
         d
     }
 
-    /// ロックした要素の中身を変える操作を断る
+    /// ロックした要素を変える操作を断る（置き方だけを変える操作は、「位置も」のロックのときだけ）
     pub fn free(&self, ops: &[DocOp]) -> Result<(), String> {
-        let held = |id: &String| self.view.is_locked(id);
+        let place = |k: &String| matches!(k.as_str(), "decenter" | "tilt" | "shift");
         let hit = ops.iter().any(|o| match o {
-            DocOp::SetBlock { block, .. } => held(block),
-            DocOp::SetState {
-                block: Some(id), ..
-            } => held(id),
+            DocOp::SetBlock { block: id, fields }
+            | DocOp::SetState {
+                block: Some(id),
+                fields,
+                ..
+            } => {
+                self.view.is_locked(id) && (!fields.keys().all(place) || self.view.place_locked(id))
+            }
             _ => false,
         });
         if hit {

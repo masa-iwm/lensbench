@@ -446,7 +446,9 @@ impl Drive {
             // 次の位置が待っている
             let next = c.d.pos.play.is_some() || c.d.pos.at.pending();
             if next {
-                c.d.moved(Instant::now() - 2 * crate::app::timing::SETTLE);
+                // 起動して間もない Windows では、起動より前の時刻を作れない
+                let then = Instant::now().checked_sub(2 * crate::app::timing::SETTLE);
+                then.into_iter().for_each(|t| c.d.moved(t));
             }
             c.d.results.get_mut(&id).unwrap().ms = ms;
             self.h.step();

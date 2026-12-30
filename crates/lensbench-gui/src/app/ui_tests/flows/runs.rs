@@ -538,6 +538,60 @@ fn flow_run_swap_refuses_a_changed_system() {
     assert!(truth(&d) == t2 && r.applied.is_none() && r.note.is_some());
 }
 
+/// 差し替え探索の組は、ロックした（カタログから足した）レンズにも入る
+#[test]
+fn flow_run_swap_goes_into_locked_lenses() {
+    let mut d = Drive::quiet("run swap locked", p22());
+    let doc = &mut d.h.state_mut().c.d.doc;
+    let ids = doc.view().ids();
+    doc.edit_view(|v| ids.iter().for_each(|i| v.set_lock(i, true, true)));
+    let t0 = doc.truth_ref().clone();
+    let id = swap_then(&mut d, Vec::new());
+    let put = Msg::Run(RunAct::Apply(id, Some(0)));
+    d.h.state_mut().c.msgs.push(put);
+    d.settle();
+    let r = d.run(RunKind::Swap);
+    assert!(r.applied.is_some(), "{:?}", r.note);
+    assert!(*d.app().c.d.doc.truth_ref() != t0);
+}
+
+/// ロックした要素の曲率を変数にした最適化は、回す前に断る。位置（群の移動）は「位置も」のロックのときだけ断る
+#[test]
+fn flow_run_optimize_leaves_locked_elements() {
+    use lensbench_gui_model::run_set::opt::VarRow;
+    let mut d = Drive::quiet("run locked", open(P6));
+    d.optimize_panel();
+    let mut start = |ids: &[&str], place: bool, var: &str| {
+        let c = &mut d.h.state_mut().c;
+        c.d.doc.edit_view(|v| {
+            for id in ["L3", "front"] {
+                v.set_lock(id, ids.contains(&id), place);
+            }
+        });
+        c.d.p.opt.vars = vec![VarRow {
+            name: var.into(),
+            ..Default::default()
+        }];
+        d.settle();
+        let n = d.app().c.d.p.runs.list().len();
+        d.press_run();
+        let ran = d.app().c.d.p.runs.list().len() > n;
+        (ran, d.app().c.d.status.text.clone())
+    };
+    let (ran, said) = start(&["L3"], false, "L3:0.c");
+    let why = "The contents of L3 are locked (surfaces and glass)";
+    assert!(!ran && said.contains(why), "{said}");
+    let (ran, said) = start(&["front"], true, "front.shift");
+    assert!(
+        !ran && said.contains("The position of front is locked"),
+        "{said}"
+    );
+    let (ran, said) = start(&["front"], false, "front.shift");
+    assert!(ran, "{said}");
+    let (ran, said) = start(&[], false, "L3:0.c");
+    assert!(ran, "{said}");
+}
+
 /// 差し替え探索の後に系を変えると、「組合せに入れる」は押せず理由が出る。元に戻すとまた押せる
 #[test]
 fn flow_run_swap_buttons_follow_the_system() {

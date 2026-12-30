@@ -258,8 +258,12 @@ fn read_only(
 
 /// 要素 k の後の間隔を変えられない理由（位置ごとのロック）
 pub(crate) fn gap_fixed(view: &DocView, k: usize) -> Option<String> {
-    (view.fixed(k))
-        .then(|| tr("The gap after an element locked with its position cannot change").into())
+    view.fixed(k).then(gap_held)
+}
+
+/// 位置もロックした要素の後の間隔を変えるのを断る文
+pub(crate) fn gap_held() -> String {
+    tr("The gap after an element locked with its position cannot change").into()
 }
 
 /// 物体面（object）・像面の行の列 col を変えられない理由（プロジェクトの `object`・`image` に書けない値）。

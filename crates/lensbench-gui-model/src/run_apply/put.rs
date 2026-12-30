@@ -10,7 +10,7 @@ use lensbench_project::Project;
 
 use super::opt::{glass_writes, problem_states, result_glass_configs, GlassApply, GlassWrites};
 use super::opt_states::state_values;
-use super::{focus, swap, zoom};
+use super::{focus, locks, swap, zoom};
 use crate::run_result::{Run, RunResult, Runs};
 use crate::run_set::names::Sys;
 
@@ -122,7 +122,12 @@ pub fn plan(
     glass_states_only: bool,
 ) -> Option<Result<Put, String>> {
     let run = runs.get(id)?;
-    let ops = match run.result.result.as_ref()? {
+    let result = run.result.result.as_ref()?;
+    // 回した後にロックした
+    if let Some(why) = locks::refusal(now, sys, run.kind, &run.params) {
+        return Some(Err(why));
+    }
+    let ops = match result {
         RunResult::Optimize(r) => {
             let v = Values::of(now, r, &run.params, glass_states_only);
             return Some(v.map(Put::Values));
