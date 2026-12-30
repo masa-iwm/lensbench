@@ -355,7 +355,7 @@ fn splitting_cube_is_measured_with_its_through_axis() {
 }
 
 /// 置き方 `m`（STEP の座標 → 部品の座標）で点を写す
-fn apply(m: &[[f64; 4]; 3], p: [f64; 3]) -> [f64; 3] {
+pub(super) fn apply(m: &[[f64; 4]; 3], p: [f64; 3]) -> [f64; 3] {
     let mut q = [0.0; 3];
     for (i, r) in m.iter().enumerate() {
         q[i] = r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3];

@@ -442,6 +442,7 @@ fn exposed_body(
         mech: true,
         retaining_rings: Vec::new(),
         axes: Some((o, z, x, 0.0)),
+        moves: Vec::new(),
     };
     let d_out = sub(d_in, scale(z, 2.0 * cos));
     Some((m, fp, d_out))

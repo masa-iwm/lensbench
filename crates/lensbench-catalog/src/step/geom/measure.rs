@@ -336,7 +336,16 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         let rho = dot(off, off).sub_sq(dot(off, axis).powi(2)).sqrt();
         (dot(a, axis).abs() > PARALLEL_COS && rho <= rmax * (1.0 + SAME_REL)).then_some(rho)
     });
-    let par_m = hold_axis(&cx, &geos, &all, par, h, &first)?;
+    // 最大の円の軸に素子の入る太さの穴があれば、円の一部だけの切り欠き（[`slack::notch`]。大きいミラーのマウントの、
+    // 固定する爪のよけなど）は光軸にしない（座ぐりが素子より HOLD_ABOVE_MM を超えて太いだけで、光軸は最大の円の軸）
+    let wide = first.mech
+        && (first.frame.as_ref()).is_some_and(|f| f.bores.iter().any(|b| b.diameter >= h));
+    let real = |v: Vec<HoldCandidate>| -> Vec<HoldCandidate> {
+        v.into_iter()
+            .filter(|(c, a, d, _)| !(wide && slack::notch(&geos, *c, *a, 0.5 * d / k)))
+            .collect()
+    };
+    let par_m = hold_axis(&cx, &geos, &all, real(par), h, &first)?;
     // 光軸から少しずれた、手がかりに合う座ぐり（[`Ctx::slack`]。薄いミラーマウントの、止めねじの側へずらした座ぐり）。
     // 平行な穴の軸で測ると枠の外径が変わる（枠の外形が光軸と同じ軸でなくなる）か、合う平行な穴が無いときだけ
     // （ずれた穴が無ければ最初の測りと同じなので回さない）
@@ -384,10 +393,10 @@ pub fn measure(f: &StepFile, k: f64, round: fn(f64) -> f64, hold: Option<f64>) -
         let off = sub(o, c);
         dot(off, off).sub_sq(dot(off, a).powi(2)).sqrt()
     };
-    let rest = inner(&|c, a| {
+    let rest = real(inner(&|c, a| {
         (dot(a, axis).abs() > PARALLEL_COS && line_dist(c, a) > rmax * (1.0 + SAME_REL))
             .then(|| line_dist(c, a))
-    });
+    }));
     // ただし最大の円の軸の穴がどれも素子の径の THIN_BORE 倍より細い品（ポストのねじ穴・調整ねじの穴を穴に読む、ポストの
     // 上のホルダー）は直交する穴も試す（素子の径に遠く及ばない穴の軸は光軸でない。ケージキューブの光軸の穴は素子の
     // 径の 9 割ほどあり、横のポートを試さない）
@@ -979,6 +988,7 @@ fn glass_mount(cx: &Ctx, sols: &[Sol], rings: &[&Sol], glass: &[&Sol], merged: u
         mech: false,
         retaining_rings: Vec::new(),
         axes: Some((cx.o, cx.axis, perp(cx.axis), all0)),
+        moves: Vec::new(),
     }
 }
 
@@ -1224,6 +1234,7 @@ fn mech_part(cx: &Ctx, geos: &[Geo], sols: &[Sol], rings: &[&Sol]) -> Option<Mea
         mech: true,
         retaining_rings: retaining,
         axes: Some((cx.o, cx.axis, xdir, all0)),
+        moves: Vec::new(),
     })
 }
 
@@ -1388,5 +1399,6 @@ fn unknown(cx: &Ctx, geos: &[Geo], all: &Geo) -> Res<Measure> {
         mech: false,
         retaining_rings: Vec::new(),
         axes: None,
+        moves: Vec::new(),
     })
 }

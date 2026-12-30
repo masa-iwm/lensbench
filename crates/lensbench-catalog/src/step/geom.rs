@@ -63,7 +63,7 @@ pub(crate) fn triple(a: &Arg) -> Option<V3> {
 
 /// 剛体の変換 p' = R p + t
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Rigid {
+pub struct Rigid {
     r: [[f64; 3]; 3],
     t: V3,
 }
@@ -944,6 +944,9 @@ pub struct Measure {
     /// 枠・機構部品の座標（STEP の座標・単位）: 光軸の上の点・光軸の向き・局所の x 軸・枠の端の z（光軸の向きの
     /// `dot(p - o, axis)`）。`frame` の寸法はこの座標で測っている
     pub axes: Option<(V3, V3, V3, f64)>,
+    /// 測る前に動かした立体の変換（[`Step::instances`] の順。フィルタホイールの穴を光軸へ回した [`measure`] の `wheel`）。
+    /// 動かしていなければ空。`frame` は動かした後の形の寸法
+    pub moves: Vec<Option<Rigid>>,
 }
 
 fn fmt(x: f64) -> String {
@@ -988,11 +991,13 @@ pub(crate) use measure::measure;
 /// `[R | t]`）。部品の座標は [`measure`] で枠・機構部品として測った座標（z は枠の端から光軸の向き、x は角の部品の
 /// 辺に直交）。同じ殻が組立で何度も置かれていれば、置き方ごとに 1 つ
 pub(crate) fn shell_poses(f: &StepFile, k: f64, hold: Option<f64>) -> Res<Vec<super::ShellPose>> {
-    let m = measure(f, k, |x| x, hold)?;
+    // 丸めは品を測ったとき（`read_step`）と同じ。保持径の手がかりで光軸を選ぶとき、同じ形の穴（フィルタホイールの穴）が
+    // 同じ寸法かを丸めた値で比べるので、丸めないと計算の誤差で別の形になり、品と違う軸（ホイールの中心）に置いてしまう
+    let m = measure(f, k, super::round6, hold)?;
     let Some((o, axis, x, z0)) = m.axes else {
         return Err("the mount or mechanical part coordinates can't be found from the STEP (no solid with a bore)".into());
     };
-    poses_at(f, k, add(o, scale(axis, z0)), x, axis)
+    poses_at(f, k, add(o, scale(axis, z0)), x, axis, &m.moves)
 }
 
 /// 光軸を折る部品（[`measure::fold::measure_fold`]）の [`shell_poses`]: 部品の座標は、置いた入る側の部品の座標
@@ -1012,7 +1017,7 @@ pub(crate) fn fold_shell_poses(
     };
     // 素子の表が外に出たマウント: 測った座標がそのまま部品の座標（reversed は置き方の側で y を逆にする）
     if let (Some(_), Some((o, axis, x, z0))) = (spec.incidence, m.axes) {
-        return poses_at(f, k, add(o, scale(axis, z0)), x, axis);
+        return poses_at(f, k, add(o, scale(axis, z0)), x, axis, &[]);
     }
     // 入る光軸の向きと、出る光軸の向き。素通りするかは STEP の形でなく品が決める（ミラーを付けて折るだけに使う 4 つ口の
     // キューブ、素通りの口が傾いていて測りが読まないキューブ）
@@ -1030,15 +1035,27 @@ pub(crate) fn fold_shell_poses(
     };
     let fz = sp.fold.map_or(0.0, |x| x.z);
     let y = unit(sub(out, scale(z, dot(out, z)))).ok_or("the folding part's axes are parallel")?;
-    poses_at(f, k, sub(fp, scale(z, fz / k)), cross(y, z), z)
+    poses_at(f, k, sub(fp, scale(z, fz / k)), cross(y, z), z, &[])
 }
 
-/// 部品の座標（STEP の座標の原点 `o`、局所の x 軸 `x`、z 軸 `axis`）への殻ごとの置き方（[`shell_poses`]）
-fn poses_at(f: &StepFile, k: f64, o: V3, x: V3, axis: V3) -> Res<Vec<super::ShellPose>> {
+/// 部品の座標（STEP の座標の原点 `o`、局所の x 軸 `x`、z 軸 `axis`）への殻ごとの置き方（[`shell_poses`]）。
+/// `moves` は測る前に動かした立体の変換（[`Measure::moves`]）
+fn poses_at(
+    f: &StepFile,
+    k: f64,
+    o: V3,
+    x: V3,
+    axis: V3,
+    moves: &[Option<Rigid>],
+) -> Res<Vec<super::ShellPose>> {
     let y = cross(axis, x);
     let st = Step::new(f, false);
     let mut out = Vec::new();
-    for (solid, rg) in st.instances()? {
+    for (i, (solid, rg)) in st.instances()?.into_iter().enumerate() {
+        let rg = match moves.get(i) {
+            Some(Some(m)) => m.then_after(&rg),
+            _ => rg,
+        };
         let shells = st.shells_of(solid);
         // p → k·B·(R p + t − o)（B の行は x・y・axis）
         let mut mtx = [[0.0; 4]; 3];
@@ -1106,5 +1123,6 @@ fn boxed(st: &Step, all: &Geo, sc: impl Fn(f64) -> f64) -> Res<Measure> {
         mech: false,
         retaining_rings: Vec::new(),
         axes: None,
+        moves: Vec::new(),
     })
 }

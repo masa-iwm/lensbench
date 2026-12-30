@@ -29,6 +29,8 @@ struct Turned {
     /// 動かした立体の並び（[`super::measure_on`] に渡す）と全体
     geos: Vec<Geo>,
     all: Geo,
+    /// 立体ごとの動かした変換（[`Measure::moves`]）
+    moves: Vec<Option<Rigid>>,
     /// 窓の軸の点と向き（回転の軸と同じ向き）
     c: V3,
     a: V3,
@@ -233,6 +235,7 @@ fn turn_wheels(cx: &Ctx, geos: &[Geo], h: f64) -> Option<Turned> {
     Some(Turned {
         geos,
         all,
+        moves,
         c,
         a: cx.axis,
         wheels: n,
@@ -281,6 +284,7 @@ pub(super) fn measure_turned(
     } else {
         format!("{}. {say}", m.note)
     };
+    m.moves = t.moves;
     Ok(Some(m))
 }
 

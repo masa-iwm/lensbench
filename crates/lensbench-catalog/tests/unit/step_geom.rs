@@ -732,10 +732,10 @@ fn hold_hint_moves_the_axis_to_the_fitting_bore() {
 }
 
 /// 円柱の面 `(x, y, z0, z1, 半径, 内向き)`（[`solid`]）
-type Face = (f64, f64, f64, f64, f64, bool);
+pub(super) type Face = (f64, f64, f64, f64, f64, bool);
 
 /// 立体を並べた STEP（組立の置き方なし。立体ごとに円柱の面の並び）
-fn solids(parts: &[&[Face]]) -> String {
+pub(super) fn solids(parts: &[&[Face]]) -> String {
     let mut d = String::from(
         "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n",
     );
@@ -1407,6 +1407,35 @@ fn hold_hint_takes_a_bore_away_from_the_largest_circle() {
             .unwrap(),
         f
     );
+}
+
+/// 大きいミラーのマウント: 座ぐり Ø203.2 は素子（200）より 2.6 mm を超えて太いので合う穴に数えないが、光軸はその軸。
+/// 素子径と同じ Ø200 の弧（40°）の切り欠きの軸（最大の円の中にも外にもある）は光軸にしない
+#[test]
+fn hold_hint_does_not_take_a_notch_over_a_wide_bore() {
+    let mut d = String::from(
+        "ISO-10303-21;\nDATA;\n#1=DIRECTION('',(0.,0.,1.));\n#2=DIRECTION('',(1.,0.,0.));\n",
+    );
+    let mut id = 100;
+    let mut fs = vec![
+        cyl_face(&mut d, &mut id, (0.0, 0.0), (0.0, 40.0), 140.0, false),
+        cyl_face(&mut d, &mut id, (0.0, 0.0), (0.0, 34.0), 101.6, true),
+        cyl_face(&mut d, &mut id, (0.0, 0.0), (34.0, 40.0), 95.6, true),
+    ];
+    for (c, z) in [((79.0, 0.0), 0.0), ((-250.0, 0.0), 5.0)] {
+        let span = Some((0.0, 40f64.to_radians()));
+        fs.push(arc_face(&mut d, &mut id, c, (z, 30.0), 100.0, true, span));
+    }
+    d += &format!(
+        "#90000=CLOSED_SHELL('',({}));\n#90001=MANIFOLD_SOLID_BREP('part',#90000);\nENDSEC;\n",
+        fs.join(",")
+    );
+    let f = lensbench_catalog::step::read_step(&d, Some(200.0)).unwrap();
+    let bores: Vec<f64> = (f.frame.unwrap().bores.iter().map(|b| b.diameter)).collect();
+    assert_eq!(bores, [203.2, 191.2]);
+    let p = lensbench_catalog::step::step_shell_poses(&d, Some(200.0)).unwrap();
+    let m = p[0].1;
+    assert!(m[0][3].hypot(m[1][3]) < 1e-9, "{m:?}");
 }
 
 /// ポストの軸に素子よりずっと細い穴（ポストのねじ穴）があって機構部品に読めても、直交する合う穴を光軸にする
