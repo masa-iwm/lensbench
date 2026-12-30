@@ -560,6 +560,12 @@ impl System {
         f: impl FnOnce(&mut System) -> crate::Result<R>,
     ) -> crate::Result<R> {
         let mut t = self.clone();
+        // まとめた編集の中のまとめた編集は、外のまとめが終わるときまで求め直しを残す
+        if self.batch != Batch::Off {
+            let r = f(&mut t)?;
+            *self = t;
+            return Ok(r);
+        }
         t.batch = Batch::On;
         let r = f(&mut t)?;
         if t.batch == Batch::SemiPending {

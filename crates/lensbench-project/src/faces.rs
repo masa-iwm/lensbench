@@ -262,6 +262,19 @@ pub(crate) fn block_face(
         .ok_or(format!("block {block} surface {i} ({} surfaces)", faces.len()).into())
 }
 
+/// プロジェクトの中の面の指し方の、展開した系の面の番号（ブロックが系に無ければ None）
+pub(crate) fn surf_at_index(
+    s: &System,
+    map: &[SurfOrigin],
+    r: &SurfAt,
+) -> lensbench_core::Result<Option<usize>> {
+    match r {
+        SurfAt::End(EndSurf::Object) => Ok(Some(0)),
+        SurfAt::End(EndSurf::Image) => Ok(Some(s.image())),
+        SurfAt::Block(f) => block_face_of(s, f, map),
+    }
+}
+
 /// ブロックの面 f（座標ブレークを指すなら座標ブレークだけを数えた番号）の系の面。f.back なら復路、f.pass は同じ向きの
 /// 何回目の範囲か。ブロックが系に無ければ None
 pub(crate) fn block_face_of(

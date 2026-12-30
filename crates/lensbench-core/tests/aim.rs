@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use lensbench_core::system::{Aiming, Launch};
-use lensbench_core::FieldSel;
+use lensbench_core::{FieldSel, System};
 use lensbench_formats::zmx::{self, LoadOptions};
 
 #[test]
@@ -408,4 +408,77 @@ fn stop_points_do_not_take_the_far_side_when_the_centre_is_dark() {
             assert!(ok(a) && d < 1e-6, "瞳 ({}, {}): {d}", px[i], py[i]);
         }
     }
+}
+
+/// 折り返しが島になっている視野: 島の周りを隣から隣へたどると、行列式の符号を変えずに、絞りの同じ点を通る別の光線に着く。
+/// 瞳の中心の光線からつながらない光線は失敗にする
+#[test]
+fn rays_beyond_a_fold_island_fail() {
+    let s = island(32.0, 25.6);
+    let ok = |r: &lensbench_core::trace::RayOut| r.status.surf().is_none();
+    // 数本だけ追っても、瞳の格子の束で追っても
+    let few = ([0.0, 0.0, 0.1, 0.0], [0.0, -0.03, 0.0, -0.1]);
+    let t = s
+        .try_trace(FieldSel::Index(0), &few.0, &few.1, None, None, false)
+        .unwrap();
+    assert!(t.rays[..3].iter().all(ok), "{:?}", t.rays);
+    assert_eq!(t.rays[3].status.name(), "aim_failed", "{:?}", t.rays[3]);
+    let m = 12i32;
+    let (px, py): (Vec<f64>, Vec<f64>) = (-m..=m)
+        .flat_map(|i| (-m..=m).map(move |j| (i, j)))
+        .filter(|(i, j)| i * i + j * j <= m * m)
+        .map(|(i, j)| (i as f64 / m as f64, j as f64 / m as f64))
+        .unzip();
+    let t = s
+        .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+        .unwrap();
+    let pass = |below: bool| {
+        (t.rays.iter().zip(&py))
+            .filter(|(r, y)| ok(r) && (**y < -0.05) == below)
+            .count()
+    };
+    // 島は瞳の中心のすぐ下にあり、その下を通る光線は、どれも像面の 60〜100 mm に着く別の光線
+    let (up, down) = (pass(false), pass(true));
+    println!("通る光線: 上 {up}、下 {down} / {}", px.len());
+    assert_eq!(down, 0);
+    assert!(up > 210, "{up}");
+}
+
+/// 向こうの枝が絞りの中心の手前で折り返す系（中心へ戻す途中で途切れる）と、当てはめの初期値から 1 歩で向こうの枝へ飛ぶ系。
+/// 1 本だけ追っても別の光線を返さない
+#[test]
+fn far_branches_that_end_before_the_centre_fail() {
+    for (field, epd, y) in [(29.6, 27.2, -0.3), (31.2, 19.2, -0.2)] {
+        let s = island(field, epd);
+        for py in [vec![y], vec![0.0, y]] {
+            let px = vec![0.0; py.len()];
+            let t = s
+                .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+                .unwrap();
+            let r = t.rays.last().unwrap();
+            assert_eq!(r.status.name(), "aim_failed", "画角 {field}: {r:?}");
+            if py.len() > 1 {
+                assert_eq!(t.rays[0].status.name(), "ok", "画角 {field}");
+            }
+        }
+    }
+}
+
+/// 折り返しが島になっている系（非球面の両凸レンズと、後ろの絞り）。画角 [度]・入射瞳径 [mm] を変えて使う
+fn island(field: f64, epd: f64) -> System {
+    let txt = [
+        format!(
+            "VERS 230101 0\nMODE SEQ\nENPD {epd}\nRAIM 0 2 1 1 0 0 0 0 0 1\nFTYP 0 0 1 1 0 0 0\n\
+         XFLN 0\nYFLN {field}\nWAVM 1 0.5876 1\nPWAV 1\n"
+        ),
+        "SURF 0\n  TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\n".to_string(),
+        surf(1, 1.0 / 30.0, 8.0, 1.691, &[0.0, -1e-6, 3e-9, -2e-12]) + "  CONI -0.6\n",
+        surf(2, -1.0 / 120.0, 5.0, 1.0, &[0.0, 4e-6]),
+        surf(3, 0.0, 26.64, 1.0, &[]) + "  STOP\n",
+        surf(4, 0.0, 0.0, 1.0, &[]),
+    ]
+    .concat();
+    let s = zmx::load_text_with(&txt, "island.zmx".as_ref(), &LoadOptions::default()).unwrap();
+    assert_eq!(s.aiming, Aiming::Real);
+    s
 }

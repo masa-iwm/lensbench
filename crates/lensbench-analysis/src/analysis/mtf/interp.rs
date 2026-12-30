@@ -203,8 +203,7 @@ pub(super) fn eval_into(ip: &PupilInterp, x: &[f64], y: &[f64], out: &mut [f64])
 /// 正規化瞳の点 (x, y) の OPD [波]（[`psf_interp`] の補間 ip、組は恒等）。補間できない点（けられの縁・段差の区間）は
 /// 直接追跡する。そのとき補間の格子の追えた点も一緒に追う: 光線のエイミングは解けない光線を同じ束の解けた隣の光線から
 /// 解き直すので、縁の光線だけを束にすると隣が無く、全部を 1 束で追ったときに解ける光線まで落ちる（超広角の系）。
-/// けられ・止まった点は NaN。直接追跡した点にエイミングの解けない光線があれば None（解けるかが束の中身で変わるので、
-/// 全部を 1 束で追う経路と同じにならない。呼び手は全部を追う）
+/// けられ・止まった点と、エイミングの解けない点（光の届かない所）は NaN
 pub(crate) fn psf_opd(
     s: &System,
     field: FieldSel,
@@ -212,14 +211,14 @@ pub(crate) fn psf_opd(
     ip: &PupilInterp,
     x: &[f64],
     y: &[f64],
-) -> Result<Option<Vec<f64>>> {
+) -> Result<Vec<f64>> {
     debug_assert!(ip.fr.is_identity());
     let mut out = vec![f64::NAN; x.len()];
     eval_into(ip, x, y, &mut out);
     lensbench_core::par::check_cancel()?;
     let miss: Vec<usize> = (0..x.len()).filter(|&i| out[i].is_nan()).collect();
     if miss.is_empty() {
-        return Ok(Some(out));
+        return Ok(out);
     }
     let (mut mx, mut my): (Vec<f64>, Vec<f64>) = miss.iter().map(|&i| (x[i], y[i])).unzip();
     for i in 0..ip.w.len() {
@@ -231,17 +230,11 @@ pub(crate) fn psf_opd(
     }
     let o = opd(s, field, &mx, &my, Some(w), true)?;
     for (k, &i) in miss.iter().enumerate() {
-        if matches!(
-            o.rays.status[k],
-            lensbench_core::trace::RayStatus::AimFailed { .. }
-        ) {
-            return Ok(None);
-        }
         if o.ok(k) && o.opd[k].is_finite() {
             out[i] = o.opd[k];
         }
     }
-    Ok(Some(out))
+    Ok(out)
 }
 
 /// [`psf_interp`] の格子の一辺の初めの区間数

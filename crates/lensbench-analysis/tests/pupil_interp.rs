@@ -58,6 +58,24 @@ fn interpolated_psf_matches_full_trace() {
     }
 }
 
+/// 絞りの一部に光が届かない視野（超広角の W2 の (10°, 78°)）でも、補間できない縁の光線は全部追ったときと同じ
+#[test]
+fn partly_dark_pupils_are_interpolated() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/aim_wide/W2");
+    let opt = LoadOptions {
+        cfg: 1,
+        ..Default::default()
+    };
+    let s = zmx::load_with(&root.join("system.zmx"), &opt).unwrap();
+    let o = PsfOpts {
+        pupil: Some(512),
+        image: 128,
+        ..Default::default()
+    };
+    let d = compare(&s, 3, o);
+    assert!(d < 1e-5, "{d:.2e}");
+}
+
 #[test]
 fn small_pupil_grids_trace_every_sample() {
     // 瞳の格子 256 以下は補間しない（全部追った値とビットまで同じ）

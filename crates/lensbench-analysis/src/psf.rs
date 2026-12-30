@@ -908,9 +908,7 @@ impl PupilVals {
         lensbench_core::pupil::check_opd_reference(s)?;
         let samples = grid.samples();
         lensbench_core::par::check_cancel()?;
-        let Some(opd) = psf_opd(s, field, wi, &ip, &samples.px, &samples.py)? else {
-            return Self::new(s, field, wi, grid, extra, None);
-        };
+        let opd = psf_opd(s, field, wi, &ip, &samples.px, &samples.py)?;
         lensbench_core::par::check_cancel()?;
         let wa = WaveAmp::new(s, field, wi, extra)?;
         let amp = if wa.is_uniform() {

@@ -881,61 +881,70 @@ pub(crate) fn expand_body(
     crate::faces::apply_picked_faces(&mut s, &p.picked, &map, &p.blocks, &dirs)?;
     replace_returns(&mut s, &mut map, &rets)?;
     link_returns(&mut s, &map)?;
-    let (w, stopped) = apply_surface_ops(&mut s, &sites, &map, &zpicks)?;
-    // 間隔環で決まる空気の厚さ（コバ厚のソルブ）。部品の寸法は place_mechanics と同じに引く
-    let spacers = crate::spacer::apply(
-        &mut s,
-        &p.mechanics,
-        &|k| mech_spec(&p.mechanics[k], env, &format!("mechanics {}", k + 1)).map(|x| x.spec),
-        &c.gaps,
-        &p.states,
-    )?;
-    // 往復でたどった同じ面を、最初のたどりの面のピックアップに（面の上書き・操作で置いたピックアップは残す）
-    let mut linked = crate::twins::link(&mut s, &map, &p.blocks)?;
-    let gaps = (&c.gaps[..], &c.kept.inside[..]);
-    let auto: BTreeSet<&str> = c.auto_airs.values().map(String::as_str).collect();
-    linked.extend(crate::twins::name_blocks(
-        &mut s, &map, &p.blocks, gaps, &auto,
-    )?);
-    c.gaps.retain(|g| !auto.contains(g.0.as_str()));
-    // 絞りはちょうど 1 つ: 通ったブロックの stop: i が 1 つ（絞りのブロックは絞りでない面になる）か、無ければ絞りのブロックが 1 つ
-    let n = if stopped > 0 { stopped } else { c.nstop };
-    if n != 1 {
-        return Err(format!("{n} stops (exactly one is needed)").into());
-    }
-    warn.extend(w);
-    if let Some(r) = &p.glrs {
-        let g = match r {
-            SurfAt::End(_) => surf_at_index(&s, &map, r)?,
-            SurfAt::Block(f) => {
-                let j = block_face_of(&s, f, &map).map_err(|x| format!("glrs: {x}"))?;
-                if j.is_none() {
-                    warn.push(Note::new(
-                        NoteKind::Glrs,
-                        Some(f.block.clone()),
-                        format!(
-                            "glrs: block {} not found, so the global reference stays at surface {}",
-                            f.block, s.glrs
-                        ),
-                    ));
+    // 自動の半直径は、ここの変更が全部済んだ系で 1 回だけ求める（絞りを置いた所でも求めると、光線が途中で止まる系で組み立てが
+    // 倍の時間になる）
+    let (spacers, linked) = s.batch(|s| {
+        let (w, stopped) = apply_surface_ops(s, &sites, &map, &zpicks)?;
+        // マクロのソルブは半直径を読める
+        if !s.macros.is_empty() {
+            s.settle_semi();
+        }
+        // 間隔環で決まる空気の厚さ（コバ厚のソルブ）。部品の寸法は place_mechanics と同じに引く
+        let spacers = crate::spacer::apply(
+            s,
+            &p.mechanics,
+            &|k| mech_spec(&p.mechanics[k], env, &format!("mechanics {}", k + 1)).map(|x| x.spec),
+            &c.gaps,
+            &p.states,
+        )?;
+        // 往復でたどった同じ面を、最初のたどりの面のピックアップに（面の上書き・操作で置いたピックアップは残す）
+        let mut linked = crate::twins::link(s, &map, &p.blocks)?;
+        let gaps = (&c.gaps[..], &c.kept.inside[..]);
+        let auto: BTreeSet<&str> = c.auto_airs.values().map(String::as_str).collect();
+        linked.extend(crate::twins::name_blocks(
+            s, &map, &p.blocks, gaps, &auto,
+        )?);
+        c.gaps.retain(|g| !auto.contains(g.0.as_str()));
+        // 絞りはちょうど 1 つ: 通ったブロックの stop: i が 1 つ（絞りのブロックは絞りでない面になる）か、無ければ絞りのブロックが 1 つ
+        let n = if stopped > 0 { stopped } else { c.nstop };
+        if n != 1 {
+            return Err(format!("{n} stops (exactly one is needed)").into());
+        }
+        warn.extend(w);
+        if let Some(r) = &p.glrs {
+            let g = match r {
+                SurfAt::End(_) => surf_at_index(s, &map, r)?,
+                SurfAt::Block(f) => {
+                    let j = block_face_of(s, f, &map).map_err(|x| format!("glrs: {x}"))?;
+                    if j.is_none() {
+                        warn.push(Note::new(
+                            NoteKind::Glrs,
+                            Some(f.block.clone()),
+                            format!(
+                                "glrs: block {} not found, so the global reference stays at surface {}",
+                                f.block, s.glrs
+                            ),
+                        ));
+                    }
+                    j
                 }
-                j
-            }
-        };
-        if let Some(g) = g {
-            s.edit_raw(|rx| {
-                rx.glrs = g;
-                Ok(())
-            })?;
-            // ZPL マクロは大域座標（RAGX など）を読めるので、基準の面を決めてから解き直す
-            if !s.macros.is_empty() {
-                s.resolve_links()?;
+            };
+            if let Some(g) = g {
+                s.edit_raw(|rx| {
+                    rx.glrs = g;
+                    Ok(())
+                })?;
+                // ZPL マクロは大域座標（RAGX など）を読めるので、基準の面を決めてから解き直す
+                if !s.macros.is_empty() {
+                    s.resolve_links()?;
+                }
             }
         }
-    }
-    crate::lens_edge::lens_edge_apertures(&mut s)?;
-    // 自動の半直径を光線から求める。機構部品の検査・描画・書き出しが使う
-    s.update_semi();
+        crate::lens_edge::lens_edge_apertures(s)?;
+        // 自動の半直径を光線から求める。機構部品の検査・描画・書き出しが使う
+        s.update_semi();
+        Ok((spacers, linked))
+    })?;
     let mut mw = Vec::new();
     let mut fins = crate::finish::specs(p)?;
     let mut mech = place_mechanics(&s, p, env, &map, &spacers, &mut mw, &mut fins)?;
@@ -1424,19 +1433,6 @@ fn glass_missing(j: usize, mat: &str) -> lensbench_core::Error {
         "surface {j}: glass {mat} is not in the catalogs{HINT}"
     ))
     .with_code(code::GLASS_NOT_FOUND)
-}
-
-/// プロジェクトの中の面の指し方の、展開した系の面の番号（ブロックが系に無ければ None）
-pub(crate) fn surf_at_index(
-    s: &System,
-    map: &[SurfOrigin],
-    r: &SurfAt,
-) -> lensbench_core::Result<Option<usize>> {
-    match r {
-        SurfAt::End(EndSurf::Object) => Ok(Some(0)),
-        SurfAt::End(EndSurf::Image) => Ok(Some(s.image())),
-        SurfAt::Block(f) => block_face_of(s, f, map),
-    }
 }
 
 /// 外した読込の玉 d の範囲のうち、ブロックの範囲 taken の外に残った所（端の座標ブレークを除き、面が 2 つ以上）を、

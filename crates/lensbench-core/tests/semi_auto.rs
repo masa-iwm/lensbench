@@ -405,6 +405,40 @@ fn repeated_fields_do_not_wait_for_themselves() {
         .expect("ray_heights waits for itself");
 }
 
+/// まとめた編集の中でまとめた編集をしても、自動の半直径は外のまとめが終わるときに 1 回だけ求め直す
+#[test]
+fn nested_batches_settle_once_at_the_end() {
+    let s = load("A0", false);
+    let thicker = |s: &mut System| {
+        s.edit(|p| {
+            p.surfaces[1].t += 1.0;
+            Ok(())
+        })
+    };
+    let mut once = s.clone();
+    thicker(&mut once).unwrap();
+    let mut b = s.clone();
+    b.batch(|b| {
+        b.batch(thicker)?;
+        assert_eq!(b.surfaces[2].semi, s.surfaces[2].semi, "中で求め直した");
+        Ok(())
+    })
+    .unwrap();
+    assert!((b.surfaces[2].semi - s.surfaces[2].semi).abs() > 1e-3);
+    for (x, y) in b.surfaces.iter().zip(once.surfaces.iter()) {
+        assert_eq!(x.semi, y.semi);
+    }
+    // 中のまとめが失敗したら、外のまとめも元のまま
+    let r = b.batch(|b| {
+        b.batch(|b| {
+            thicker(b)?;
+            Err::<(), _>("止める".to_string().into())
+        })
+    });
+    assert!(r.is_err());
+    assert_eq!(b.surfaces[1].t, once.surfaces[1].t);
+}
+
 /// 面 j を半径 r の固定の浮動開口にする
 fn stop_down(s: &mut System, j: usize, r: f64) {
     s.edit(|p| {

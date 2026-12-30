@@ -1,7 +1,7 @@
 //! 光線エイミング（絞りへの狙い・実光線エイミング・主光線の継続法）
 
 use super::*;
-use crate::aim::{Branch, NEAR};
+use crate::aim::{Branch, Follow, Origin, NEAR};
 use crate::newton2::{self, Line};
 use crate::tol::{aim_scale, AIM_FAIL, AIM_LINE_MIN, AIM_STEP, AIM_TOL};
 
@@ -13,9 +13,14 @@ const SEED_TRIES: usize = 32;
 /// 束に入ると、最近接の間隔がほぼ 0 になり、隣り合う光線が見つからずに縁が広がらなかった）
 const DUP_GAP: f64 = 1e-9;
 /// 解けなかった光線の初期値に使う、瞳の細かい正方格子の一辺の点数（[`System::aim_dense`]）
-const DENSE_GRID: usize = 65;
+const DENSE_GRID: usize = 49;
 /// 細かい格子の解けた点を初期値に使う距離の上限（格子の間隔に対して）
 const DENSE_REACH: f64 = 1.5;
+/// 細かい格子で、縁を広げる前に解く点: 解けた絞りの円の格子の点が、解けなかった点までの距離のこの倍より近い
+const LIT: f64 = 0.5;
+/// 細かい格子の解けた点がこの距離の中に無い光線は、光の届かない所にあるとみなして、それ以上解き直さない（格子の間隔に
+/// 対して。全反射の縁の近くでは、格子の点が解けていない所にも、少し先まで届く光線がある）
+const DARK: f64 = 3.0;
 /// 縁を広げる継続法の刻みの下限（隣から光線までを 1 として。届かない光線に長くかけない。解ける光線はほとんど
 /// 1/64 より粗い刻みで解ける）
 const FRONT_DT_MIN: f64 = 1.0 / 128.0;
@@ -40,16 +45,26 @@ pub(super) struct AimSeeds {
 }
 
 impl AimSeeds {
+    /// 格子の点の一部だけが解けたか（絞りの一部に光が届かない）
+    fn partial(&self) -> bool {
+        !self.solved.is_empty() && !self.dark.0.is_empty()
+    }
+
     /// 点 q の最も近い格子の点が解けているか。解けた光線は瞳の中心の枝にあるので、その間の当てはめの値も同じ枝にあると
     /// みなす。解けない点の側では、当てはめは外挿でどこへ行くか分からない
     fn inside(&self, q: [f64; 2]) -> bool {
+        self.nearer(q, 1.0)
+    }
+
+    /// 点 q の最も近い解けた格子の点が、最も近い解けなかった点までの距離の k 倍より近くにあるか
+    fn nearer(&self, q: [f64; 2], k: f64) -> bool {
         let (dq, dark) = &self.dark;
         dq.is_empty()
             || match (
                 self.grid.nearest(&self.qs, q, None),
                 dark.nearest(dq, q, None),
             ) {
-                (Some(a), Some(b)) => a.1 < b.1,
+                (Some(a), Some(b)) => a.1 < k * b.1,
                 (a, _) => a.is_some(),
             }
     }
@@ -254,9 +269,12 @@ impl System {
                 r: s.r,
                 det: s.det,
                 steady: s.steady,
-                sure: false,
+                origin: Origin::Unknown,
+                from: v0,
             };
-            if s.err() <= AIM_FAIL * aim_scale(t, rs, len) && branch.holds(at_stop, &a) {
+            if s.err() <= AIM_FAIL * aim_scale(t, rs, len)
+                && branch.holds(|v| v.iter().map(|&v| at_stop(v)).collect(), &a)
+            {
                 return (start(s.v), false);
             }
             // 中心の光線から目標を少しずつ動かして解き直す
@@ -335,7 +353,7 @@ impl System {
         w: usize,
     ) {
         let s = self.aim_by.as_deref().unwrap_or(self);
-        s.aim_with(spec, px, py, ex, ey, fail, w, AimUse::Dense)
+        s.aim_with(spec, px, py, ex, ey, fail, w, AimUse::Dense);
     }
 
     /// 物体 spec・波長 w の、絞りの円の格子の光線の解と、それから作る q → v の当てはめ（系に持つ）。格子の光線は
@@ -352,7 +370,7 @@ impl System {
         let mut ex: Vec<f64> = qx.iter().map(|v| v * epd / 2.0).collect();
         let mut ey: Vec<f64> = qy.iter().map(|v| v * epd / 2.0).collect();
         let mut fail = vec![false; pts.len()];
-        self.aim_with(
+        let landed = self.aim_with(
             spec,
             &qx,
             &qy,
@@ -363,7 +381,7 @@ impl System {
             AimUse::NoFit,
         );
         let v: Vec<_> = (0..pts.len())
-            .map(|i| (!fail[i] && ex[i].is_finite() && ey[i].is_finite()).then_some([ex[i], ey[i]]))
+            .map(|i| landed[i].then_some([ex[i], ey[i]]))
             .collect();
         let fit = AimFit::new(&pts, &v);
         let solved: Vec<([f64; 2], [f64; 2])> = pts
@@ -406,10 +424,8 @@ impl System {
             let mut ex: Vec<f64> = qx.iter().map(|v| v * epd / 2.0).collect();
             let mut ey: Vec<f64> = qy.iter().map(|v| v * epd / 2.0).collect();
             let mut fail = vec![false; pts.len()];
-            self.aim_with(spec, &qx, &qy, &mut ex, &mut ey, &mut fail, w, AimUse::Fit);
-            let ok: Vec<usize> = (0..pts.len())
-                .filter(|&i| !fail[i] && ex[i].is_finite() && ey[i].is_finite())
-                .collect();
+            let landed = self.aim_with(spec, &qx, &qy, &mut ex, &mut ey, &mut fail, w, AimUse::Fit);
+            let ok: Vec<usize> = (0..pts.len()).filter(|&i| landed[i]).collect();
             if ok.is_empty() {
                 return None;
             }
@@ -421,7 +437,8 @@ impl System {
         .as_ref()
     }
 
-    /// [`Self::aim`] の本体。how は初期値の使い方
+    /// [`Self::aim`] の本体。how は初期値の使い方。光線ごとの、絞りの目標の点に着いたかを返す（fail は、絞りの手前で止まった
+    /// 光線では立てない。追跡が止まった理由を付ける）
     #[allow(clippy::too_many_arguments)]
     fn aim_with(
         &self,
@@ -433,7 +450,7 @@ impl System {
         fail: &mut [bool],
         w: usize,
         how: AimUse,
-    ) {
+    ) -> Vec<bool> {
         let use_fit = how != AimUse::NoFit;
         let (rx, ry) = self.stop_radius();
         let s = self.stop();
@@ -463,6 +480,18 @@ impl System {
             let st = v.map(|v| geom.ray(v[0], v[1]));
             let r = batch::trace_lanes(&plan, &st.map(|s| s.0), &st.map(|s| s.1), None);
             std::array::from_fn(|l| [r[l].xyz[0], r[l].xyz[1]])
+        };
+        // 座標の並びの絞りの点（まとめて追えるなら L 本ずつ。結果は 1 本ずつと同じビット）
+        let at_stop_n = |v: &[[f64; 2]]| -> Vec<[f64; 2]> {
+            if plan.is_empty() || !batch::use_for(v.len()) {
+                return v.iter().map(|&v| at_stop(v)).collect();
+            }
+            v.chunks(L)
+                .flat_map(|c| {
+                    let q = at_stop_l(&std::array::from_fn(|l| c[l.min(c.len() - 1)]));
+                    q.into_iter().take(c.len())
+                })
+                .collect()
         };
         let n = px.len();
         let tgt = |q: [f64; 2]| [q[0] * rx, q[1] * ry];
@@ -533,7 +562,7 @@ impl System {
         // 光線 i の初期状態 init(i) から解き、(v, 解けなかったか, 絞りに届かなかったか) を返す
         let res = |a: &AimSol| {
             let miss = a.missed();
-            let f = a.failed(fail_tol) || !miss && !branch.holds(at_stop, a);
+            let f = a.failed(fail_tol) || !miss && !branch.holds(at_stop_n, a);
             (a.v, f, miss)
         };
         let solve = |n: usize,
@@ -572,6 +601,38 @@ impl System {
                 out
             }
         };
+        // 光線 idx の継続法（job(k) の光線をたどる）を、まとめて。結果は光線ごとに 1 本ずつと同じビット
+        let follow = |idx: &[usize], job: &(dyn Fn(usize) -> Follow + Sync)| {
+            // 途中で止まった光線は、絞りまで届かなかったもの
+            let end = |r: &trace::RayOut| match r.status.surf() {
+                Some(_) => [f64::NAN; 2],
+                None => [r.xyz[0], r.xyz[1]],
+            };
+            let lanes = !plan.is_empty() && batch::use_for(idx.len());
+            let grp = |idx: &[usize]| -> Vec<_> {
+                let jobs: Vec<Follow> = idx.iter().map(|&k| job(k)).collect();
+                if lanes {
+                    let q = |v: &[[f64; 2]; L]| {
+                        let st = v.map(|v| geom.ray(v[0], v[1]));
+                        let r = batch::trace_lanes(&plan, &st.map(|s| s.0), &st.map(|s| s.1), None);
+                        std::array::from_fn(|l| end(&r[l]))
+                    };
+                    branch.follow_many(q, &jobs, lim, 1.0 / 8.0, FRONT_DT_MIN)
+                } else {
+                    let q = |v: &[[f64; 2]; 1]| {
+                        let (p, k) = geom.ray(v[0][0], v[0][1]);
+                        [end(&batch::trace_one_plain(&plan, p, k))]
+                    };
+                    branch.follow_many(q, &jobs, lim, 1.0 / 8.0, FRONT_DT_MIN)
+                }
+            };
+            if idx.len() > L && !crate::par::sequential() {
+                let g: Vec<_> = idx.par_chunks(2 * L).map(scoped(grp)).collect();
+                g.into_iter().flatten().collect()
+            } else {
+                grp(idx)
+            }
+        };
         // 絞りの円の格子の光線の解から q → v を多項式で当てはめ、初期値と固定の逆ヤコビアンに使う（[`Self::aim_fit`]。
         // 束によらず同じ）。本数が多い束ははじめから、少ない束は近軸の初期値で解けなかった光線だけ
         let seeds_cell = std::cell::OnceCell::new();
@@ -588,7 +649,11 @@ impl System {
             let (v, d) = f.eval(q);
             let m = [d[0] / rx, d[1] / ry, d[2] / rx, d[3] / ry];
             v.iter().chain(&m).all(|x| x.is_finite()).then(|| AimStart {
-                sure: s.inside(q),
+                origin: if s.inside(q) {
+                    Origin::Near
+                } else {
+                    Origin::Unknown
+                },
                 ..AimStart::new(tgt(q), v, Some(m), [ex[i], ey[i]])
             })
         };
@@ -602,29 +667,101 @@ impl System {
                     AimStart::new(tgt([px[i], py[i]]), v0, None, v0)
                 })
         };
-        let mut out = solve(n, &init);
+        // 細かい格子では、解けた絞りの円の格子の点の近くだけを解き、残りは、下の縁を広げる解き直しに任せる（届かない点が
+        // 多く、1 点ずつ確かめると、届く点を全部解くより長くかかる）。当てはめが無ければ、その解けた格子の点から解く
+        let coarse = first
+            .as_deref()
+            .filter(|s| how == AimUse::Fit && !s.solved.is_empty());
+        // 本数の多い束でも、細かい格子の解けた点が近くに無い光線は解かない（光の届かない所。解けない光線は、反復の上限
+        // まで回るので、解ける光線より何倍も長くかかる）
+        let hd = 2.0 / (DENSE_GRID - 1) as f64;
+        let unlit = |d: &AimDense, i: usize| {
+            let near = d.grid.nearest(&d.qs, [px[i], py[i]], None);
+            near.is_none_or(|(_, dd)| dd > DARK * hd)
+        };
+        let mut dark = vec![false; n];
+        if how == AimUse::Dense {
+            if let Some(d) =
+                (first.as_deref().filter(|s| s.partial())).and_then(|s| self.aim_dense(spec, w, s))
+            {
+                dark = if n >= PAR_MIN_RAYS && !crate::par::sequential() {
+                    (0..n)
+                        .into_par_iter()
+                        .with_min_len(PAR_CHUNK)
+                        .map(scoped(|i| unlit(d, i)))
+                        .collect()
+                } else {
+                    (0..n).map(|i| unlit(d, i)).collect()
+                };
+            }
+        }
+        // 解かなかった光線は、解けなかった光線と同じに扱う
+        let some = |idx: Vec<usize>, start: &(dyn Fn(usize) -> AimStart + Sync)| {
+            let mut out = vec![([0.0; 2], true, false); n];
+            for (&i, r) in idx.iter().zip(solve(idx.len(), &|k| start(idx[k]))) {
+                out[i] = r;
+            }
+            out
+        };
+        let mut out = match coarse {
+            Some(s) => {
+                let start = |i: usize| {
+                    let q = [px[i], py[i]];
+                    match s.grid.nearest(&s.qs, q, None) {
+                        Some((m, _)) if s.fit.is_none() => {
+                            AimStart::near(tgt(q), s.solved[m].1, Origin::Near)
+                        }
+                        _ => init(i),
+                    }
+                };
+                let lit = |&i: &usize| s.nearer([px[i], py[i]], LIT);
+                some((0..n).filter(lit).collect(), &start)
+            }
+            None if dark.contains(&true) => some((0..n).filter(|&i| !dark[i]).collect(), &init),
+            None => solve(n, &init),
+        };
         // 解けなかった光線は、細かい格子の解けた光線のうち DENSE_REACH 区間以内で最も近いものを初期値に
         // ニュートン法で解き直す（束によらない初期値。瞳の帯だけの束などで、束の中に解けた隣が無い光線）
+        // 細かい格子の解けた点が近くに無い光線は、光の届かない所にあるので、ここで失敗と決める
         if how == AimUse::Dense && out.iter().any(|o| o.1 || o.2) {
             let sd = seeds();
             if let Some(d) = sd.as_deref().and_then(|sd| self.aim_dense(spec, w, sd)) {
-                let hd = 2.0 / (DENSE_GRID - 1) as f64;
-                let redo: Vec<(usize, [f64; 2])> = (0..n)
+                // 光線の番号、細かい格子の点の番号
+                let redo: Vec<(usize, usize)> = (0..n)
                     .filter(|&i| out[i].1 || out[i].2)
                     .filter_map(|i| {
-                        d.grid
-                            .nearest(&d.qs, [px[i], py[i]], None)
-                            .filter(|&(_, dd)| dd <= DENSE_REACH * hd)
-                            .map(|(k, _)| (i, d.vs[k]))
+                        if dark[i] {
+                            return None;
+                        }
+                        let near = d.grid.nearest(&d.qs, [px[i], py[i]], None);
+                        dark[i] = near.is_none_or(|(_, dd)| dd > DARK * hd);
+                        near.filter(|&(_, dd)| dd <= DENSE_REACH * hd)
+                            .map(|(m, _)| (i, m))
                     })
                     .collect();
                 let re = solve(redo.len(), &|k| {
-                    let (i, v) = redo[k];
-                    AimStart::near(tgt([px[i], py[i]]), v)
+                    let (i, m) = redo[k];
+                    AimStart::near(tgt([px[i], py[i]]), d.vs[m], Origin::Neighbor)
                 });
-                for (&(i, _), r) in redo.iter().zip(re) {
-                    if !r.1 && !r.2 {
-                        out[i] = r;
+                // 1 歩で解けない光線（光の届く縁の近く）は、下の縁を広げる解き直しに任せる
+                let check = |k: usize| -> Option<[f64; 2]> {
+                    let (v, f, miss) = re[k];
+                    let ok = !f && !miss && branch.beside(at_stop_n, d.vs[redo[k].1], v);
+                    ok.then_some(v)
+                };
+                let ok: Vec<Option<[f64; 2]>> =
+                    if redo.len() >= PAR_MIN_RAYS && !crate::par::sequential() {
+                        (0..redo.len())
+                            .into_par_iter()
+                            .with_min_len(PAR_CHUNK / L)
+                            .map(scoped(check))
+                            .collect()
+                    } else {
+                        (0..redo.len()).map(check).collect()
+                    };
+                for (&(i, _), v) in redo.iter().zip(ok) {
+                    if let Some(v) = v {
+                        out[i] = (v, false, false);
                     }
                 }
             }
@@ -633,7 +770,7 @@ impl System {
         if n < AIM_FIT_MIN && out.iter().any(|o| o.1 || o.2) {
             if let Some((s, f)) = seeds().as_ref().and_then(|s| Some((s, s.fit.as_ref()?))) {
                 let redo: Vec<(usize, AimStart)> = (0..n)
-                    .filter(|&i| out[i].1 || out[i].2)
+                    .filter(|&i| (out[i].1 || out[i].2) && !dark[i])
                     .filter_map(|i| from_fit(s, f, i).map(|a| (i, a)))
                     .collect();
                 let re = solve(redo.len(), &|k| redo[k].1);
@@ -649,7 +786,9 @@ impl System {
         // 追跡になるので、解けた領域の縁に隣り合う光線（最も近い解けた光線が、どちらかの光線の最近接の光線の間隔の 1.5 倍
         // 以内）だけを解き直し、解けた光線を足して縁を広げる。縁に届かない光線（瞳の外の届かない領域の奥）は解き直さずに
         // 失敗とする（以前は全部を解き直し、届かない光線 1 本に約 7 ms かかった）
-        let mut bad: Vec<usize> = (0..n).filter(|&i| out[i].1 || out[i].2).collect();
+        let mut bad: Vec<usize> = (0..n)
+            .filter(|&i| (out[i].1 || out[i].2) && !dark[i])
+            .collect();
         let mut good: Vec<usize> = (0..n).filter(|&i| !out[i].1 && !out[i].2).collect();
         // 1 本も解けなかった（1 本だけ・数本だけを追うときに多い）: 隣の解けた光線が無いので、主光線（瞳の中心）を解いて
         // そこから継続法で解き直す。超広角の系では、近軸の初期値から始めると絞りまで届かない縁の光線が、まとめて追えば
@@ -747,8 +886,12 @@ impl System {
                     1.0 / 8.0,
                     SEED_DT_MIN,
                 ) {
-                    Some(r) => return Some((i, r)),
-                    None => {
+                    Some(r)
+                        if branch.rooted(at_stop_n, r, tgt([px[i], py[i]]), lim, SEED_DT_MIN) =>
+                    {
+                        return Some((i, r))
+                    }
+                    _ => {
                         self.cache.aim_seed_fail.lock_ok().insert(key);
                         seed_dead.borrow_mut().insert(k);
                     }
@@ -756,7 +899,11 @@ impl System {
             }
             None
         };
-        let mut seed_left = SEED_TRIES;
+        // 細かい格子は、絞りの円の格子の解から始めるので、縁を広げた後に種から解き直さない
+        let mut seed_left = match how {
+            AimUse::Fit if !good.is_empty() => 0,
+            _ => SEED_TRIES,
+        };
         // 1 本も解けていない束は、種から 1 本解けたときだけ下の縁の解き直しをする（届かない視野・瞳の外の束で、
         // 光線ごとの最近接の距離を求めない）
         if good.is_empty() && !bad.is_empty() {
@@ -774,7 +921,10 @@ impl System {
                 all.nearest_beyond(&pts, pts[i], Some(i), DUP_GAP)
                     .map_or(0.0, |x| x.1)
             };
-            let gap: Vec<f64> = if n >= PAR_MIN_RAYS && !crate::par::sequential() {
+            let gap: Vec<f64> = if how == AimUse::Fit {
+                // 細かい格子は等間隔
+                vec![2.0 / (DENSE_GRID - 1) as f64; n]
+            } else if n >= PAR_MIN_RAYS && !crate::par::sequential() {
                 (0..n)
                     .into_par_iter()
                     .with_min_len(PAR_CHUNK)
@@ -827,37 +977,44 @@ impl System {
                 // ほとんどはこれで解ける）。解けなければ隣から目標を少しずつ動かす継続法で
                 let quick = solve(front.len(), &|k| {
                     let (i, j) = front[k];
-                    AimStart::near(tgt(pts[i]), out[j].0)
+                    AimStart::near(tgt(pts[i]), out[j].0, Origin::Neighbor)
                 });
-                let redo = |k: usize| -> Option<[f64; 2]> {
+                let walk: Vec<usize> = (0..front.len())
+                    .filter(|&k| (quick[k].1 || quick[k].2) && state[front[k].0] != 2)
+                    .collect();
+                // 細かい格子は初期値にするだけなので、隣から 1 歩で解けない点は解かない（束の光線は下で隣からたどる。光の届く縁の
+                // 外の点を全部たどると、格子を解く時間の半分近くになる）
+                let walk = if how == AimUse::Fit { Vec::new() } else { walk };
+                let walked = follow(&walk, &|k| {
+                    let (i, j) = front[k];
+                    Follow {
+                        v0: out[j].0,
+                        t0: tgt(pts[j]),
+                        t1: tgt(pts[i]),
+                    }
+                });
+                // 着いた光線が、折り返しを飛び越したものや、別の枝を回って来たものでないか
+                let check = |k: usize| -> Option<[f64; 2]> {
                     let (i, j) = front[k];
                     let (v, f, miss) = quick[k];
-                    if !f && !miss {
-                        return Some(v);
-                    }
-                    if state[i] == 2 {
-                        return None;
-                    }
-                    self.aim_follow(
-                        spec,
-                        w,
-                        out[j].0,
-                        tgt([px[j], py[j]]),
-                        tgt([px[i], py[i]]),
-                        &branch,
-                        1.0 / 8.0,
-                        FRONT_DT_MIN,
-                    )
+                    let v = if f || miss {
+                        walked[walk.binary_search(&k).ok()?].ok()?
+                    } else {
+                        v
+                    };
+                    let ok = branch.beside(at_stop_n, out[j].0, v)
+                        && branch.rooted(at_stop_n, v, tgt(pts[i]), lim, FRONT_DT_MIN);
+                    ok.then_some(v)
                 };
                 // 光線ごとに独立なので結果はスレッド数によらず同じビット
                 let re: Vec<Option<[f64; 2]>> = if front.len() > 1 && !crate::par::sequential() {
                     (0..front.len())
                         .into_par_iter()
                         .with_min_len(1)
-                        .map(scoped(redo))
+                        .map(scoped(check))
                         .collect()
                 } else {
-                    (0..front.len()).map(redo).collect()
+                    (0..front.len()).map(check).collect()
                 };
                 let mut new = Vec::new();
                 for (&(i, _), r) in front.iter().zip(re) {
@@ -907,10 +1064,11 @@ impl System {
                 cand = next;
             }
         }
-        for (i, (v, f, _)) in out.into_iter().enumerate() {
+        for (i, &(v, f, _)) in out.iter().enumerate() {
             fail[i] = f;
             (ex[i], ey[i]) = if f { (0.0, 0.0) } else { (v[0], v[1]) };
         }
+        out.iter().map(|o| !o.1 && !o.2).collect()
     }
 
     /// 主光線（絞りの中心を通る光線）の入射瞳の座標を、物体（視野の角度・物点）を軸上から少しずつ動かす継続法で解く。

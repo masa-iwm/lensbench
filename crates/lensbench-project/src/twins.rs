@@ -228,6 +228,13 @@ pub(crate) fn name_blocks(
     auto: &BTreeSet<&str>,
 ) -> lensbench_core::Result<Vec<Pickup>> {
     use lensbench_core::param::{Param, ParamName};
+    let mut stops = Vec::new();
+    stop_ids(blocks, &mut stops);
+    // 絞りのブロックを 2 回以上通る系では、下で絞りの面の半直径を比べる
+    let first = |o: &SurfOrigin, id: &String| o.blocks.first().is_some_and(|b| b == id);
+    if (stops.iter()).any(|id| map.iter().filter(|o| first(o, id)).count() > 1) {
+        s.settle_semi();
+    }
     let mut names: Vec<ParamName> = Vec::new();
     let mut add = Vec::new();
     let sf = &s.prescription().surfaces;
@@ -291,12 +298,8 @@ pub(crate) fn name_blocks(
         }
     }
     // 絞りのブロックの最初の面
-    let mut stops = Vec::new();
-    stop_ids(blocks, &mut stops);
     for id in stops {
-        let at: Vec<usize> = (0..map.len())
-            .filter(|&j| map[j].blocks.first().is_some_and(|b| *b == id))
-            .collect();
+        let at: Vec<usize> = (0..map.len()).filter(|&j| first(&map[j], &id)).collect();
         let Some(&j) = at.first() else { continue };
         // 戻りの同じ絞りの面の半直径も
         for &k in &at[1..] {
