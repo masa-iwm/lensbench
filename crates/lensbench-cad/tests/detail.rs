@@ -51,6 +51,27 @@ fn every_face_is_drawn_with_its_area() {
     assert!((0.8..1.0).contains(&(got.1 / ball)), "{got:?} {ball}");
 }
 
+/// 外の境が無く穴が 1 つだけの球の面（先を平らに落としたボール）は、穴の側の帽子でなく、残りの球が出る
+#[test]
+fn a_ball_with_a_flat_is_drawn_as_the_ball() {
+    // 半径 2 の球を、中心から 1.2 の平面（軸の向きは球の軸と直交）で落とした残り
+    let ball = "#901=CARTESIAN_POINT('',(0.,0.,30.));\n#902=DIRECTION('',(0.,0.,1.));\n\
+#903=DIRECTION('',(1.,0.,0.));\n#904=AXIS2_PLACEMENT_3D('',#901,#902,#903);\n\
+#905=SPHERICAL_SURFACE('',#904,2.);\n#906=CARTESIAN_POINT('',(1.2,0.,30.));\n\
+#907=AXIS2_PLACEMENT_3D('',#906,#903,#902);\n#908=CIRCLE('',#907,1.6);\n\
+#909=CARTESIAN_POINT('',(1.2,0.,31.6));\n#910=VERTEX_POINT('',#909);\n\
+#911=EDGE_CURVE('',#910,#910,#908,.T.);\n#912=ORIENTED_EDGE('',*,*,#911,.F.);\n\
+#913=EDGE_LOOP('',(#912));\n#914=FACE_BOUND('',#913,.T.);\n\
+#915=ADVANCED_FACE('',(#914),#905,.T.);\n#916=OPEN_SHELL('',(#915));\n\
+#917=SHELL_BASED_SURFACE_MODEL('',(#916));\n";
+    let end = TUBE_BALL.rfind("ENDSEC;").unwrap();
+    let text = format!("{}{ball}{}", &TUBE_BALL[..end], &TUBE_BALL[end..]);
+    let got = area(&tris_of(&text)) - area(&tris_of(TUBE_BALL));
+    let want = 2.0 * PI * 2.0 * (2.0 + 1.2);
+    // 帽子なら 2π・2・0.8 = 10
+    assert!((0.9..1.0).contains(&(got / want)), "{got} {want}");
+}
+
 /// 円筒の面の境が 2 つ・3 つ（両端の円と、横の四角い窓）あるとき、窓を塞がず、縁の外にも出ない。窓が面の継ぎ目
 /// （角度 0）をまたいでも同じ
 #[test]
