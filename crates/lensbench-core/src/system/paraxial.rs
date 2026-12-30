@@ -328,8 +328,19 @@ impl System {
         }
     }
 
-    /// 座標ブレークや面の傾き偏心が面を軸から動かしていなければ true
+    /// 座標ブレークや面の傾き偏心が面を軸から動かしていなければ true。Zernike・Grid Sag・Odd Asphere・Tilted・Irregular の
+    /// 面のある系は回転対称とみない（瞳は実光線で求める。OpticStudio と同じ。自作の系で、近軸の瞳にすると EXPD・OPDC の
+    /// OpticStudio との差が大きくなった）
     pub fn symmetric(&self) -> bool {
+        self.coaxial()
+            && self
+                .surfaces
+                .iter()
+                .all(|d| d.ignore || !d.shape().is_freeform())
+    }
+
+    /// どの面も軸から動いていないか（[`System::symmetric`] から面の形の条件を除いたもの）
+    pub(crate) fn coaxial(&self) -> bool {
         for d in &self.surfaces {
             if d.ignore {
                 continue;
@@ -340,11 +351,7 @@ impl System {
             if d.before.is_some() || matches!(d.after, After::Tilt(_)) {
                 return false;
             }
-            // Zernike・Grid Sag・Odd Asphere・Tilted・Irregular の面は回転対称とみない（瞳は実光線で求める。OpticStudio と
-            // 同じ。自作の系で、近軸の瞳にすると EXPD・OPDC の OpticStudio との差が大きくなった）
-            if d.shape().is_freeform() {
-                return false;
-            }
+            // GRIN の公差の項・Gradient 9 の形の傾き、回転対称でない回折の位相
             if d.asymmetric_medium_or_phase() {
                 return false;
             }

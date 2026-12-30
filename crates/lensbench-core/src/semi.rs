@@ -1,8 +1,8 @@
 //! 自動の半直径: 全視野・全波長の、像面まで届く光線（途中で止まる光線のすぐ隣は除く）が面を通る高さの最大から求める。
 //!
 //! 瞳の縁だけでなく中も見る。強い非球面・球面収差の大きい所では、瞳の途中の光線のほうが外を通る。
-//! - 回転対称な系の、ケラレ係数の無い視野: 視野の向きの直径の上の 32 本（軸上は片側 16 本）。面の上の高さ
-//!   √(x²+y²) は子午面で最大になるとみる
+//! - 回転対称な系（Odd Asphere の面も対称とみる）の、ケラレ係数の無い視野: 視野の向きの直径の上の 32 本（軸上は片側 16 本）と、
+//!   軸外では瞳の縁の片側の 16 本。絞りから離れた面では、縁の斜めの光線が子午面の光線より外を通ることがある
 //! - ほかの視野と、円筒・トロイダル面などのある系: 瞳の全面の 64 本（視野の向きから 22.5° おきに 4 本ずつ）
 //!
 //! 刻みは縁に近いほど細かい。途中で当たらない・全反射する・エイミングで解けない光線と、その光線から瞳座標で
@@ -76,14 +76,18 @@ impl System {
     /// 面ごとの、全視野・全波長の光線が通る高さ（面の局所座標の √(x²+y²)）の最大（数える光線は[モジュール](self)の説明）。
     /// 物体面は有限なら物点の高さ、無限遠なら 0。どの光線も届かない面は None
     pub fn ray_heights(&self) -> Vec<Option<f64>> {
-        // symmetric() は円筒・トロイダル・利用者定義の面があっても true（近軸は YZ 面で求める）。ここでは x 方向の高さも要る
-        let sym = self.symmetric()
+        // 瞳は視野の向きの直径と縁の片側だけ見てよいか。symmetric() と違い、回転対称な Odd Asphere の面は対称とみて、円筒・トロイダルの面
+        // （近軸は YZ 面で求めるので symmetric() は true）は x の向きの高さも見る
+        let sym = self.coaxial()
             && self.surfaces.iter().all(|d| {
+                let shape = d.shape();
+                let odd = matches!(shape, crate::shape::Shape::OddAsphere { .. });
                 d.ignore
-                    || !matches!(
-                        d.typ(),
-                        SurfType::Toroidal | SurfType::CylFresnel | SurfType::User
-                    )
+                    || (odd || !shape.is_freeform())
+                        && !matches!(
+                            d.typ(),
+                            SurfType::Toroidal | SurfType::CylFresnel | SurfType::User
+                        )
             });
         let jobs: Vec<(usize, usize)> = (0..self.fields.len())
             .flat_map(|i| (0..self.wavelengths.len()).map(move |w| (i, w)))
@@ -106,15 +110,9 @@ impl System {
                     beam.q.extend(q);
                 }
             };
-            let (spokes, n) = self.semi_spokes(i, sym);
-            // 外ほど細かい刻み（一番外を通る光線は縁の近くに多い）
-            let grid = spokes.iter().flat_map(|u| {
-                (1..=n).map(move |k| {
-                    let r = (std::f64::consts::FRAC_PI_2 * k as f64 / n as f64).sin();
-                    [u[0] * r, u[1] * r]
-                })
-            });
-            run(&mut beam, grid.collect());
+            let lines = self.semi_lines(i, sym);
+            let n = lines[0].1.len();
+            run(&mut beam, lines.iter().flat_map(|l| l.1.clone()).collect());
             // 光線が止まり始める所と、その隣の届く側（MARGIN だけ離れた光線が入る）は、刻みの 1/9 まで細かく見直す
             let mut fine = Vec::new();
             for b in (1..beam.q.len()).filter(|b| b % n != 0) {
@@ -130,9 +128,9 @@ impl System {
                 };
                 split(beam.q[b - 1], beam.q[b]);
                 if inner {
-                    // 向きの最初の光線の内側は瞳の中心
                     let first = (b - 1) % n == 0;
-                    split(if first { [0.0; 2] } else { beam.q[b - 2] }, beam.q[b - 1]);
+                    let before = if first { lines[b / n].0 } else { beam.q[b - 2] };
+                    split(before, beam.q[b - 1]);
                 } else if (b + 1) % n != 0 {
                     split(beam.q[b], beam.q[b + 1]);
                 }
@@ -166,9 +164,10 @@ impl System {
         h
     }
 
-    /// 自動の半直径を求める光線を並べる、瞳の中心からの向きと、向きごとの本数（視野 i）。
+    /// 自動の半直径を求める光線（視野 i）。線ごとの、手前の点（並べない）と並べる点で、点の数はどの線も同じ。
     /// 本数の合計はまとめ追跡の組（16 本）の倍数にする
-    fn semi_spokes(&self, i: usize, sym: bool) -> (Vec<[f64; 2]>, usize) {
+    fn semi_lines(&self, i: usize, sym: bool) -> Vec<([f64; 2], Vec<[f64; 2]>)> {
+        use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, PI};
         let f = &self.fields[i];
         // 視野の向き。視野の値 (x, y) の向き（矩形の正規化でも正規化視野 (hx, hy) ではない）
         let r = f.x.hypot(f.y);
@@ -177,20 +176,29 @@ impl System {
         } else {
             [0.0, 1.0]
         };
+        // 視野の向きから角度 a の向き
+        let turn = |a: f64| {
+            let (s, c) = a.sin_cos();
+            [u[0] * c + u[1] * s, u[1] * c - u[0] * s]
+        };
+        // 瞳の中心からの線。外ほど細かい刻み（一番外を通る光線は縁の近くに多い）
+        let spoke = |u: [f64; 2], n: u32| {
+            let at = |k: u32| (FRAC_PI_2 * f64::from(k) / f64::from(n)).sin();
+            ([0.0; 2], (1..=n).map(|k| u.map(|v| v * at(k))).collect())
+        };
         let vig = [f.vdx, f.vdy, f.vcx, f.vcy, f.van];
         if !sym || vig.iter().any(|&v| v != 0.0) {
             // 視野の向きから 22.5° おき
-            let v = (0..16)
-                .map(|k| (std::f64::consts::FRAC_PI_8 * f64::from(k)).sin_cos())
-                .map(|(s, c)| [u[0] * c + u[1] * s, u[1] * c - u[0] * s])
+            return (0..16)
+                .map(|k| spoke(turn(FRAC_PI_8 * f64::from(k)), 4))
                 .collect();
-            return (v, 4);
         }
-        if r > 0.0 {
-            (vec![u, [-u[0], -u[1]]], 16)
-        } else {
-            (vec![u], 16)
+        if r == 0.0 {
+            return vec![spoke(u, 16)];
         }
+        // 縁の片側（もう片側は左右対称）
+        let rim = (0..16).map(|k| turn(PI * (f64::from(k) + 0.5) / 16.0));
+        vec![spoke(u, 16), spoke([-u[0], -u[1]], 16), (u, rim.collect())]
     }
 
     /// 自動の半直径が追跡に効くか: 自動の面に浮動開口がある（ける）、Irregular の面（半直径で正規化）、

@@ -274,8 +274,33 @@ fn covers_the_rays_that_reach_the_image() {
     assert!((none.surfaces[1].semi - 2.0).abs() < 1e-9);
 }
 
+/// 回転対称な Odd Asphere の面があっても、球面だけの系と同じ細かさで光線を見る（回帰。瞳の全面の 64 本では半径方向が
+/// 4 本しか無く、瞳の途中の光線が一番外を通る面が小さくなった）
 #[test]
-fn covers_the_whole_pupil_without_rotational_symmetry() {
+fn odd_aspheres_are_sampled_as_finely_as_spheres() {
+    let surfs = [
+        (0.0, 2.0, 1.0),
+        (15.0, 8.0, 1.6),
+        (0.0, 12.0, 1.0),
+        (0.0, 4.0, 1.0),
+        (0.0, 4.0, 1.0),
+    ];
+    let sphere = small(20.0, &[0.0, 3.0], &surfs);
+    let mut odd = sphere.clone();
+    let ty = lensbench_core::edit::SurfValue::Text("ODDASPHE".into());
+    odd.set_surface_fields(2, &[("type".into(), ty)]).unwrap();
+    for (j, (a, b)) in sphere.surfaces.iter().zip(&odd.surfaces).enumerate() {
+        assert!(
+            (a.semi - b.semi).abs() < 1e-9,
+            "面 {j}: {} {}",
+            a.semi,
+            b.semi
+        );
+    }
+}
+
+#[test]
+fn covers_the_whole_pupil() {
     // 円筒・トロイダル面は x と y で曲がり方が違い、視野の向き（軸上は +y）の光線だけでは足りない。
     // ケラレ係数のある斜めの視野は、視野の向きの縁の光線が一番外を通る
     let gauss = |n: &str| {
@@ -303,6 +328,13 @@ fn covers_the_whole_pupil_without_rotational_symmetry() {
         .map(gauss)
         .into();
     systems.push(("oblique".into(), oblique));
+    // 絞りから離れた面では、縁の斜めの光線が子午面の光線より外を通る（像面で 7.7 %）
+    let rim = small(
+        18.0,
+        &[30.0],
+        &[(0.0, 2.0, 1.0), (-30.0, 12.0, 1.7), (-15.0, 20.0, 1.0)],
+    );
+    systems.push(("rim".into(), rim));
     for (name, s) in &systems {
         let mut h = vec![0.0f64; s.surfaces.len()];
         for i in 0..s.fields.len() {
