@@ -1,12 +1,15 @@
-//! 自動の半直径: 全視野・全波長の、像面まで届く光線が面を通る高さの最大から半直径を求める。
+//! 自動の半直径: 全視野・全波長の、像面まで届く光線（途中で止まる光線のすぐ隣は除く）が面を通る高さの最大から求める。
 //!
 //! 瞳の縁だけでなく中も見る。強い非球面・球面収差の大きい所では、瞳の途中の光線のほうが外を通る。
 //! - 回転対称な系の、ケラレ係数の無い視野: 視野の向きの直径の上の 32 本（軸上は片側 16 本）。面の上の高さ
 //!   √(x²+y²) は子午面で最大になるとみる
 //! - ほかの視野と、円筒・トロイダル面などのある系: 瞳の全面の 64 本（視野の向きから 22.5° おきに 4 本ずつ）
 //!
-//! 刻みは縁に近いほど細かい。途中で当たらない・全反射する・エイミングで解けない光線は数えず、光線が止まり始める所は
-//! 刻みを 1/9 にして見直す。像面まで届く光線が 1 本もない面だけは、その面まで届いた光線の高さにする。
+//! 刻みは縁に近いほど細かい。途中で当たらない・全反射する・エイミングで解けない光線と、その光線から瞳座標で
+//! [`MARGIN`] 以内の光線は数えない。全反射などの境のすぐ内側の光線は、像面まで届いても大きく曲がって面の遠くを通り、
+//! 光束の大きさを表さない（高次の非球面が大きく外れた先に当たることもある）。境の前後は刻みを 1/9 にして見る。
+//! 数える光線の無い視野（波長ごと）は像面まで届く光線を全部数え、像面まで届く光線が 1 本もない面は、その面まで届いた
+//! 光線の高さにする。
 //! 物体面は有限なら物点の高さ。ケラレ係数をかけた瞳で追い、開口ではけらない（けられても追跡を続ける）。
 //!
 //! OpticStudio の自動（Fast Semi-Diameters がオン）は瞳の縁の 2 本か 8 本だけを見る（光線が止まるときは、像面まで届くまで
@@ -16,6 +19,42 @@ use crate::surface::{Aperture, SurfType};
 use crate::system::{Batch, FieldSel};
 use crate::trace::RayStatus;
 use crate::System;
+
+/// 途中で止まる光線から、瞳座標でこの距離以内の光線は数えない（OpticStudio が縁の光線を内へ下げる刻みと同じ）
+const MARGIN: f64 = 0.05;
+
+/// 1 つの視野・波長で追った光線
+#[derive(Default)]
+struct Beam {
+    /// 瞳座標
+    q: Vec<[f64; 2]>,
+    status: Vec<RayStatus>,
+    /// 光線ごとの、物点と（無視しない）面の高さ。1 本に 1 + 面の数
+    h: Vec<f64>,
+}
+
+impl Beam {
+    /// 数える光線の番号と、像面まで届いたか。届く光線は、止まる光線から離れた光線だけ（1 本も無ければ全部）
+    fn counted(&self) -> Vec<(usize, bool)> {
+        let all = || self.q.iter().zip(&self.status).enumerate();
+        let stopped: Vec<[f64; 2]> = all()
+            .filter(|(_, (_, s))| !s.is_ok())
+            .map(|(_, (q, _))| *q)
+            .collect();
+        let clear = |q: &[f64; 2]| {
+            stopped
+                .iter()
+                .all(|b| (q[0] - b[0]).hypot(q[1] - b[1]) > MARGIN)
+        };
+        let any = all().any(|(_, (q, s))| s.is_ok() && clear(q));
+        all()
+            // 解けていない光線は数えない
+            .filter(|(_, (_, s))| !matches!(s, RayStatus::AimFailed { .. }))
+            .filter(|(_, (q, s))| !s.is_ok() || !any || clear(q))
+            .map(|(k, (_, s))| (k, s.is_ok()))
+            .collect()
+    }
+}
 
 /// 面ごとの高さの最大
 struct Heights(Vec<Option<f64>>);
@@ -31,18 +70,10 @@ impl Heights {
             *e = e.max(v);
         }
     }
-
-    fn merge(&mut self, o: &Heights) {
-        for (j, v) in o.0.iter().enumerate() {
-            if let Some(v) = v {
-                self.up(j, *v);
-            }
-        }
-    }
 }
 
 impl System {
-    /// 面ごとの、全視野・全波長の像面まで届く光線が通る高さ（面の局所座標の √(x²+y²)）の最大（取り方は[モジュール](self)の説明）。
+    /// 面ごとの、全視野・全波長の光線が通る高さ（面の局所座標の √(x²+y²)）の最大（数える光線は[モジュール](self)の説明）。
     /// 物体面は有限なら物点の高さ、無限遠なら 0。どの光線も届かない面は None
     pub fn ray_heights(&self) -> Vec<Option<f64>> {
         // symmetric() は円筒・トロイダル・利用者定義の面があっても true（近軸は YZ 面で求める）。ここでは x 方向の高さも要る
@@ -61,66 +92,71 @@ impl System {
             .filter(|&j| !self.surfaces[j].ignore)
             .collect();
         let infinite = self.infinite();
-        // 視野の光束ごとの [像面まで届いた光線, 途中で止まった光線] の高さの最大
         let one = |&(i, w): &(usize, usize)| {
-            let mut h = [Heights::new(self), Heights::new(self)];
-            // 光線ごとに、像面まで届いたか。追えない視野は空
-            let mut run = |px: &[f64], py: &[f64]| -> Vec<bool> {
-                let mut ok = Vec::with_capacity(px.len());
-                let r = self.trace_heights(FieldSel::Index(i), px, py, w, |_, status, h0, v| {
-                    ok.push(status.is_ok());
-                    // 解けていない光線は、どちらにも入れない
-                    if matches!(status, RayStatus::AimFailed { .. }) {
-                        return;
-                    }
-                    let g = &mut h[usize::from(!status.is_ok())];
-                    if !infinite {
-                        g.up(0, h0);
-                    }
-                    for (&j, v) in surf.iter().zip(v) {
-                        g.up(j, v);
-                    }
+            let mut beam = Beam::default();
+            // 追えない視野は空のまま
+            let run = |beam: &mut Beam, q: Vec<[f64; 2]>| {
+                let (px, py): (Vec<f64>, Vec<f64>) = q.iter().map(|q| (q[0], q[1])).unzip();
+                let r = self.trace_heights(FieldSel::Index(i), &px, &py, w, |_, st, h0, v| {
+                    beam.status.push(st);
+                    beam.h.push(h0);
+                    beam.h.extend(v);
                 });
-                if r.is_err() {
-                    ok.clear();
+                if r.is_ok() {
+                    beam.q.extend(q);
                 }
-                ok
             };
             let (spokes, n) = self.semi_spokes(i, sym);
-            let (mut px, mut py) = (Vec::new(), Vec::new());
             // 外ほど細かい刻み（一番外を通る光線は縁の近くに多い）
-            for u in &spokes {
-                for k in 1..=n {
+            let grid = spokes.iter().flat_map(|u| {
+                (1..=n).map(move |k| {
                     let r = (std::f64::consts::FRAC_PI_2 * k as f64 / n as f64).sin();
-                    px.push(u[0] * r);
-                    py.push(u[1] * r);
+                    [u[0] * r, u[1] * r]
+                })
+            });
+            run(&mut beam, grid.collect());
+            // 光線が止まり始める所と、その隣の届く側（MARGIN だけ離れた光線が入る）は、刻みの 1/9 まで細かく見直す
+            let mut fine = Vec::new();
+            for b in (1..beam.q.len()).filter(|b| b % n != 0) {
+                let (inner, outer) = (beam.status[b - 1].is_ok(), beam.status[b].is_ok());
+                if inner == outer {
+                    continue;
                 }
-            }
-            let ok = run(&px, &py);
-            // 光線が止まり始める所は、刻みの 1/9 まで細かく見直す
-            let (mut fx, mut fy) = (Vec::new(), Vec::new());
-            for b in (1..ok.len()).filter(|b| b % n != 0) {
-                let a = b - 1;
-                if ok[a] != ok[b] {
-                    for m in 1..9 {
+                let mut split = |p: [f64; 2], q: [f64; 2]| {
+                    fine.extend((1..9).map(|m| {
                         let f = f64::from(m) / 9.0;
-                        fx.push(px[a] + (px[b] - px[a]) * f);
-                        fy.push(py[a] + (py[b] - py[a]) * f);
-                    }
+                        [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]
+                    }));
+                };
+                split(beam.q[b - 1], beam.q[b]);
+                if inner {
+                    // 向きの最初の光線の内側は瞳の中心
+                    let first = (b - 1) % n == 0;
+                    split(if first { [0.0; 2] } else { beam.q[b - 2] }, beam.q[b - 1]);
+                } else if (b + 1) % n != 0 {
+                    split(beam.q[b], beam.q[b + 1]);
                 }
             }
-            if !fx.is_empty() {
-                run(&fx, &fy);
+            if !fine.is_empty() {
+                run(&mut beam, fine);
             }
-            h
+            beam
         };
-        let mut all = [Heights::new(self), Heights::new(self)];
-        for h in crate::par::map(&jobs, one) {
-            for (a, b) in all.iter_mut().zip(&h) {
-                a.merge(b);
+        let beams = crate::par::map(&jobs, one);
+        // 像面まで届いた光線と、途中で止まった光線
+        let [mut good, mut stopped] = [(); 2].map(|()| Heights::new(self));
+        for b in &beams {
+            for (k, ok) in b.counted() {
+                let v = &b.h[k * (surf.len() + 1)..][..surf.len() + 1];
+                let g = if ok { &mut good } else { &mut stopped };
+                if !infinite {
+                    g.up(0, v[0]);
+                }
+                for (&j, &v) in surf.iter().zip(&v[1..]) {
+                    g.up(j, v);
+                }
             }
         }
-        let [good, stopped] = all;
         let mut h: Vec<Option<f64>> = (good.0.into_iter().zip(stopped.0))
             .map(|(g, s)| g.or(s))
             .collect();

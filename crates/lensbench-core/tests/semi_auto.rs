@@ -165,8 +165,8 @@ fn small(epd: f64, fields: &[f64], surfs: &[(f64, f64, f64)]) -> System {
     .unwrap()
 }
 
-/// 子午面を 2 n + 1 本で追い、像面まで届いた光線の面ごとの高さの最大
-fn fan(s: &System, n: i32) -> Vec<f64> {
+/// 子午面を 2 n + 1 本で追い、像面まで届いて、止まる光線から瞳座標で margin より離れた光線の、面ごとの高さの最大
+fn fan(s: &System, n: i32, margin: f64) -> Vec<f64> {
     let py: Vec<f64> = (-n..=n).map(|k| f64::from(k) / f64::from(n)).collect();
     let px = vec![0.0; py.len()];
     let mut h = vec![0.0f64; s.surfaces.len()];
@@ -174,11 +174,21 @@ fn fan(s: &System, n: i32) -> Vec<f64> {
         let t = s
             .try_trace(FieldSel::Index(i), &px, &py, None, None, RecSel::All)
             .unwrap();
+        // 止まる光線の並び（py の昇順）
+        let stopped: Vec<f64> = (py.iter().zip(&t.rays))
+            .filter(|(_, r)| !r.status.is_ok())
+            .map(|(p, _)| *p)
+            .collect();
+        let keep: Vec<bool> = (py.iter().zip(&t.rays))
+            .map(|(p, r)| {
+                let k = stopped.partition_point(|b| b < p);
+                let near = stopped[k.saturating_sub(1)..].iter().take(2);
+                r.status.is_ok() && near.fold(9.0f64, |d, b| d.min((b - p).abs())) > margin
+            })
+            .collect();
         for r in &t.rec {
-            for (q, ray) in r.xyz.iter().zip(&t.rays) {
-                if ray.status.is_ok() {
-                    h[r.surf] = h[r.surf].max(q[0].hypot(q[1]));
-                }
+            for (q, _) in r.xyz.iter().zip(&keep).filter(|(_, k)| **k) {
+                h[r.surf] = h[r.surf].max(q[0].hypot(q[1]));
             }
         }
     }
@@ -242,8 +252,9 @@ fn covers_the_rays_that_reach_the_image() {
         ("tir", &tir),
         ("field", &field),
     ] {
-        // 0.05 刻みの光線は 1 % 以内で全部入り、細かく追った最大を超えない
-        let (lo, hi) = (fan(s, 20), fan(s, 20000));
+        // 止まる光線の隣（瞳座標 0.05 以内）は数えない。すぐ隣の光線は大きく曲がり、tir の像面では 14.9 mm まで届く。
+        // 境は 0.011 の刻みで探すので、その分だけ幅を持たせて比べる
+        let (lo, hi) = (fan(s, 2000, 0.062), fan(s, 20000, 0.038));
         for j in 1..s.surfaces.len() {
             let v = s.surfaces[j].semi;
             assert!(
