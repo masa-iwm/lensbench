@@ -14,6 +14,8 @@ use lensbench_project::{Block, OffMode};
 #[derive(Default)]
 pub struct DocView {
     pub rows: Vec<Row>,
+    /// 当てた状態（光束を当てたらその光束の状態。基本の値なら None）
+    pub state: Option<String>,
     labels: Vec<String>,
     kinds: Vec<ElemKind>,
     /// ロックした行・位置もロックした行（`gui.view`）
@@ -215,6 +217,7 @@ impl DocView {
             }
         }
         DocView {
+            state: state.map(str::to_owned),
             wheres: rows
                 .iter()
                 .map(|r| scan.wheres.get(&r.id).cloned().unwrap_or_default())

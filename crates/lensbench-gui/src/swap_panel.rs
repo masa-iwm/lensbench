@@ -17,6 +17,7 @@ use lensbench_gui_base::i18n::tr;
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use lensbench_gui_model::run_set::names::{self, Set};
+use lensbench_gui_model::run_set::opt::sheets::StateList;
 use lensbench_gui_model::run_set::swap::doc::Cands;
 use lensbench_gui_model::run_set::swap::sheets::VarSheet;
 use lensbench_gui_model::run_set::swap::{
@@ -62,7 +63,7 @@ pub(crate) fn terms_table(
     terms_ui(
         ui,
         "swap",
-        (&mut p.terms, sys, p.states.clone()),
+        (&mut p.terms, sys, StateList::Names(&mut p.states)),
         &mut p.new_term,
         &mut st.terms,
         None,

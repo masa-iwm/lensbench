@@ -129,8 +129,68 @@ fn ranges_after_a_mirror_are_in_the_direction_of_light() {
     assert!((x - free).abs() < 1e-6 && x > 60.0, "{x} {free}");
     assert!(r.result.merit < 0.1 * r.result.merit0);
     assert!(notes.is_empty(), "{notes:?}");
-    let x = run(single(true, 8.0, lens), "bfl.t=10:62").1;
+    let (_, x, notes) = run(single(true, 8.0, lens), "bfl.t=10:62");
     assert!((x - 62.0).abs() < 1e-9, "{x}");
+    // 端で止まった変数を、書いた向きの値で知らせる
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with("bfl.t = 62: stopped at the end of the range"));
+}
+
+/// 今の値が 0 の間隔は、下限を書かないと 0 で止まり、それを知らせる。下限を負に書けば先へ動き、知らせは出ない
+#[test]
+fn a_gap_that_stops_at_zero_is_told() {
+    let s = || single(false, 4.0, (-40.0, 6.0, 0.0));
+    let op = |lo: Option<f64>| {
+        let v = VarSpec::Full {
+            name: "bfl.t".into(),
+            lo,
+            hi: None,
+            configs: None,
+        };
+        OptimizeParams {
+            vars: vec![v],
+            ..Default::default()
+        }
+    };
+    let told = |lo: Option<f64>| {
+        let op = op(lo);
+        let (p, _) = op.problem(vec![s()]).unwrap();
+        let r = op.run(&p).unwrap();
+        (r.x[0], r.notes(&p, &op.var_names(&p)))
+    };
+    let (x, notes) = told(None);
+    assert_eq!(x, 0.0);
+    assert!(
+        notes.iter().any(|n| n.starts_with("bfl.t = 0: stopped at")),
+        "{notes:?}"
+    );
+    let (x, notes) = told(Some(-500.0));
+    assert!(x < -10.0 && notes.is_empty(), "{x} {notes:?}");
+}
+
+/// 端にあっても、評価だけ（反復 0）のとき・評価関数に効かない変数・端がちょうど良い値のときは、止まったと言わない
+#[test]
+fn a_variable_resting_at_its_end_is_not_told() {
+    let lens = (40.0, 6.0, 60.0);
+    let notes = |s: lensbench_core::System, vars: &[&str], iters: usize| {
+        let op = OptimizeParams {
+            vars: vars.iter().map(|v| VarSpec::from(*v)).collect(),
+            iters,
+            ..Default::default()
+        };
+        let (p, _) = op.problem(vec![s]).unwrap();
+        op.run(&p).unwrap().notes(&p, &op.var_names(&p))
+    };
+    let s = || single(false, 8.0, lens);
+    let told = |v: &[String]| v.iter().any(|n| n.contains("stopped at the end"));
+    assert!(told(&notes(s(), &["bfl.t=10:62"], 20)));
+    assert!(!told(&notes(s(), &["bfl.t=10:60"], 0)));
+    // 平行光の中の間隔 g（20 mm）
+    let v = notes(s(), &["bfl.t=10:500", "g.t=20:30"], 20);
+    assert!(!told(&v), "{v:?}");
+    let best = run(s(), "bfl.t").1;
+    let v = notes(s(), &[&format!("bfl.t=10:{best}")], 20);
+    assert!(!told(&v), "{v:?}");
 }
 
 /// ズーム軌跡の変数の範囲も、最適化と同じ向きの値で効く。下限を書かなければ 0 で止まり、書けば負にもなる

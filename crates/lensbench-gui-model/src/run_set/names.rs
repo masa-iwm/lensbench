@@ -43,15 +43,23 @@ pub struct Sys {
     pub moves: Vec<(String, bool, bool)>,
     /// 文書の状態の名前（並びの順）
     pub states: Vec<String>,
+    /// 今見ている状態（基本の値を見ていれば None）
+    pub shown: Option<String>,
 }
 
 impl Sys {
-    /// 設定の状態の欄 `list`（名前の並びか `all`）が並べる状態の名前。並べていなければ空
+    /// 設定の状態の欄 `list`（名前の並びか `all`）が並べる状態の名前。並べていなければ空。番号で並べた所は、その番号の状態
     pub fn listed(&self, list: &str) -> Vec<String> {
+        let name = |t: &str| {
+            let n = || t.parse::<usize>().ok()?.checked_sub(1);
+            let of = |s: &&String| *s == t;
+            let s = (self.states.iter().find(of)).or_else(|| self.states.get(n()?));
+            s.map_or(t, String::as_str).to_owned()
+        };
         match Configs::text(list) {
             Configs::One => Vec::new(),
             Configs::All => self.states.clone(),
-            Configs::Named(v) => v.into_iter().map(str::to_owned).collect(),
+            Configs::Named(v) => v.into_iter().map(name).collect(),
         }
     }
 

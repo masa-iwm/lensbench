@@ -1102,6 +1102,48 @@ fn flow_retyped_states_keep_the_states_of_the_rows() {
     assert_eq!((&*o.vars[0].configs, &*o.terms[0].config), ("1", "2"));
 }
 
+/// 項の「状態」は、設定の「状態」が空でも文書の状態から選べて、選んだ状態が設定にも入り、そのまま評価できる。見ていた
+/// 状態は 1 番目に入るので、状態を書いていない項の値は変わらない
+#[test]
+fn flow_choosing_a_state_of_a_term() {
+    use lensbench_gui_model::run_set::opt::term_rows;
+    use lensbench_gui_model::state_table::McEdit;
+    let mut d = Drive::quiet(
+        "state of a term",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    let c = &mut d.h.state_mut().c;
+    let mid = McEdit::Current(Some("mid".into()));
+    c.d.p.states.pending.push(mid);
+    assert!(c.apply_mc_edits());
+    let efl = json!({"type": "paraxial", "q": "efl", "target": 160.0});
+    c.d.p.opt.terms = term_rows(&json!([efl, efl])).unwrap();
+    d.settle();
+    d.optimize_panel();
+    d.press("Table: Merit function");
+    let values = |d: &mut Drive| -> Vec<f64> {
+        d.press("Evaluate");
+        let r = d.run(RunKind::Optimize);
+        assert_eq!(r.error(), None);
+        let Some(RunResult::Optimize(r)) = r.result.result.clone() else {
+            panic!("no result")
+        };
+        let own = r.terms.iter().filter(|t| !t.default);
+        own.map(|t| t.value).collect()
+    };
+    let was = values(&mut d);
+    assert_eq!(was[0], was[1]);
+    // 右の列が見えるように、パラメータの列を畳む
+    d.press("◀ Fold the parameter columns");
+    d.press("Row 2 State");
+    d.type_cell("tele");
+    let o = &d.app().c.d.p.opt;
+    assert_eq!((o.states(), &*o.terms[1].config), ("mid, tele", "2"));
+    let now = values(&mut d);
+    assert_eq!(now[0], was[0]);
+    assert!((now[1] - was[1]).abs() > 1.0, "{now:?} {was:?}");
+}
+
 /// 状態で違う群の移動を、状態ごとの焦点距離の目標と一緒に最適化すると、状態ごとの変数で解かれ、
 /// 「適用」でそれぞれの状態に入る。共通に解いた間隔はどの状態にも入る。
 /// 状態を消した後も、ズームカーブは残りの状態で回せる。回せない設定で実行を押すと、理由と直し方が出る

@@ -672,6 +672,7 @@ Default	デフォルト
 Optimize	最適化
 Optimization done ({} ms)	最適化 完了（{} ms）
 Optimization settings	最適化の設定
+Also adds it to the states of the run	実行の設定の「状態」にも足す
 State number {} is not an integer	状態の番号 {} が整数ではありません
 To optimize several states together, list .zmx configuration numbers or state names separated by commas (state numbers of terms and variables follow this order).	状態を同時に扱うときは .zmx のコンフィグ番号か状態の名前をカンマで並べます（項・変数の状態の番号はこの並びの順）。
 Stopped	止めた

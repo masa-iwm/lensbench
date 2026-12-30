@@ -704,8 +704,8 @@ const DENSE_MIN: usize = 12;
 const DENSE_TOL: f64 = 0.1;
 
 impl OptimizeRun {
-    /// 結果を読むときの注意: 範囲の外にあった今の値、今の系より悪い結果、構成ごとの変数が同じ値に
-    /// 着いた結果、けられの境を捉えられていない評価関数。
+    /// 結果を読むときの注意: 範囲の外にあった今の値、今の系より悪い結果、範囲の端で止まり、外へ動かせば良くなる変数、
+    /// 構成ごとの変数が同じ値に着いた結果、けられの境を捉えられていない評価関数。
     /// p は元の問題、names はその変数の名前（[`OptimizeParams::var_names`]）
     pub fn notes(&self, p: &Problem, names: &[String]) -> Vec<String> {
         let r = &self.result;
@@ -730,6 +730,35 @@ impl OptimizeRun {
             .filter(left)
             .map(|(i, n)| (i, n.clone()))
             .unzip();
+        // 回していなければ（評価だけ）、端にあっても止まったのではない
+        let ran = r.iterations > 0;
+        let ends: Vec<String> = (at.iter().zip(&names))
+            .filter(|_| ran)
+            .filter_map(|(&i, n)| {
+                let v = &p.vars[i];
+                // 端から始めた変数は、上で知らせた
+                if r.x0[i] < v.lo || r.x0[i] > v.hi {
+                    return None;
+                }
+                let on = |end: &&f64| {
+                    end.is_finite() && (self.x[i] - **end).abs() <= 1e-9 * end.abs().max(1.0)
+                };
+                let end = [v.lo, v.hi].iter().find(on).copied()?;
+                // 範囲の外へ動かして良くなるときだけ（効かない変数や、端がちょうど良い値のときは出さない）
+                let last = self.problem.vars.iter().position(|u| u == v)?;
+                if !self.problem.gains(&r.x, last, end == v.hi) {
+                    return None;
+                }
+                let own = v.own_value(end) + 0.0;
+                Some(format!("{n} = {}", lensbench_core::text::fmt_num(own)))
+            })
+            .collect();
+        if !ends.is_empty() {
+            out.push(format!(
+                "{}: stopped at the end of the range, so a better value may be outside it (a gap or thickness with no min stops at 0; to go further, write a wider min or max)",
+                ends.join(", ")
+            ));
+        }
         let of = |x: &[f64]| at.iter().map(|&i| x[i]).collect::<Vec<_>>();
         out.extend(crate::var_states::merged_notes(
             &names,

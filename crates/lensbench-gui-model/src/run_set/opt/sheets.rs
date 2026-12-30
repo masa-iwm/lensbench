@@ -7,6 +7,7 @@ use crate::run_set::var_names::{face_no, light, point, rest, to_system};
 use lensbench_core::projection::Projection;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::{Cell, Sheet};
+use std::collections::BTreeMap;
 
 /// 変数の候補（面の表の行・玉と群）
 pub struct Cands<'a> {
@@ -43,8 +44,8 @@ pub struct VarSheet<'a> {
     /// 名前の候補の系（ブロックの住所の名前を今の面の番号に直して今の値を出す）
     pub sys: &'a crate::run_set::names::Sys,
     pub names: Vec<(String, String)>,
-    /// 並べた状態の名前（[`pp::Sys::listed`]。空なら状態の列を出さない）
-    pub states: Vec<String>,
+    /// 並べる状態（並べた状態も文書の状態も無ければ、状態の列を出さない）
+    pub states: StateList<'a>,
 }
 
 /// 状態の欄の字 `text`（並べた状態 `states` の中の番号の並び、1 始まり）を、状態の名前で。名前の分からない番号と、
@@ -61,20 +62,74 @@ fn states_shown(states: &[String], text: &str) -> String {
     list.join(", ")
 }
 
-/// 打った状態の並び `text`（名前か番号）を、並べた状態 `states` の中の番号に
-fn states_typed(states: &[String], text: &str) -> Result<String, String> {
-    let one = |t: &str| match states.iter().position(|s| s.trim() == t) {
-        Some(i) => Ok((i + 1).to_string()),
-        None => match t.parse::<u64>() {
-            Ok(n) => Ok(n.to_string()),
-            Err(_) => Err(trf("{} is not one of the states", &[&t])),
-        },
-    };
-    let list: Vec<String> = (text.split(',').map(str::trim))
-        .filter(|t| !t.is_empty())
-        .map(one)
-        .collect::<Result<_, _>>()?;
-    Ok(list.join(", "))
+/// 実行の設定の「状態」（変数・項の状態の番号は、この並びの中の番号）
+pub enum StateList<'a> {
+    /// 設定の欄 `configs`（カンマ区切りの名前か `all`。[`OptSet::set`](super::OptSet)）
+    Field(&'a mut BTreeMap<String, String>),
+    /// 名前の並び（差し替え探索）
+    Names(&'a mut Vec<String>),
+}
+
+impl StateList<'_> {
+    /// 並べた状態の名前（並べていなければ空）
+    fn names(&self, sys: &pp::Sys) -> Vec<String> {
+        match self {
+            StateList::Field(set) => sys.listed(set.get("configs").map_or("", String::as_str)),
+            StateList::Names(v) => v.to_vec(),
+        }
+    }
+
+    fn push(&mut self, name: &str) {
+        match self {
+            StateList::Field(set) => {
+                let s = set.entry("configs".into()).or_default();
+                *s = match s.trim() {
+                    "" => name.to_owned(),
+                    t => format!("{t}, {name}"),
+                };
+            }
+            StateList::Names(v) => v.push(name.to_owned()),
+        }
+    }
+
+    /// 打った状態の並び `text`（名前か番号）を、並べた状態の中の番号に。並べていない文書の状態は、設定の並びにも足す。
+    /// 1 つも並べていなければ、見ている状態を先に足す（状態を書いていない項は、並びの 1 番目で評価するので、今までと
+    /// 同じ状態のまま）
+    fn typed(&mut self, sys: &pp::Sys, text: &str) -> Result<String, String> {
+        let mut names = self.names(sys);
+        let was = names.len();
+        let mut out = Vec::new();
+        for t in text.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+            let at = |v: &[String]| v.iter().position(|s| s.trim() == t);
+            let n = match at(&names) {
+                Some(i) => i + 1,
+                None if sys.states.iter().any(|s| s == t) => {
+                    let first = sys.shown.as_ref().filter(|s| names.is_empty() && *s != t);
+                    names.extend(first.filter(|s| !s.contains(',')).cloned());
+                    names.push(t.to_owned());
+                    names.len()
+                }
+                None => (t.parse()).map_err(|_| trf("{} is not one of the states", &[&t]))?,
+            };
+            out.push(n.to_string());
+        }
+        // 断る字が混ざれば、並びには何も足さない
+        for s in &names[was..] {
+            self.push(s);
+        }
+        Ok(out.join(", "))
+    }
+}
+
+/// 状態の欄の候補: 並べた状態と、文書のほかの状態（選ぶと設定の並びに足す）。名前にカンマのある状態は、欄に書けないので出さない
+fn state_choices(listed: &[String], sys: &pp::Sys) -> Vec<(String, String)> {
+    let new = sys.states.iter().filter(|s| !listed.contains(s));
+    let new = new.map(|s| (s, tr("Also adds it to the states of the run")));
+    let old = listed.iter().map(|s| (s, ""));
+    old.chain(new)
+        .filter(|(s, _)| !s.contains(','))
+        .map(|(s, d)| (s.clone(), d.to_owned()))
+        .collect()
 }
 
 /// 変数 row と同じ値を同じ状態で動かすほかの変数の行（`2.r` と `L1:0.r` のように、名前が違うことがある。回すと断られる）
@@ -140,7 +195,7 @@ impl Sheet for VarSheet<'_> {
         self.vars.len()
     }
     fn cols(&self) -> usize {
-        if self.states.is_empty() {
+        if self.sys.states.is_empty() && self.states.names(self.sys).is_empty() {
             4
         } else {
             5
@@ -189,9 +244,13 @@ impl Sheet for VarSheet<'_> {
                 let zero = self.zero_end(&v.name) == Some(col);
                 Cell::num(t.clone()).hint(if zero { "0" } else { open })
             }
-            _ => Cell::text(states_shown(&self.states, &v.configs))
+            _ => {
+                let listed = self.states.names(self.sys);
+                let text = states_shown(&listed, &v.configs);
+                Cell::list(text, state_choices(&listed, self.sys), true)
                 .hint(tr("All"))
-                .tip(tr("States it applies to (names or numbers from 1 in the list of states, comma separated; empty = all). A value that differs between the states becomes a variable of its own in each of them")),
+                .tip(tr("States it applies to (names or numbers from 1 in the list of states, comma separated; empty = all). A value that differs between the states becomes a variable of its own in each of them"))
+            }
         }
     }
     fn set(&mut self, row: usize, col: usize, text: &str) -> Result<(), String> {
@@ -208,7 +267,7 @@ impl Sheet for VarSheet<'_> {
                 }
             }
             4 => {
-                v.configs = states_typed(&self.states, t)?;
+                v.configs = self.states.typed(self.sys, t)?;
             }
             _ => return Err(String::new()),
         }
@@ -247,8 +306,8 @@ pub struct TermSheet<'a> {
     pub terms: &'a mut Vec<TermRow>,
     /// 今の系（面のキーの候補と、今の番号）
     pub sys: &'a pp::Sys,
-    /// 並べた状態の名前（[`pp::Sys::listed`]）
-    pub states: Vec<String>,
+    /// 並べる状態
+    pub states: StateList<'a>,
     /// 足す行の種類
     pub new_ty: &'a str,
     pub npar: usize,
@@ -422,9 +481,12 @@ impl Sheet for TermSheet<'_> {
                 Cell::num(text).hint("—").ro(Some(String::new()))
             }
             Col::Config => {
-                let items = self.states.iter().map(|s| (s.clone(), String::new()));
-                Cell::list(states_shown(&self.states, &t.config), items.collect(), true)
-                    .hint("—")
+                let listed = self.states.names(self.sys);
+                let text = states_shown(&listed, &t.config);
+                // 空なら 1 番目の状態
+                let first = listed.first().map_or("—", String::as_str);
+                Cell::list(text, state_choices(&listed, self.sys), true)
+                    .hint(first)
                     .tip(tr("State it is evaluated in: a name, or a number from 1 in the list of states (empty = the first one)"))
             }
             Col::Par(i) => {
@@ -503,7 +565,7 @@ impl Sheet for TermSheet<'_> {
                 if v.contains(',') {
                     return Err(trf("{} is not one of the states", &[&v]));
                 }
-                t.config = states_typed(&self.states, v)?;
+                t.config = self.states.typed(self.sys, v)?;
             }
             Col::Par(i) => {
                 let Some((k, kind)) = keys(&t.ty).get(i).copied() else {

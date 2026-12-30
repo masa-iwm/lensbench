@@ -1193,6 +1193,16 @@ pub struct RayCounts {
 }
 
 impl Problem {
+    /// 変数 q を値 x から少し（目安の大きさの 1e-4）動かすと、評価関数が小さくなるか（up なら増える向き、でなければ減る向き。
+    /// 範囲は見ない）。効かない変数・追跡できない値では false
+    pub fn gains(&self, x: &[f64], q: usize, up: bool) -> bool {
+        let h = 1e-4 * x[q].abs().max(typical_of(self.vars[q].param.kind));
+        let mut to = x.to_vec();
+        to[q] += if up { h } else { -h };
+        // 1e-9 は評価関数の丸めの雑音より大きい
+        matches!((self.merit(x), self.merit(&to)), (Ok(a), Ok(b)) if b < a * (1.0 - 1e-9))
+    }
+
     /// 残差から評価関数の値
     pub fn merit_of(&self, r: &[f64]) -> f64 {
         let ws = self.weight_sum();

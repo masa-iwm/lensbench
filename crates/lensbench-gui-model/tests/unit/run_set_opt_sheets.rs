@@ -3,9 +3,9 @@
 use lensbench_gui_base::sheet::Sheet;
 use lensbench_gui_model::run_set::names::Sys;
 use lensbench_gui_model::run_set::opt::sheets::{
-    par_cols, summary, var_value, TermSheet, VarSheet,
+    par_cols, summary, var_value, StateList, TermSheet, VarSheet,
 };
-use lensbench_gui_model::run_set::opt::{term_json, term_rows, TermRow, VarRow};
+use lensbench_gui_model::run_set::opt::{term_json, term_rows, OptSet, TermRow, VarRow};
 use serde_json::json;
 
 /// 変数の行に面の値（t・r・c・k）の今の値を出す
@@ -63,7 +63,7 @@ fn the_current_value_outside_its_range_is_marked() {
         rows: &rows,
         sys: &sys,
         names: Vec::new(),
-        states: Vec::new(),
+        states: StateList::Names(&mut Vec::new()),
     };
     let marked: Vec<bool> = (0..5).map(|i| sh.cell(i, 1).warn).collect();
     assert_eq!(marked, [true, false, false, false, true]);
@@ -129,7 +129,7 @@ fn a_gap_shared_with_a_group_shift_shows_its_own_value() {
         rows: &rows,
         sys: &sys,
         names: Vec::new(),
-        states: Vec::new(),
+        states: StateList::Names(&mut Vec::new()),
     };
     let now = |i: usize| {
         (
@@ -165,7 +165,7 @@ fn comment_rows() {
         let mut sh = TermSheet {
             terms: &mut terms,
             sys: &Default::default(),
-            states: two(),
+            states: StateList::Names(&mut two()),
             new_ty: "",
             npar: par_cols(),
             vals: None,
@@ -206,7 +206,7 @@ fn var_and_term_sheets_round_trip() {
         rows: &[],
         sys: &sys,
         names: Vec::new(),
-        states: two(),
+        states: StateList::Names(&mut two()),
     })
     .unwrap();
     let mut q = TermRow::new("paraxial");
@@ -216,7 +216,7 @@ fn var_and_term_sheets_round_trip() {
         lensbench_gui_base::sheet::round_trip_check(&TermSheet {
             terms: &mut terms,
             sys: &Default::default(),
-            states: two(),
+            states: StateList::Names(&mut two()),
             new_ty: "",
             npar: par_cols(),
             vals: None,
@@ -259,7 +259,7 @@ fn two_names_of_one_value_are_marked() {
             rows: &[],
             sys: &sys,
             names: Vec::new(),
-            states: two(),
+            states: StateList::Names(&mut two()),
         };
         (0..sh.rows()).map(|k| sh.cell(k, 0).warn).collect()
     };
@@ -294,7 +294,7 @@ fn states_are_shown_and_typed_by_name() {
         rows: &[],
         sys: &sys,
         names: Vec::new(),
-        states: two(),
+        states: StateList::Names(&mut two()),
     };
     assert_eq!(sh.cell(0, 4).text, "tele, 5");
     sh.set(0, 4, "tele, 1").unwrap();
@@ -306,7 +306,7 @@ fn states_are_shown_and_typed_by_name() {
     let mut sh = TermSheet {
         terms: &mut terms,
         sys: &sys,
-        states: two(),
+        states: StateList::Names(&mut two()),
         new_ty: "",
         npar: par_cols(),
         vals: None,
@@ -329,4 +329,81 @@ fn all_lists_the_states_of_the_document() {
     assert_eq!(sys.listed("all"), two());
     assert_eq!(sys.listed("tele"), ["tele"]);
     assert!(sys.listed("").is_empty());
+}
+
+/// 「状態」の候補は、並べていない状態も含む文書の全部。選ぶと実行の設定の「状態」に足す。1 つも並べていなければ、見ている
+/// 状態を先に足す（状態を書いていない項は 1 番目で評価するので、今までと同じ状態のまま）
+#[test]
+fn choosing_a_state_adds_it_to_the_run() {
+    let sys = Sys {
+        states: ["wide", "mid", "a,b", "tele"].map(String::from).into(),
+        shown: Some("mid".into()),
+        ..Default::default()
+    };
+    let mut o = OptSet::new();
+    o.terms = vec![TermRow::new("paraxial"), TermRow::new("paraxial")];
+    o.vars = vec![VarRow::default()];
+    // 種類・要約・目標・ウェイト・状態
+    fn terms<'a>(o: &'a mut OptSet, sys: &'a Sys) -> TermSheet<'a> {
+        TermSheet {
+            terms: &mut o.terms,
+            sys,
+            states: StateList::Field(&mut o.set),
+            new_ty: "",
+            npar: par_cols(),
+            vals: None,
+            fold: true,
+        }
+    }
+    let choices = |c: &lensbench_gui_base::sheet::Cell| match &c.kind {
+        lensbench_gui_base::sheet::Kind::List { items, .. } => {
+            items.iter().map(|x| x.0.clone()).collect::<Vec<_>>()
+        }
+        k => panic!("{k:?}"),
+    };
+    let c = terms(&mut o, &sys).cell(0, 4);
+    assert_eq!(choices(&c), ["wide", "mid", "tele"]);
+    assert_eq!((c.text.as_str(), c.hint.as_str()), ("", "—"));
+    // 知らない名前は断って、並びを変えない
+    assert!(terms(&mut o, &sys).set(1, 4, "far").is_err());
+    assert_eq!(o.states(), "");
+    terms(&mut o, &sys).set(1, 4, "tele").unwrap();
+    assert_eq!(o.states(), "mid, tele");
+    assert_eq!(
+        (o.terms[0].config.as_str(), o.terms[1].config.as_str()),
+        ("", "2")
+    );
+    let c = terms(&mut o, &sys).cell(0, 4);
+    assert_eq!(c.hint, "mid", "an empty cell means the first state");
+    assert_eq!(terms(&mut o, &sys).cell(1, 4).text, "tele");
+    // 変数の「効く状態」も同じ
+    fn vars<'a>(o: &'a mut OptSet, sys: &'a Sys) -> VarSheet<'a> {
+        VarSheet {
+            vars: &mut o.vars,
+            rows: &[],
+            sys,
+            names: Vec::new(),
+            states: StateList::Field(&mut o.set),
+        }
+    }
+    assert_eq!(vars(&mut o, &sys).cols(), 5);
+    assert_eq!(
+        choices(&vars(&mut o, &sys).cell(0, 4)),
+        ["mid", "tele", "wide"]
+    );
+    assert!(vars(&mut o, &sys).set(0, 4, "wide, far").is_err());
+    assert_eq!(o.states(), "mid, tele");
+    vars(&mut o, &sys).set(0, 4, "wide, tele").unwrap();
+    assert_eq!(
+        (o.states(), o.vars[0].configs.as_str()),
+        ("mid, tele, wide", "3, 2")
+    );
+    // 全部を並べてあれば、そのまま
+    o.set.insert("configs".into(), "all".into());
+    terms(&mut o, &sys).set(0, 4, "tele").unwrap();
+    assert_eq!((o.states(), o.terms[0].config.as_str()), ("all", "4"));
+    // 番号で並べた状態も、名前で出し、同じ状態を 2 度足さない
+    o.set.insert("configs".into(), "4, 1".into());
+    terms(&mut o, &sys).set(0, 4, "wide").unwrap();
+    assert_eq!((o.states(), o.terms[0].config.as_str()), ("4, 1", "2"));
 }

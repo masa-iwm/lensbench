@@ -4815,6 +4815,7 @@ Full well	飽和電子数
 ⚠ Saturated: the brightest pixel would collect {} e⁻, {} % of its full well, in {} s (red in the electron map: pixels over the full well)	⚠ 飽和: 最も明るい画素の電子数は {} e⁻（飽和電子数の {} %、露光時間 {} s）。電子数の図の赤は、飽和電子数を超えた画素です
 Brightest pixel: {} e⁻, {} % of its full well, in {} s	最も明るい画素: {} e⁻（飽和電子数の {} %、露光時間 {} s）
 no standard output	標準出力がありません
+{}: stopped at the end of the range, so a better value may be outside it (a gap or thickness with no min stops at 0; to go further, write a wider min or max)	{}: 範囲の端で止まったので、もっと良い値が範囲の外にあるかもしれません（下限を書いていない間隔・厚みは 0 で止まる。先へ動かすには、下限か上限を広げて書く）
 {}: the states started from different values and all ended at the same value, because nothing in the merit function keeps them apart (add a term per state, such as a focal length target, or solve the zoom curves)	{}: 状態ごとに違う値から始めて、どの状態も同じ値に着きました。メリットファンクションに状態を分ける項がないためです（焦点距離の目標など、状態ごとの項を足すか、ズームカーブで解いてください）
 a radius variable is flat in one configuration and curved in another (vary the curvature, c)	半径の変数の面が、平面の状態と曲面の状態の両方にあります（曲率 c を変数にしてください）
 surface {j}: the material is picked up from surface {k} (look for glasses for that surface)	面 {j}: 材料は面 {k} のピックアップです（近いガラスはその面で探してください）

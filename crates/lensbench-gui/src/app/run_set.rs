@@ -11,7 +11,10 @@ use crate::{optim_panel as op, swap_panel as sp, thermal_panel as hp, tol_panel 
 use lensbench_docedit::runs::RunTable;
 use lensbench_gui_kit::widgets::menu;
 use lensbench_gui_model::run_out::{opt::term_vals, plan_line};
-use lensbench_gui_model::run_set::{opt::sheets::Cands, swap::doc::doc_project};
+use lensbench_gui_model::run_set::{
+    opt::sheets::{Cands, StateList},
+    swap::doc::doc_project,
+};
 
 /// 種類を選ぶ欄。替えたら新しい種類
 fn kind_combo(
@@ -214,7 +217,7 @@ impl Core {
                     }
                     (RunTable::Merit, RunKind::Tolerance) => {
                         let o = &mut p.tol.opt;
-                        let states = sys.listed(o.states());
+                        let states = StateList::Field(&mut o.set);
                         let st = &mut p.run_sheets.tol.opt.terms;
                         op::terms_ui(ui, "tol", (&mut o.terms, &sys, states), &mut o.new_term, st, None, &mut head);
                     }
@@ -226,7 +229,7 @@ impl Core {
                         });
                         let vals = term_vals(&p.opt, run);
                         let o = &mut p.opt;
-                        let states = sys.listed(o.states());
+                        let states = StateList::Field(&mut o.set);
                         let st = &mut p.run_sheets.opt.terms;
                         let head = |ui: &mut Ui| {
                             head(ui);
