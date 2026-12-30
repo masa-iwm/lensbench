@@ -2,7 +2,9 @@
 //!
 //! 計算は評価関数の演算子と同じ（[`crate::aber`]・`lensbench_core::seidel`）。波長を省くと波長ごとに（重み付きの多色ではない）。
 
+use super::counts;
 use super::figs_pol;
+use lensbench_core::mem::{size, Load};
 use lensbench_core::projection::Projection;
 use lensbench_core::seidel::{self, DistComp};
 use lensbench_core::{Error, FieldSel, Result, System};
@@ -142,6 +144,11 @@ impl Analysis for RayFan {
             help: "Ray aberration fans (OpticStudio's Ray Fan): for each field and wavelength, the image position of the rays along the pupil y axis (tangential) and x axis (sagittal), relative to the chief ray of the primary wavelength (the TRAY and TRAX operands). Vignetted rays are null. In afocal image space the values are direction angles",
         }
     }
+    fn memory(&self, cx: &Cx<'_>, p: &FanParams) -> Vec<Load> {
+        let (nf, nw) = counts(cx, p.field, p.wave);
+        // 2 方向の −1〜1 の 2 rays + 1 点
+        vec![Load::new("rays", &[p.rays], 4 * nf * nw * size::CELL)]
+    }
     fn at_image(&self) -> bool {
         true
     }
@@ -164,6 +171,11 @@ impl Analysis for OpdFan {
             help: "OPD fans (OpticStudio's OPD Fan): for each field and wavelength, the optical path difference in waves along the pupil y axis (tangential) and x axis (sagittal). The reference sphere is centered on the chief ray of the primary wavelength and the path is referenced to the chief ray of each wavelength (the OPDC operand). Vignetted rays are null",
         }
     }
+    fn memory(&self, cx: &Cx<'_>, p: &FanParams) -> Vec<Load> {
+        let (nf, nw) = counts(cx, p.field, p.wave);
+        // 2 方向の −1〜1 の 2 rays + 1 点
+        vec![Load::new("rays", &[p.rays], 4 * nf * nw * size::CELL)]
+    }
     fn at_image(&self) -> bool {
         true
     }
@@ -184,6 +196,11 @@ impl Analysis for PupilFan {
             about: "Pupil aberration fans: where real rays cross the stop against the paraxial point [% of the stop radius]",
             help: "Pupil aberration fans (OpticStudio's Pupil Aberration Fan): for each field and wavelength, real rays aimed at the paraxial entrance pupil coordinates along the pupil y axis (tangential) and x axis (sagittal) without ray aiming, and the y (tangential) or x (sagittal) of the point where they cross the stop surface, as the paraxial point (pupil coordinate × paraxial stop radius of the primary wavelength) minus the real point in percent of the stop radius. Rays vignetted before the stop are null",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &FanParams) -> Vec<Load> {
+        let (nf, nw) = counts(cx, p.field, p.wave);
+        // 2 方向の −1〜1 の 2 rays + 1 点
+        vec![Load::new("rays", &[p.rays], 4 * nf * nw * size::CELL)]
     }
     fn run(&self, cx: &Cx<'_>, p: &FanParams) -> Result<FanOut> {
         // エイミングをすると実光線が絞りの近軸の点を通るので、エイミングを外して追う（OpticStudio と同じ）
@@ -276,6 +293,10 @@ impl Analysis for FieldCurv {
             about: "Field curvature and distortion versus field (tangential and sagittal focus, distortion %)",
             help: "Field curvature and distortion (OpticStudio's Field Curvature/Distortion): for points steps of the normalized field 0 to 1, the z of the tangential and sagittal focus of the rays near the chief ray measured from the image surface (the FCGT and FCGS operands), and the distortion of the real chief ray against the ideal height of the projection (f tan θ unless the system or projection sets another one), with f the paraxial magnification. Every wavelength if wave is omitted. Vignetting factors are not used, as in OpticStudio. In afocal image space the focus is in diopters (the inverse of the distance in meters along the chief ray, negative for a virtual focus before the image surface) and the distortion compares the direction tangents of the chief ray with the paraxial angular magnification, as in OpticStudio",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &FieldCurvParams) -> Vec<Load> {
+        let nw = cx.system.wavelengths.len() as u64;
+        vec![Load::new("points", &[p.points], 4 * nw * size::CELL)]
     }
     fn at_image(&self) -> bool {
         true
@@ -425,6 +446,10 @@ impl Analysis for Longitudinal {
             help: "Longitudinal aberration (OpticStudio's Longitudinal Aberration): for points zones of the normalized pupil height 0 to 1, the distance from the image surface vertex to where the on-axis ray crosses the optical axis (the LONA operand; zone 0 is the paraxial marginal ray). Every wavelength if wave is omitted. In afocal image space the value is in diopters (the inverse of that distance in meters, 0 for rays leaving parallel to the axis), the same convention as focal-shift and field-curvature",
         }
     }
+    fn memory(&self, cx: &Cx<'_>, p: &LongParams) -> Vec<Load> {
+        let nw = cx.system.wavelengths.len() as u64;
+        vec![Load::new("points", &[p.points], 2 * nw * size::CELL)]
+    }
     fn at_image(&self) -> bool {
         true
     }
@@ -521,6 +546,10 @@ impl Analysis for LateralColor {
             about: "Lateral color versus field (real chief ray height of each wavelength minus the primary wavelength)",
             help: "Lateral color (OpticStudio's Lateral Color): for points steps of the normalized field 0 to 1, the difference of the real chief ray image height (the component along the field direction) of each wavelength from the primary wavelength, with the Airy radius of the primary wavelength. In afocal image space the values are direction angles",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &LatParams) -> Vec<Load> {
+        let nw = cx.system.wavelengths.len() as u64;
+        vec![Load::new("points", &[p.points], 2 * nw * size::CELL)]
     }
     fn at_image(&self) -> bool {
         true
@@ -633,6 +662,10 @@ impl Analysis for FocalShift {
             about: "Chromatic focal shift versus wavelength (paraxial focus relative to the primary wavelength)",
             help: "Chromatic focal shift (OpticStudio's Chromatic Focal Shift): for points wavelengths from min to max, the shift of the paraxial focus from the paraxial focus of the primary wavelength (the difference of the LONA zone 0 operand, as AXCL), with the diffraction-limited depth 4 n λ (F/#)² (n: the image space index). In afocal image space the shift is in diopters (the difference of the inverse distances of the paraxial focus from the image surface in meters) and the depth is 0, as in OpticStudio",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &ShiftParams) -> Vec<Load> {
+        let nw = cx.system.wavelengths.len() as u64;
+        vec![Load::new("points", &[p.points], 2 * nw * size::CELL)]
     }
     fn at_image(&self) -> bool {
         true
@@ -763,6 +796,9 @@ impl Analysis for GridDistortion {
             about: "Grid distortion: real chief ray image points of a square grid of fields against the ideal grid",
             help: "Grid distortion (OpticStudio's Grid Distortion): for a grid × grid square inscribed in the circle of the largest field (evenly spaced in the ideal image height of the projection, which is in tan θ for angle fields with f tan θ), the real chief ray image point and the ideal point from the paraxial magnification and the projection, with the distortion % (the DISG operand against the axis). In afocal image space the points are the direction tangents (l/n, m/n) of the image space ray and the ideal points come from the paraxial angular magnification, as in OpticStudio. Needs a rotationally symmetric system",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &GridParams) -> Vec<Load> {
+        vec![Load::new("grid", &[p.grid, p.grid], 12 * size::CELL)]
     }
     fn at_image(&self) -> bool {
         true

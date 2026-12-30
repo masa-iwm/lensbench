@@ -1661,3 +1661,36 @@ fn biconic_xy_faces_match_the_sequential_trace() {
     );
     assert_eq!(n, 20);
 }
+
+/// 検出器の画素の和は、組ごとに当たった画素だけを持って組の順に足す。スレッド数 1・4 で同じ値、画素の多い検出器でも
+/// 組の数だけ配列を取らない（配列 1 つの大きさだけ予算に数える）、予算を超えれば取る前に誤り
+#[test]
+fn detector_pixels_stay_on_the_memory_budget() {
+    use lensbench_core::mem;
+    let s = load("A0");
+    let coat = Coatings::for_system(&s).unwrap();
+    let sc = scene_of(&s);
+    let src = system_source(&s, &[0], 41, s.primary, 1.0, None, &|_, x, _| {
+        vec![1.0; x.len()]
+    })
+    .unwrap();
+    let run = |n: usize, threads: usize, budget: u64| {
+        let o = NscOpts {
+            detector: DetectorSpec {
+                half: None,
+                pixels: [n, n],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let tr = Tracer::new(&sc, &[&s], &coat, &o).unwrap();
+        lensbench_core::par::with_threads(Some(threads), || {
+            mem::with_budget(Some(budget), || tr.run(&src))
+        })
+    };
+    let one = run(1000, 1, 64 * mem::MIB).unwrap();
+    assert_eq!(one, run(1000, 4, 64 * mem::MIB).unwrap());
+    assert!(one.detectors[0].total() > 0.0);
+    let e = run(4000, 2, 64 * mem::MIB).unwrap_err();
+    assert_eq!(e.code(), lensbench_core::error::code::MEMORY, "{e}");
+}

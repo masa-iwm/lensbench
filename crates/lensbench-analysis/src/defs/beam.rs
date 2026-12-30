@@ -1,5 +1,6 @@
 //! 近軸ガウスビーム（Paraxial Gaussian Beam）
 
+use lensbench_core::mem::{size, Load};
 use lensbench_core::system::Section;
 use lensbench_core::{Error, Result};
 use schemars::JsonSchema;
@@ -265,6 +266,9 @@ impl Analysis for FiberCoupling {
             about: "Single-mode fiber coupling: the efficiency from a source fiber at an object point into a receiver fiber at an image point",
             help: "Single-mode fiber coupling (OpticStudio's Single Mode Fiber Coupling, the FICL operand): both fibers have Gaussian modes given by their far-field 1/e² NA, the source at a point on the object surface and the receiver at a point on the image surface with its axis along the local z. Real rays on a grid of directions in object space give the angular eikonal at the receiver, and the overlap integral in the direction space of the receiver gives the coupling efficiency (eta = system × receiver; system is the fraction of the sampled source power reaching the receiver, receiver the mode overlap). Finite-object systems only. For a beam propagated by physical optics use pop-beam with fiber",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &FiberParams) -> Vec<Load> {
+        vec![Load::new("pupil grid", &[p.grid, p.grid], size::RAY)]
     }
     fn at_image(&self) -> bool {
         true

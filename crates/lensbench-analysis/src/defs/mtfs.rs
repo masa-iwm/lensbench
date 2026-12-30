@@ -1,8 +1,10 @@
 //! 回折 MTF・幾何 MTF・Huygens MTF（掃引の MTF は [`super::mtf_sweeps`]）
 
+use super::{counts, mtf_loads};
 use crate::analysis::{self, MtfMethod};
 use crate::huygens::{self, HuygensDevice, HuygensOpts};
 use crate::psf;
+use lensbench_core::mem::{size, Load};
 use lensbench_core::Waves;
 use lensbench_core::{Error, FieldSel, Result};
 use schemars::JsonSchema;
@@ -307,6 +309,13 @@ impl Analysis for Mtf {
             help: "",
         }
     }
+    fn memory(&self, cx: &Cx<'_>, p: &MtfParams) -> Vec<Load> {
+        let (nf, _) = counts(cx, p.field, p.wave);
+        let steps = if p.freqs.is_some() { 0 } else { p.freq_steps };
+        let mut v = mtf_loads(p.n, None, 0);
+        v.push(Load::new("frequencies", &[steps], 2 * nf * size::CELL));
+        v
+    }
     fn at_image(&self) -> bool {
         true
     }
@@ -586,6 +595,15 @@ impl Analysis for GeoMtf {
             help: "",
         }
     }
+    fn memory(&self, cx: &Cx<'_>, p: &GeoMtfParams) -> Vec<Load> {
+        let (nf, _) = counts(cx, p.field, p.wave);
+        let steps = if p.freqs.is_some() { 0 } else { p.freq_steps };
+        vec![
+            // 光線と、周波数ごとの和の表（点の数を変えて測った 346〜365）
+            Load::new("pupil grid", &[p.n, p.n], 370),
+            Load::new("frequencies", &[steps], 2 * nf * size::CELL),
+        ]
+    }
     fn at_image(&self) -> bool {
         true
     }
@@ -714,6 +732,13 @@ impl Analysis for HuygensMtf {
             about: "Huygens MTF (Fourier transform of the Huygens PSF, frequencies on the image surface). Polychromatic if wave is omitted. The output has the same form as mtf",
             help: "",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &HuygensMtfParams) -> Vec<Load> {
+        let (nf, _) = counts(cx, p.field, p.wave);
+        let steps = if p.freqs.is_some() { 0 } else { p.freq_steps };
+        let mut v = mtf_loads(None, p.pupil, p.image);
+        v.push(Load::new("frequencies", &[steps], 2 * nf * size::CELL));
+        v
     }
     fn at_image(&self) -> bool {
         true

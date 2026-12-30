@@ -3,6 +3,7 @@
 use super::color::positive;
 use super::figs::micro;
 use super::illum::{f3, RelIllum, RelIllumParams};
+use super::mtf_loads;
 use super::{figure_fns, freq_unit, spot_unit, Axis};
 use crate::correction::{Corrected, Correction, Corrector, Stretch};
 use crate::figure::{
@@ -10,6 +11,7 @@ use crate::figure::{
 };
 use crate::registry::{Analysis, Cx, Meta};
 use crate::sweep;
+use lensbench_core::mem::{size, Load};
 use lensbench_core::par;
 use lensbench_core::projection::Projection;
 use lensbench_core::{Error, Result};
@@ -175,6 +177,11 @@ impl Analysis for CameraCorrection {
             about: "Performance after in-camera correction of distortion, lateral color and light falloff, versus field",
             help: "Performance after in-camera correction: the image of each color channel is stretched so that the distortion and the lateral color computed for the system are undone (or by the given polynomials), and the light falloff is divided out. The MTF after the correction is polychromatic and uses the local stretch: where the image is stretched, a frequency of the corrected image was a higher frequency on the sensor. The lateral color between the wavelengths of one channel remains. noise is the photon noise of the corrected image relative to the center. The blur of pixel interpolation, demosaicing and sharpening are not included. Needs a rotationally symmetric system",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &CameraCorrectionParams) -> Vec<Load> {
+        let mut v = mtf_loads(p.n, None, 0);
+        v.push(Load::new("points", &[p.points], 64 * size::CELL));
+        v
     }
     fn run(&self, cx: &Cx<'_>, p: &CameraCorrectionParams) -> Result<CameraCorrectionOut> {
         // 視野の掃引なので、ケラレ係数は使わない（mtf-field と同じ）

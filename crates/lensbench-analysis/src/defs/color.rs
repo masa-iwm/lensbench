@@ -1,6 +1,7 @@
 //! 波長の色で重ねる図: 色つきの点像（color-psf）と、スルーフォーカスの断面（color-focus）。計算は [`crate::color`]
 
 use super::figs::{ceil_125, micro, wave_keys};
+use super::{counts, SPOT_POINT};
 use super::{fields, figure_fns, keep_vignetted, skip_vignetted, spot_unit, wave};
 use crate::color::{sunflower, wave_colors, Beam, GridNotes, Light, Method, WaveColor};
 use crate::energy::Spots;
@@ -9,6 +10,7 @@ use crate::figure::{
 };
 use crate::registry::{Analysis, Cx, Meta};
 use crate::{analysis, sweep};
+use lensbench_core::mem::{size, Load};
 use lensbench_core::par;
 use lensbench_core::{Error, FieldSel, Result, System, Waves};
 use schemars::JsonSchema;
@@ -282,6 +284,13 @@ impl Analysis for ColorPsf {
             about: "Point images in color: the PSFs of the wavelengths overlaid in their colors",
             help: "Point images in color: the image of a white point at each field, with the point images of the wavelengths overlaid in the color of each wavelength and weighted by the wavelength weights. The colors are balanced so that light with all wavelengths at the same place is white: an image without chromatic aberration is white, and colored fringes show where the wavelengths separate. Lateral color is included (the center is the chief ray of the primary wavelength)",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &ColorPsfParams) -> Vec<Load> {
+        let (nf, nw) = counts(cx, p.field, None);
+        vec![
+            Load::new("cells", &[p.cells, p.cells], 9 * nf * size::CELL),
+            Load::new("rays", &[p.rays], nf * nw * SPOT_POINT),
+        ]
     }
     fn at_image(&self) -> bool {
         true
@@ -557,6 +566,13 @@ impl Analysis for ColorFocus {
             about: "Through-focus section in color: the light before and behind the image, overlaid in the colors of the wavelengths",
             help: "Through-focus section in color: the image surface is shifted over ±range (as in mtf-focus), and the light on it, summed along x (across y) or y (across x), becomes one column of the picture. The wavelengths are overlaid in their colors, balanced as in color-psf: a waist at a different shift for each color is axial color, and colors that part up and down are lateral color. Heights are from the chief ray of the primary wavelength at each shift",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &ColorFocusParams) -> Vec<Load> {
+        let (nf, nw) = counts(cx, p.field, None);
+        vec![
+            Load::new("points", &[p.points, p.bands], 3 * nf * size::CELL),
+            Load::new("rays", &[p.rays], nf * nw * size::RAY),
+        ]
     }
     fn at_image(&self) -> bool {
         true

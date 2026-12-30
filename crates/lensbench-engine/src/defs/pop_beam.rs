@@ -1,5 +1,6 @@
 //! 系をまたぐ POP（pop-beam）: 初期ビームを始めの面に置き、終わりの面まで面ごとに伝える
 
+use lensbench_core::mem::{size, Load};
 use std::path::{Path, PathBuf};
 
 use lensbench_analysis::pop::{self, PopMethod, RayBeamOpts};
@@ -203,6 +204,13 @@ impl Analysis for PopBeam {
             about: "POP through the system: a beam propagated surface by surface",
             help: "Physical optics propagation through the system: place an initial beam (gauss, top-hat, a field from rays, or a beam file) on the start surface and propagate it through the start surface to the end surface, with free-space diffraction between surfaces and a ray-traced phase at each surface (apertures, mirrors and coordinate breaks included); the irradiance on the end surface and a record per surface. --save writes the grid (csv, npz), everything (json) or the field as an OpticStudio beam file (zbf)",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &PopBeamParams) -> Vec<Load> {
+        let map = if p.grid { size::CELL } else { 0 };
+        vec![
+            Load::new("pupil grid", &[p.rays, p.rays], 350),
+            Load::new("grid", &[p.n, p.n], 530 + map),
+        ]
     }
     fn run(&self, cx: &Cx<'_>, p: &PopBeamParams) -> Result<PopBeamOut> {
         let s = cx.system;

@@ -4,7 +4,7 @@
 外側でプロセス並列にするとき用。結果はスレッド数によらず同じビット（CPU の種類による末尾の桁の違いは
 [数値の再現性の約束](numerics.md)）。Rust からは `lensbench_core::with_threads`）。
 `--max-memory SIZE`（`8G`・`512M`・`50%` など。省略で環境変数 `LENSBENCH_MAX_MEMORY`、無ければ実メモリの半分）で解析が使ってよい
-メモリの上限。配列が上限を超える解析はエラーの符号 `resource.memory` で止まり、掃引は上限に収まる数ずつ点を並列に求める
+メモリの上限。点の数が多すぎて配列が上限を超える解析は、計算を始める前にエラーの符号 `resource.memory` で止まり、掃引と非順次の追跡は上限に収まる数ずつ点・光線を並列に求める
 （Rust からは `lensbench_core::mem::with_budget`）。
 ガラスカタログは `--glass-dir`・環境変数 `LENSBENCH_GLASSCAT` の後に、exe の隣の `catalogs/glass` があればそこも探す
 （GUI のデフォルトのカタログと同じ配置）。どこにも無いカタログは同梱の SCHOTT・OHARA（分散式・熱膨張・密度だけ、内部透過率なし）を使い、注意を出す。

@@ -1,5 +1,6 @@
 //! `lensbench_engine::defs` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
+use lensbench_analysis::registry::ParamTy;
 use lensbench_analysis::Cx;
 use lensbench_core::param::Kind;
 use lensbench_core::pickup::Pickup;
@@ -343,4 +344,144 @@ fn image_simulation_reports_the_fineness_in_the_image() {
     assert!((a[2] - 100.0 / (2.0 * 64.0 * a[0])).abs() < 1e-9 * a[2]);
     assert!((a[3] - a[2] * a[4] / 100.0).abs() < 1e-9 * a[3]);
     assert!((a[3] / b[3] - 1.0).abs() < 1e-6, "{a:?} {b:?}");
+}
+
+/// 点の数の設定（0 以上の整数）を途方もなく大きくすると、どの解析も計算を始める前に見積もり（`memory`）が予算を超える。
+/// 番号・種・計算の回数だけの設定は名前で除く（設定を足して見積もりを忘れると、ここで落ちる）
+#[test]
+fn huge_point_counts_are_refused_before_the_run() {
+    // 番号（視野・波長・面・構成・項など）、乱数の種、同じ配列を使い回す回数、解析の中で上限のある数
+    const NOT_POINTS: &[&str] = &["field", "wave", "surf", "seed", "max_events"];
+    // 見積もりでなく、解析の中で断るか抑える設定: 上限のある数、ほかの設定の上限、選ぶ数、大きさが計算の途中で決まる配列
+    const CHECKED_INSIDE: &[&str] = &[
+        "image-sim --chart_height",
+        "image-sim --pupil",
+        "image-sim --psf_points",
+        "image-sim --width",
+        "image-sim --height",
+        "image-sim --rotate",
+        "power-budget --bins",
+        "irradiance --cells",
+        "glass-near --count",
+        "source-waves --count",
+        "nsc --pixels",
+        "nsc --paths",
+        "pst --paths",
+        "universal-plot --y_steps",
+        "motion-curve --n_max",
+        "zernike --terms",
+        "full-field-aberration --term",
+        "mtf --n_max",
+        "psf --pupil",
+        "psf --image",
+        "encircled --pupil",
+        "encircled --image",
+        "encircled --n",
+        "line-spread --pupil",
+        "line-spread --image",
+        "line-spread --n",
+        "surface-mtf --pupil",
+        "surface-mtf --image",
+        "pol-pupil-map --sampling",
+        "transmission --sampling",
+        "transmission-fan --points",
+        "pol-phase --points",
+        "surface-map --sampling",
+        "surface-section --sampling",
+    ];
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = lensbench_formats::zmx::LoadOptions {
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s =
+        lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap();
+    let cx = lensbench_analysis::Cx::new(&s);
+    let mut a = lensbench_analysis::Analyses::default();
+    lensbench_engine::defs::register(&mut a);
+    let mut missing = Vec::new();
+    let mut seen = 0;
+    for d in a
+        .iter()
+        .chain(lensbench_analysis::Analyses::builtin().iter())
+    {
+        for p in d.params() {
+            if p.ty != ParamTy::Count || NOT_POINTS.contains(&p.name.as_str()) {
+                continue;
+            }
+            seen += 1;
+            let v = json!({ (p.name.clone()): 4_000_000_000u64 });
+            let loads = d.memory_loads(&cx, &v).unwrap();
+            let e = lensbench_core::mem::with_budget(Some(32 * lensbench_core::mem::GIB), || {
+                lensbench_core::mem::need_all(&loads)
+            });
+            if e.is_ok() {
+                missing.push(format!("{} --{}", d.meta().name, p.name));
+            }
+        }
+    }
+    assert!(seen > 60, "{seen}");
+    // 見積もりを足したら、一覧からも外す
+    assert_eq!(missing, CHECKED_INSIDE);
+}
+
+/// 見積もりが予算を超える解析は、計算を始めずに `resource.memory` の誤りになる（非順次の検出器の画素・光線の数も）
+#[test]
+fn analyses_over_the_memory_budget_stop_with_a_code() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = lensbench_formats::zmx::LoadOptions {
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s =
+        lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap();
+    let cx = lensbench_analysis::Cx::new(&s);
+    let mut a = lensbench_analysis::Analyses::default();
+    lensbench_engine::defs::register(&mut a);
+    let b = lensbench_analysis::Analyses::builtin();
+    for (name, p) in [
+        ("nsc", json!({ "grid": 100_000 })),
+        ("nsc", json!({ "scatter_rays": 100_000_000, "grid": 3 })),
+        ("pop", json!({ "out_n": 100_000 })),
+        ("image-sim", json!({ "chart_height": 100_000 })),
+        ("image-sim", json!({ "psf_y": 100_000_000 })),
+        ("psf", json!({ "pupil": 1 << 20 })),
+        ("encircled", json!({ "pupil": 1 << 20 })),
+        ("line-spread", json!({ "pupil": 1 << 20 })),
+        ("surface-mtf", json!({ "pupil": 1 << 20 })),
+        ("irradiance", json!({ "grid": 100_000 })),
+        ("rays", json!({ "rays": 100_000 })),
+        ("pop", json!({ "rays": 100_000 })),
+    ] {
+        let e = lensbench_core::mem::with_budget(Some(lensbench_core::mem::GIB), || {
+            (a.get(name).or(b.get(name)).unwrap()).run_json(&cx, &p)
+        })
+        .unwrap_err();
+        assert_eq!(e.code(), lensbench_core::error::code::MEMORY, "{name}: {e}");
+    }
+}
+
+/// ボケの見積もりは、焦点の外し方を渡さなければ自動の 4 つ、渡せばその数（無限遠も 1 つ）で数える
+#[test]
+fn the_memory_of_the_bokeh_counts_the_automatic_places() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let opt = lensbench_formats::zmx::LoadOptions {
+        catalog_dirs: vec![root.join("tests/glass")],
+        ..Default::default()
+    };
+    let s =
+        lensbench_formats::zmx::load_with(&root.join("tests/refs/A0/system.zmx"), &opt).unwrap();
+    let cx = lensbench_analysis::Cx::new(&s);
+    let bytes = |p: serde_json::Value| -> u64 {
+        let d = lensbench_analysis::Analyses::builtin();
+        let loads = d.get("bokeh").unwrap().memory_loads(&cx, &p).unwrap();
+        loads.iter().map(|l| l.bytes).sum()
+    };
+    let four = bytes(json!({ "shift": [-1, -0.5, 0.5, 1] }));
+    assert_eq!(bytes(json!({})), four);
+    assert_eq!(
+        bytes(json!({ "distance": [100, 200, 300], "infinity": true })),
+        four
+    );
+    assert_eq!(bytes(json!({ "infinity": true })) * 4, four);
 }

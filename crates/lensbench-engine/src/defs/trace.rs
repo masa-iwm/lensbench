@@ -1,5 +1,6 @@
 //! 光線の表・簡易 POP・機構のケラレ・玉の分け方
 
+use lensbench_core::mem::{size, Load};
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 
@@ -127,6 +128,25 @@ impl Analysis for Rays {
             about: "Intersections, directions and optical path lengths of rays at each surface (1 row = 1 ray × 1 surface)",
             help: "Intersections, directions and optical path lengths of rays at each surface (1 row = 1 ray × 1 surface). --save writes csv, json or npz",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &RaysParams) -> Vec<Load> {
+        if p.pupil.is_some() {
+            return Vec::new();
+        }
+        let s = cx.system;
+        let listed = |v: &Option<Vec<usize>>, all: usize| v.as_ref().map_or(all, Vec::len) as u64;
+        let nf = listed(&p.fields, s.fields.len());
+        let nw = if p.all_waves {
+            s.wavelengths.len() as u64
+        } else {
+            listed(&p.waves, 1)
+        };
+        // 表の行は光線 × 面（列は 11 本。結果を作るときの写しを含めて測った 1 行の大きさ）
+        let row = 850 * nf * nw * s.surfaces.len() as u64;
+        vec![match p.fan {
+            Fan::Grid => Load::new("pupil grid", &[p.rays, p.rays], row),
+            _ => Load::new("rays", &[p.rays], 2 * row),
+        }]
     }
     fn run(&self, cx: &Cx<'_>, p: &RaysParams) -> Result<RaysOut> {
         Ok(RaysOut {
@@ -345,6 +365,15 @@ impl Analysis for Pop {
             help: "Simple POP: build a field from rays on the tangent plane of a surface (with the surface aperture applied) and propagate it in a uniform medium over the distance dist (to the vertex plane of the next surface if omitted); the irradiance. --save writes the grid (csv, npz) or everything (json)",
         }
     }
+    fn memory(&self, _cx: &Cx<'_>, p: &PopParams) -> Vec<Load> {
+        let map = if p.grid { size::CELL } else { 0 };
+        let out = p.out_n.unwrap_or(0);
+        vec![
+            Load::new("pupil grid", &[p.rays, p.rays], 350),
+            Load::new("grid", &[p.n, p.n], 80 + map),
+            Load::new("output grid", &[out, out], 80 + map),
+        ]
+    }
     fn run(&self, cx: &Cx<'_>, p: &PopParams) -> Result<PopOut> {
         let s = cx.system;
         let to = p.to.as_ref().map(|x| x.index(s)).transpose()?;
@@ -552,6 +581,16 @@ impl Analysis for MechCheck {
             about: "Mechanical part vignetting: fraction of rays outside the part bores",
             help: "Vignetting by mechanical parts (the project's mechanics): trace rays spread evenly over the pupil and give the fraction outside the part bores (tube inner diameter, clear aperture of cage plates and mounts) per part, field and wavelength. Per field and wavelength, passed + optical + failed + the first clip of each part add up to 100 %. Each row's state gives the result per pupil point (pupil.px, pupil.py): 0 passes, -1 aperture, -2 stopped, k >= 1 first clipped by part k",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, a: &MechCheckParams) -> Vec<Load> {
+        vec![Load::new(
+            "rays",
+            &[
+                a.rays,
+                a.fields.as_ref().map_or(cx.system.fields.len(), Vec::len),
+            ],
+            480,
+        )]
     }
     fn run(&self, cx: &Cx<'_>, p: &MechCheckParams) -> Result<Value> {
         let s = cx.system;

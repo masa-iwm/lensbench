@@ -1,6 +1,8 @@
 //! フットプリント図・相対照度・けられの図（Footprint Diagram・Relative Illumination・Vignetting Plot）
 
+use super::counts;
 use super::figs_pol;
+use lensbench_core::mem::{size, Load};
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -104,6 +106,15 @@ impl Analysis for Footprint {
             about: "Footprint diagram: where the beam of each field and wavelength crosses a surface, against its aperture",
             help: "Footprint diagram (OpticStudio's Footprint Diagram): the local intersections on a surface of a grid of pupil rays for each field and wavelength, with the outline of the surface aperture, the largest radius and its fraction of the semi-diameter, the fraction of rays that reach the image unvignetted and the fraction clipped at this surface. Rays clipped before the surface are not drawn. The vignetting factors of the fields are used unless no_vignetting_factors",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &FootprintParams) -> Vec<Load> {
+        let (nf, nw) = counts(cx, p.field, p.wave);
+        // 点の表（座標 2 つと波長）
+        vec![Load::new(
+            "pupil grid",
+            &[p.rays, p.rays],
+            size::RAY + 2 * nf * nw * size::CELL,
+        )]
     }
     fn run(&self, cx: &Cx<'_>, p: &FootprintParams) -> Result<FootprintOut> {
         let s = cx.system;
@@ -358,6 +369,12 @@ impl Analysis for RelIllum {
             help: "Relative illumination (OpticStudio's Relative Illumination): for points steps of the normalized field 0 to 1, the irradiance at the image point of the chief ray relative to the axis, from the projected solid angle of the beam that reaches that image point (the RELI operand), and the effective F-number (EFNO). By default the vignetting factors are replaced with floating apertures at the current semi-diameters on the surfaces where the medium changes (OpticStudio's Remove Vignetting Factors); with remove_vignetting_factors off the vignetting factors are ignored and the surface apertures are kept as they are. With polarization the ratio of the pupil-averaged coating and Fresnel transmission to the axis is multiplied in, and the effective F-number includes the transmission (F/√T)",
         }
     }
+    fn memory(&self, _cx: &Cx<'_>, p: &RelIllumParams) -> Vec<Load> {
+        vec![
+            Load::new("points", &[p.points], 4 * size::CELL),
+            Load::new("rim points", &[p.rim], 64 * size::RAY),
+        ]
+    }
     fn at_image(&self) -> bool {
         true
     }
@@ -520,6 +537,12 @@ impl Analysis for Vignetting {
             about: "Vignetting plot: fraction of unvignetted rays versus field",
             help: "Vignetting plot (OpticStudio's Vignetting Plot): for points steps of the normalized field 0 to 1, the fraction of a grid of pupil rays (rays across the diameter) that reach the image unvignetted. By default the vignetting factors are replaced with floating apertures at the current semi-diameters on the surfaces where the medium changes (OpticStudio's Remove Vignetting Factors). With remove_vignetting_factors off, the vignetting factors of the fields are used unless no_vignetting_factors (then the full pupil is clipped only by the surface apertures)",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &VignettingParams) -> Vec<Load> {
+        vec![
+            Load::new("pupil grid", &[p.rays, p.rays], size::RAY),
+            Load::new("points", &[p.points], 4 * size::CELL),
+        ]
     }
     fn run(&self, cx: &Cx<'_>, p: &VignettingParams) -> Result<VignettingOut> {
         let replaced = if p.remove_vignetting_factors {

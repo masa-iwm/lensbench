@@ -1,10 +1,12 @@
 //! full-field-aberration: 視野の格子の上の Zernike の収差（OpticStudio の Full-Field Aberration）。
 
 use super::basic::zern_opts;
+use super::WAVE_POINT;
 use super::{field_unit, wave};
 use super::{figs_map, figure_fns};
 use crate::analysis::{self, ZernKind};
 use crate::registry::{Analysis, Cx, Meta};
+use lensbench_core::mem::{size, Load};
 use lensbench_core::system::{FieldNorm, FieldSel};
 use lensbench_core::{Error, Result};
 use schemars::JsonSchema;
@@ -162,6 +164,16 @@ impl Analysis for FullField {
             about: "Zernike aberration over a grid of fields [waves]",
             help: "Full-field aberration (OpticStudio's Full-Field Aberration): the Zernike Standard fit of the wavefront (as zernike) at an nx × ny grid of fields centered on field, and the defocus (Z4), the astigmatism (Z5, Z6) or coma (Z7, Z8) magnitude and angle, or one term. Points outside the grid shape or the field normalization are null",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &FullFieldParams) -> Vec<Load> {
+        vec![
+            Load::new("pupil grid", &[p.n, p.n], WAVE_POINT),
+            Load::new(
+                "field grid",
+                &[p.nx, p.ny],
+                (p.terms as u64).max(8) * size::CELL,
+            ),
+        ]
     }
     fn field_sizes(&self) -> &'static [&'static str] {
         &["half_x", "half_y"]

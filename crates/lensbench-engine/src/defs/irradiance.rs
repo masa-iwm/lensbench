@@ -3,6 +3,7 @@
 //! （[`super::sensor`]）で、幾何光学（回折は入らない）。`method` を `diffraction` にすると、像面の前の自由空間の始めに
 //! 光線から作った場を像面まで伝える（[`super::irradiance_wave`]）
 
+use lensbench_core::mem::Load;
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -121,6 +122,9 @@ impl Analysis for Irradiance {
             about: "Irradiance on the image surface or the sensor: a map from the light source's power [W/mm²]",
             help: "Irradiance map on the image surface [W/mm²] from the project's light source (its power, spectrum and emission, for example the Gaussian emission of a fiber), with coating losses, absorption and vignetting, computed with the same rays as power-budget: the pupil is split into triangles without gaps and the power of each is spread over the area where it lands. This is geometrical optics (method rays): diffraction is not included, and a warning is given when the light is about as narrow as its diffraction spread. With method diffraction the field made from the rays, with the same power distribution, is propagated through the free space before the image surface, so the map has the diffraction spread and the fringes of a focused or clipped beam (each wavelength is coherent, and the wavelengths are summed in power). With a camera (a detector block with a sensor) at the image surface the map covers the sensor by default, and the result also has the electrons per pixel and the same detector values as power-budget. The light source is the one of the loaded beam; without a light source (and for .zmx) 1 W is used. Works for ideal (paraxial) lenses. grid_irradiance has index j·nx + i, j along +y",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, a: &IrradianceParams) -> Vec<Load> {
+        vec![Load::new("pupil grid", &[a.grid, a.grid], 2300)]
     }
     fn at_image(&self) -> bool {
         true

@@ -2,6 +2,7 @@
 
 use super::color::{brightness, chosen, focal, listed, mix, positive, shown, ColorWave};
 use super::figs::{ceil_125, micro, wave_keys};
+use super::{counts, SPOT_POINT};
 use super::{fields, figure_fns, keep_vignetted, skip_vignetted, spot_unit};
 use crate::bokeh::disc;
 use crate::color::{sunflower, Light};
@@ -9,6 +10,7 @@ use crate::energy::Spots;
 use crate::figure::{sig, Axis as PlotAxis, Figure, FigureCx, Panel, Row, Text, View};
 use crate::registry::{Analysis, Cx, Meta};
 use crate::sweep;
+use lensbench_core::mem::{size, Load};
 use lensbench_core::par;
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
@@ -131,10 +133,12 @@ pub(super) struct Bokeh;
 
 /// 自動のずらしの端での、ボケの円の直径の像の高さに対する割合
 const AUTO_SIZE: f64 = 0.04;
+/// 自動の像面のずらしの数
+const AUTO_PLACES: usize = 4;
 
 /// 自動の像面のずらし: ボケの円の直径が像の高さの 4 % とその半分になる 4 つ（像がごく小さい系でも、エアリーディスクの
 /// 10 倍より小さくしない）。像の高さが無い（軸上だけの）系は、直径がエアリーディスクの 100 倍と 50 倍
-fn auto_shifts(s: &System, list: &[usize]) -> Result<Vec<f64>> {
+fn auto_shifts(s: &System, list: &[usize]) -> Result<[f64; AUTO_PLACES]> {
     let mut found = None::<(f64, f64)>;
     for &f in list {
         let one = super::color::fno(s, f).and_then(|n| {
@@ -155,7 +159,7 @@ fn auto_shifts(s: &System, list: &[usize]) -> Result<Vec<f64>> {
         false => 100.0 * airy,
     };
     let z = ceil_125(n * size);
-    Ok(vec![-z, -z / 2.0, z / 2.0, z])
+    Ok([-z, -z / 2.0, z / 2.0, z])
 }
 
 fn places(s: &System, p: &BokehParams, list: &[usize]) -> Result<Vec<BokehPlace>> {
@@ -195,7 +199,7 @@ fn places(s: &System, p: &BokehParams, list: &[usize]) -> Result<Vec<BokehPlace>
     }
     let mut z = match &p.shift {
         Some(z) => z.clone(),
-        None => auto_shifts(s, list)?,
+        None => auto_shifts(s, list)?.to_vec(),
     };
     if z.is_empty() {
         return Err(Error::Invalid("bokeh: no image shift is given".into()));
@@ -228,6 +232,22 @@ impl Analysis for Bokeh {
             about: "Bokeh: the images of out-of-focus points, in front of and behind the subject, over the field",
             help: "Bokeh: the images of white points in front of and behind the subject. The focus stays as it is in the document, and the points are put at the given object distances on the chief ray of each field (or the image surface is shifted). The discs show the vignetting (a lemon shape toward the corner), a bright rim or a bright center (spherical aberration) and colored edges (axial color). The light is the density of rays; diffraction is not included. edge is the light per area near the rim divided by that at the center, and roundness is the narrowest width divided by the widest. The iris position is used as it is set",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &BokehParams) -> Vec<Load> {
+        let (nf, nw) = counts(cx, p.field, None);
+        let places = match (&p.distance, &p.shift) {
+            (None, None) if !p.infinity => AUTO_PLACES,
+            (d, z) => {
+                let listed = |v: &Option<Vec<f64>>| v.as_ref().map_or(0, Vec::len);
+                listed(d) + listed(z) + usize::from(p.infinity)
+            }
+        } as u64;
+        vec![
+            // 色 3 つの画像（1 色が計算の途中の表を含めて値 3 つほど）
+            Load::new("cells", &[p.cells, p.cells], 9 * nf * places * size::CELL),
+            // 光線は像の上の位置と重みだけ持つ
+            Load::new("rays", &[p.rays], nf * nw * places * SPOT_POINT),
+        ]
     }
     fn at_image(&self) -> bool {
         true

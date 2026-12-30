@@ -8,6 +8,7 @@ use lensbench_analysis::figure::{
     sig, Arg, Axis, Figure, FigureCx, Panel, Row, Rule, Series, Stroke, Text, Tone, View,
 };
 use lensbench_analysis::{illum, Analyses, Analysis, Cx, Meta, Variant};
+use lensbench_core::mem::{size, Load};
 use lensbench_core::seidel::{self, DistComp};
 use lensbench_core::{Error, FieldSel, Result, System};
 use lensbench_project::motions::{Motion, MotionPos, MotionRole};
@@ -352,6 +353,11 @@ fn chief_angles(s: &System, w: usize) -> Result<Vec<Result<f64>>> {
 
 pub(super) struct MotionCurve;
 
+/// 位置ごとに持つ系 1 つのバイト数の目安（面の表。ガラスの表は共有）
+pub(super) fn system_bytes(s: &System) -> u64 {
+    (s.surfaces.len() * std::mem::size_of::<lensbench_core::surface::Surface>()) as u64
+}
+
 impl Analysis for MotionCurve {
     type Params = MotionCurveParams;
     type Output = MotionCurveOut;
@@ -361,6 +367,16 @@ impl Analysis for MotionCurve {
             about: "Performance along a zoom or focus motion: focal length, F-number, RMS spot, MTF, distortion, illumination and chief ray angle against the position, with the worst position",
             help: "Performance along a motion of a project (motions): the motion is set to points positions between its ends, and the values of the system there are put against the position. The values at one position are those of prescription, spot, mtf, field-curvature (distortion) and relative-illumination with the position set (--at zoom=85), for the fields of the system; chief_angle is the angle between the chief ray and the normal of the image surface. The state, the positions of the other motions and the iris stay as they are set. worst gives, for each quantity, the position and the field with the worst value (the largest spot, distortion and chief ray angle, the lowest MTF and illumination) of the positions in the result",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &MotionCurveParams) -> Vec<Load> {
+        // 位置ごとに、値の列と視野ごとの表（量 8 つほど）と、読んだ系
+        let nf = cx.system.fields.len() as u64;
+        let values = (16 + 8 * nf) * size::CELL;
+        vec![Load::new(
+            "points",
+            &[p.points],
+            values + system_bytes(cx.system),
+        )]
     }
     fn run(&self, cx: &Cx<'_>, p: &MotionCurveParams) -> Result<MotionCurveOut> {
         if p.points < 2 || p.points > 1000 {

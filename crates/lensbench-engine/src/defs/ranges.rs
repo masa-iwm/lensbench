@@ -1,6 +1,7 @@
 //! 動かす量の範囲の確かめ（`range-check`）: プロジェクトの状態・光束を全部回して、範囲（`ranges`）の外の値、機構部品の
 //! 当たり（`mech-check` の `fit`）、機構のケラレの割合を 1 つの表にする
 
+use lensbench_core::mem::Load;
 use lensbench_core::{Error, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,9 @@ impl Analysis for RangeCheck {
             about: "Range check: values outside the ranges, mechanical collisions and vignetting for every state and beam",
             help: "Range check of a project file over every state and beam (the project itself if it has neither): the values of the quantities given in ranges (air thickness, group shift, decenter, tilt, system values) and whether each is inside its range (a range from a catalog stage is its center ± half the travel), the mechanical fit issues of mech-check (collision, overlap, protrude, loose, rod) and the largest fraction of rays first clipped by a mechanical part over the fields and wavelengths (mech_clipped_max_pct). ok is false when a value is outside its range or a fit issue is an error",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, a: &RangeCheckParams) -> Vec<Load> {
+        vec![Load::new("rays", &[a.rays, cx.system.fields.len()], 320)]
     }
     fn run(&self, cx: &Cx<'_>, a: &RangeCheckParams) -> Result<Value> {
         let src = cx.source()?;

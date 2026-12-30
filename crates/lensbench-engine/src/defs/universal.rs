@@ -10,6 +10,7 @@
 //! 点ごとに系を作り直して項を評価する（厚さのソルブなどは解き直す。[`System::with_params`]）。評価できない点は
 //! null にして、理由を warnings に残す。
 
+use lensbench_core::mem::{size, Load};
 use lensbench_core::param::Param;
 use lensbench_core::{Error, Result, System};
 use lensbench_optim::Problem;
@@ -293,6 +294,10 @@ impl Analysis for UniversalPlot {
             about: "Universal plot: a merit function term against one or two system parameters",
             help: "OpticStudio's Universal Plot 1-D and 2-D: the value of one merit function term (as JSON, the same as optimize --term, or an OpticStudio operand row such as EFFL 0 1) while a system parameter (3.t, STOP.r, G1.shift, wave1, fy2, temp; the names of the Parameters of the System panel) or a key of the term (@px, @py, @hx, @hy, @freq) is swept. Give y for a 2-D plot. The value is the one the merit function editor shows: the quantity for terms with a target, the RMS for the others. The system is rebuilt at each point (solves are solved again); points that can't be evaluated are null with the reason in warnings",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &UniversalPlotParams) -> Vec<Load> {
+        let ny = if p.y.is_some() { p.y_steps } else { 1 };
+        vec![Load::new("steps", &[p.x_steps, ny], size::CELL)]
     }
     fn run(&self, cx: &Cx<'_>, p: &UniversalPlotParams) -> Result<UniversalPlotOut> {
         let s = cx.system;

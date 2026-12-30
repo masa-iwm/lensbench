@@ -1,5 +1,6 @@
 //! 単色の干渉縞（core の `interference`）・系の一覧（info）。2 つの光束・状態の一覧は系の読み方（[`lensbench_analysis::Source`]）から
 
+use lensbench_core::mem::Load;
 use std::path::{Path, PathBuf};
 
 use lensbench_analysis::interference::{self, DetectorOpts, Polarized, PupilOpts};
@@ -334,6 +335,13 @@ impl Analysis for Interference {
             about: "Monochromatic interferogram: overlay the light of two configurations or states",
             help: "Monochromatic interferogram: overlay the light of two configurations (.zmx) or states (project file). mode pupil is on the pupil (like OpticStudio's Interferogram: Δ = scale·(W1 − W2) + (xtilt·px + ytilt·py)/2, I = (1 + cos 2πΔ)/2), detector is on the image surface (rays interpolated to pixels and fields summed). The out extension gives csv (grid, row = +y), json (summary and grid), tif (16 bit; 32-bit float with float) or png (16 bit)",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, a: &InterferenceParams) -> Vec<Load> {
+        vec![
+            Load::new("pupil grid", &[a.n, a.n], 360),
+            Load::new("image ray grid", &[a.pupil, a.pupil], 560),
+            Load::new("image pixels", &[a.npx, a.npx], 190),
+        ]
     }
     fn run(&self, cx: &Cx<'_>, a: &InterferenceParams) -> Result<Value> {
         if let Some(b) = &a.beams {

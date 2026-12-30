@@ -1,8 +1,10 @@
 //! 掃引の MTF: スルーフォーカス（mtf-focus）・フィールド MTF（mtf-field）・MTF Map（mtf-map）。各点の求め方は回折・Huygens・幾何
 
+use super::{counts, mtf_loads};
 use crate::analysis;
 use crate::huygens::{self, HuygensOpts};
 use crate::{psf, sweep};
+use lensbench_core::mem::{size, Load};
 use lensbench_core::Waves;
 use lensbench_core::{Error, FieldSel, Result};
 use schemars::JsonSchema;
@@ -272,6 +274,13 @@ impl Analysis for MtfFocus {
             help: "",
         }
     }
+    fn memory(&self, cx: &Cx<'_>, p: &MtfFocusParams) -> Vec<Load> {
+        let mut v = mtf_loads(p.n, p.pupil, p.image);
+        let (nf, _) = counts(cx, p.field, p.wave);
+        let row = 2 * nf * p.freqs.len().max(1) as u64 * size::CELL;
+        v.push(Load::new("points", &[p.points], row));
+        v
+    }
     fn at_image(&self) -> bool {
         true
     }
@@ -490,6 +499,12 @@ impl Analysis for MtfField {
             help: "",
         }
     }
+    fn memory(&self, _cx: &Cx<'_>, p: &MtfFieldParams) -> Vec<Load> {
+        let mut v = mtf_loads(p.n, p.pupil, p.image);
+        let row = 4 * p.freqs.len().max(1) as u64 * size::CELL;
+        v.push(Load::new("points", &[p.points], row));
+        v
+    }
     fn at_image(&self) -> bool {
         true
     }
@@ -687,6 +702,12 @@ impl Analysis for MtfMap {
             about: "MTF map: diffraction, Huygens or geometric MTF on an nx × ny grid of fields (field values centered on 0). Polychromatic if wave is omitted",
             help: "",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &MtfMapParams) -> Vec<Load> {
+        let mut v = mtf_loads(p.n, p.pupil, p.image);
+        let row = 2 * p.freqs.len().max(1) as u64 * size::CELL;
+        v.push(Load::new("field grid", &[p.nx, p.ny], row));
+        v
     }
     fn field_sizes(&self) -> &'static [&'static str] {
         &["width_x", "width_y"]

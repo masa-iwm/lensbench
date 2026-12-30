@@ -3,9 +3,11 @@
 //! 1 つの列は、絞りの位置（[`lensbench_core::iris`]）を当てた系の mtf-field・rms・relative-illumination の値そのもの。
 //! 絞るとピントの位置が動く（焦点移動）ので、像面をどこに置いて比べたかを必ず結果に残す。
 
+use super::mtf_loads;
 use crate::registry::{Analysis, Cx, Meta};
 use crate::sweep::{self, RmsOpts};
 use lensbench_core::iris::{self, Stopped};
+use lensbench_core::mem::{size, Load};
 use lensbench_core::{Error, FieldSel, Result, System, Waves};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -424,6 +426,11 @@ impl Analysis for IrisTable {
             about: "MTF, RMS spot or relative illumination for each F-number and field in one table, with the usable field and the focus movement",
             help: "Performance for each F-number: the system is stopped down to each of f_numbers (as with --at iris=, the lenses keep the size they have fully open), and the value at points steps of the normalized field 0 to 1 is put in one table. The cells are the values of mtf-field, rms or relative-illumination for the system stopped down. Stopping down a lens with spherical aberration moves its best focus, so the values depend on where the image surface is: focus chooses it, and shift, best_shift and focus_movement of each column show the image shift used, the best position at the center for that F-number, and how far it moved from fully open. usable_percent is the field, from the center, where the value stays at threshold or better",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &IrisTableParams) -> Vec<Load> {
+        let mut v = mtf_loads(p.n, None, 0);
+        v.push(Load::new("points", &[p.points], 64 * size::CELL));
+        v
     }
     fn run(&self, cx: &Cx<'_>, p: &IrisTableParams) -> Result<IrisTableOut> {
         let s = cx.system;

@@ -1,5 +1,6 @@
 //! イメージシミュレーション（OpticStudio の Image Simulation 相当）: PNG を読んで写し、PNG・JSON に書く
 
+use lensbench_core::mem::{size, Load};
 use std::path::{Path, PathBuf};
 
 use lensbench_analysis::charts::Chart;
@@ -342,6 +343,18 @@ impl Analysis for ImageSim {
             about: "Image simulation: a source image through the system's diffraction PSF, distortion and relative illumination",
             help: "Places the source image (PNG; gray uses all weighted wavelengths, RGB one wavelength per channel) in the object field and images it onto a detector, as OpticStudio's Image Simulation: chief ray image positions (distortion and lateral color), relative illumination, and the FFT PSF on a grid of fields (interpolated between the grid points; FFT convolution). Brightness 1 is the on-axis value of an unaberrated uniform source of 1; --white max and --gamma change only how the figure and the PNG show it. --save writes the detector image as PNG (16 bit) or JSON",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &ImageSimParams) -> Vec<Load> {
+        // 画像と核の大きさは、元の画像と像の倍率が決まってから計算の中で見積もる
+        let pupil = match p.aberrations {
+            Aber::Geometric => p.pupil.unwrap_or(0),
+            _ => 0,
+        };
+        vec![
+            Load::new("map grid", &[p.map_grid, p.map_grid], 1100),
+            Load::new("PSF grid", &[p.psf_x, p.psf_y], 200),
+            Load::new("pupil grid", &[pupil, pupil], size::RAY),
+        ]
     }
     fn field_sizes(&self) -> &'static [&'static str] {
         &["field_height"]

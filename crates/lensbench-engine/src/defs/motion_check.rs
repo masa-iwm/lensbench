@@ -8,6 +8,7 @@ use lensbench_analysis::figure::{
 };
 use lensbench_analysis::{Analysis, Cx, Meta, Variant};
 use lensbench_core::mech::fit_check;
+use lensbench_core::mem::{size, Load};
 use lensbench_core::{Error, Result, System};
 use lensbench_project::motions::MotionPos;
 use lensbench_project::Project;
@@ -18,8 +19,8 @@ use serde_json::Value;
 use crate::motion::gaps::clearance;
 
 use super::motion_curve::{
-    across, axis_name, motion_of, place, position_axis, position_text, project_of, rule, with_unit,
-    Notes,
+    across, axis_name, motion_of, place, position_axis, position_text, project_of, rule,
+    system_bytes, with_unit, Notes,
 };
 
 /// 数えない違い [mm]（丸めの端）
@@ -221,6 +222,15 @@ impl Analysis for MotionCheck {
             about: "Check along a zoom or focus motion: collisions, travel ranges and cam curves",
             help: "Check of a motion of a project file (a zoom or focus motion) from one end to the other: the clearance between the elements that move against each other, on the axis and out to the edge (gaps: the smallest value, its position and height; too small below min_gap), the errors of mech-check while the mechanical parts move (fit: collision, overlap, protrude), the values that leave their range in the project's ranges, or the travel of a catalog stage (ranges), and the curve of every quantity that the motion moves (moves): where it turns back, how steep it is at its steepest (1 for a straight line) and whether it jumps between two points of the table (more than 5 times the change around it, a sign that the solution switched). ok is false when a clearance is too small, a part collides, a value is out of its range, a curve jumps or a position can't be built. A curve that turns back is not an error, since a cam can follow it",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &MotionCheckParams) -> Vec<Load> {
+        // 位置ごとに、読んだ系と、面の間ごとの間隔・縁までの間隔
+        let gaps = 2 * cx.system.surfaces.len() as u64 * size::CELL;
+        vec![Load::new(
+            "points",
+            &[p.points],
+            gaps + system_bytes(cx.system),
+        )]
     }
     fn run(&self, cx: &Cx<'_>, p: &MotionCheckParams) -> Result<MotionCheckOut> {
         if !(2..=1000).contains(&p.points) {

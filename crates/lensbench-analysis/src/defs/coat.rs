@@ -4,6 +4,7 @@
 //! 係数は偏光追跡と同じ境界の係数（[`Coatings::prepare`]・[`lensbench_core::coating::Iface`]）。屈折面の反射は
 //! ゴーストの経路と同じ鍵（`膜|入射側|反対側|R`）で求める。
 
+use lensbench_core::mem::{size, Load};
 use std::path::PathBuf;
 
 use lensbench_core::coating::{Coatings, C64};
@@ -219,6 +220,9 @@ impl Analysis for CoatCurve {
             about: "Coating curves: reflectance, transmittance, absorption, diattenuation, phase and retardance of a surface versus angle or wavelength",
             help: "Coating curves of one surface (OpticStudio's Reflection, Transmission, Absorption, Diattenuation, Phase and Retardance vs Angle and vs Wavelength): s, p and their average versus the incidence angle (in the medium the light comes from) at one wavelength, or versus the wavelength at one angle. The coefficients are those of the polarization ray trace (COATING.DAT layers, TABLE, ideal I.xx coatings, measured tables and models); the reflection of a refracting surface is the one ghost paths use. The phases are those of the thin-film characteristic matrix, referred to the outer face of the coating (as in OpticStudio's coating analyses; coatings whose layers are not known use the ray trace's). Absorption is 1 − R − T, diattenuation |Rs − Rp|/(Rs + Rp) and |Ts − Tp|/(Ts + Tp), retardance the phase of p minus the phase of s (plus 180° in reflection, the thin-film convention). On a mirror T is the light that enters the mirror, 1 − R. Points that can't be computed (outside a table or a model) are null with a warning",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &CoatCurveParams) -> Vec<Load> {
+        vec![Load::new("points", &[p.points], 16 * size::CELL)]
     }
     fn run(&self, cx: &Cx<'_>, p: &CoatCurveParams) -> Result<CoatCurveOut> {
         let s = cx.system;

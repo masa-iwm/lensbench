@@ -1,6 +1,7 @@
 //! 非順次の追跡（[`lensbench_nsc`]）: 系・プロジェクトの物の場面で、視野ごとの瞳のグリッドの光線を光源にして
 //! 検出器（像面）の照度と経路ごとのパワーの表・エネルギーの収支を出す
 
+use lensbench_core::mem::Load;
 use std::path::PathBuf;
 
 use lensbench_core::coating::{Coatings, C64};
@@ -16,7 +17,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use lensbench_analysis::defs::{fields, wave};
+use lensbench_analysis::defs::{chosen_count, fields, wave};
 use lensbench_analysis::{Analysis, Cx, Meta, Variant};
 
 use super::power::PupilWeight;
@@ -308,6 +309,9 @@ pub(super) fn events_text(
         .join(" > ")
 }
 
+/// 散乱で分かれた枝 1 本の大きさ [バイト]（位置・向き・電場と、出来事の並びの容量）
+pub(super) const SCATTER_BRANCH: u64 = 700;
+
 impl Analysis for Nsc {
     type Params = NscParams;
     type Output = Value;
@@ -317,6 +321,16 @@ impl Analysis for Nsc {
             about: "Non-sequential trace: detector irradiance and power by ray path (reflections, ghosts)",
             help: "Non-sequential ray trace in the scene of the objects of the system (lenses closed by their edges, mirrors, stops, mechanical parts and the image surface as a detector; for a project, the objects of all beams or beam splitter paths): the next surface is the nearest one, and the rays split into reflected and transmitted rays at each boundary (Fresnel with coatings, polarization, glass absorption). Surfaces, lens edges and mechanical parts can scatter (Lambert, Gauss, ABg) and opaque ones can reflect, by the finishes of the project or of the finishes file. The source is the pupil ray grid of each field, with the power of the rays from the emission of the project's light source (for example the Gaussian of a fiber), or from the pupil apodization of the system when there is no emission. Returns the detector irradiance [W/mm²], the table of ray paths (events in order) by detected power with the irradiance of each path, the energy budget and the detected branches of some source rays to draw on the layout",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, a: &NscParams) -> Vec<Load> {
+        let nf = chosen_count(a.field, cx.system.fields.len());
+        vec![
+            // 円の中の光線 1 本が、偏光なしなら 2 本の光源の光線になる（追うのは組ごと）
+            Load::new("source grid", &[a.grid, a.grid], nf * 350),
+            Load::new("layout rays", &[a.layout_rays], 13_000),
+            // 散乱の枝は、追い終わるまで全部を並べて持つ
+            Load::new("scatter rays", &[a.scatter_rays], SCATTER_BRANCH),
+        ]
     }
     fn run(&self, cx: &Cx<'_>, a: &NscParams) -> Result<Value> {
         let s0 = cx.system;

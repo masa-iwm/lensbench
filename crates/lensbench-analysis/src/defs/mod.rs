@@ -113,6 +113,7 @@ pub use surf::{
 };
 pub use system::{CardinalOut, CardinalPair};
 
+use lensbench_core::mem::Load;
 use lensbench_core::{Error, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -183,6 +184,15 @@ pub fn fields(s: &System, field: Option<usize>) -> Result<Vec<usize>> {
             "no field {i} (1 to {})",
             s.fields.len()
         ))),
+    }
+}
+
+/// 番号で選ぶ設定（視野・波長）で計算する数: 選んでいれば 1、省けば全部の n（メモリの見積もりに使う）
+pub fn chosen_count(one: Option<usize>, n: usize) -> u64 {
+    if one.is_some() {
+        1
+    } else {
+        n as u64
     }
 }
 
@@ -316,7 +326,45 @@ pub fn wave(s: &System, w: Option<usize>) -> Result<Option<usize>> {
     lensbench_core::waves::index_opt(w, s.wavelengths.len())
 }
 
-/// スポット・PSF の位置の単位: mm、アフォーカル像空間では角度の単位（前は mm を "lens" と書いた）
+/// 視野・波長の数（[`chosen_count`]）
+fn counts(cx: &crate::registry::Cx<'_>, f: Option<usize>, w: Option<usize>) -> (u64, u64) {
+    let s = cx.system;
+    (
+        chosen_count(f, s.fields.len()),
+        chosen_count(w, s.wavelengths.len()),
+    )
+}
+
+/// 波面の OPD・Zernike の当てはめの瞳の格子（一辺 n）の 1 点が使うバイト数（n を変えて測った 113〜143）
+const WAVE_POINT: u64 = 145;
+
+/// 光線の密度の像（色つきの点像・ボケ）で持つ光線 1 本（位置と重み。本数を変えて測った 67）
+const SPOT_POINT: u64 = 70;
+
+/// MTF の掃引の 1 点の見積もり: 瞳の格子（回折 MTF の求積の点数 n・Huygens の一辺 pupil）と Huygens の像の格子
+fn mtf_loads(n: Option<usize>, pupil: Option<usize>, image: usize) -> Vec<Load> {
+    let n = n.unwrap_or(0);
+    let np = pupil.unwrap_or(0);
+    vec![
+        Load::of(
+            "MTF pupil sampling",
+            &[n],
+            crate::analysis::mtf::wave_bytes(n, false),
+        ),
+        Load::of(
+            "Huygens PSF pupil grid",
+            &[np, np],
+            crate::huygens::huygens_bytes(np, 0),
+        ),
+        Load::of(
+            "Huygens PSF image grid",
+            &[image, image],
+            crate::huygens::huygens_bytes(0, image),
+        ),
+    ]
+}
+
+/// スポット図・PSF の位置の単位: mm、アフォーカル像空間では角度の単位（前は mm を "lens" と書いた）
 fn spot_unit(s: &System) -> String {
     s.image_unit().to_string()
 }

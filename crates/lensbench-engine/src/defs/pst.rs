@@ -1,6 +1,7 @@
 //! 迷光の PST（点光源透過率）: 視野の外の平行光の角度ごとに、非順次の追跡（[`lensbench_nsc`]）で検出器
 //! （像面）へ届くパワーを数え、検出器の平均の照度を入射の照度で割った値と、効いている経路の表を出す
 
+use lensbench_core::mem::Load;
 use std::f64::consts::SQRT_2;
 use std::path::PathBuf;
 
@@ -111,6 +112,16 @@ impl Analysis for Pst {
             about: "Stray light: point source transmittance (PST) by source angle, with the paths that bring the light",
             help: "Stray light analysis with the non-sequential trace (see nsc): for each source angle, a collimated source disc covering the entrance of the system shines on the scene of the objects (lenses with their edges, mirrors, stops, mechanical parts; scatter and reflectance by the finishes), and the power reaching the detector (the image surface) is counted. PST is the mean detector irradiance divided by the source irradiance (normal to the beam). Returns the PST, the detected power and its fraction of the source, and the strongest ray paths for each angle",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, a: &PstParams) -> Vec<Load> {
+        vec![
+            Load::new("source grid", &[a.grid, a.grid], 375),
+            Load::new(
+                "scatter rays",
+                &[a.scatter_rays],
+                super::nsc::SCATTER_BRANCH,
+            ),
+        ]
     }
     fn run(&self, cx: &Cx<'_>, a: &PstParams) -> Result<Value> {
         let s0 = cx.system;

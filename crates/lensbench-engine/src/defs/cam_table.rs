@@ -4,6 +4,7 @@
 use lensbench_analysis::figure::{Axis, Figure, FigureCx, Panel, Series, Text, Tone, View};
 use lensbench_analysis::{Analysis, Cx, Meta, Saved, Variant};
 use lensbench_core::math::{dot, sub};
+use lensbench_core::mem::{size, Load};
 use lensbench_core::system::ElementPlace;
 use lensbench_core::{Error, Result};
 use lensbench_export::{table, xlsx};
@@ -181,6 +182,11 @@ impl Analysis for CamTable {
             about: "Cam table: the values of a zoom or focus motion and the travel of each group, for the mechanical design",
             help: "Cam table of a motion of a project file (a zoom or focus motion): in each row the position, the value of every quantity that the motion moves (moved) and the travel of each group of elements along the axis from the start, positive toward the image, with the image surface fixed (groups); the numbers are in table, by the headings of the columns. The rows are at equal steps of the cam angle, which is proportional to the scale of the motion (the logarithm of a focal length, the reciprocal of an object distance), to the position (by position) or to one of the moved quantities (by G2.shift); angle adds the column of angles. Write it with an extension of csv, xlsx, npz or json",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &CamTableParams) -> Vec<Load> {
+        // 行ごとに、面の間の間隔・要素の位置と、表の列（JSON の値）
+        let ns = cx.system.surfaces.len() as u64;
+        vec![Load::new("points", &[p.points], 16 * ns * size::CELL)]
     }
     fn run(&self, cx: &Cx<'_>, p: &CamTableParams) -> Result<CamTableOut> {
         if !(2..=1000).contains(&p.points) {

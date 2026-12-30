@@ -46,6 +46,35 @@ pub mod size {
     pub const PUPIL_SAMPLE: u64 = 120;
     /// 追跡した光線 1 本（面ごとの交点を持たない、像面の値だけの [`crate::trace::Trace`] の 1 本）
     pub const RAY: u64 = 210;
+    /// 結果の表の値 1 つ（結果の型・JSON の値と、計算の配列の和。解析の点の数を増やして測った 60〜130）
+    pub const CELL: u64 = 110;
+}
+
+/// 点の数で大きくなる配列 1 つの見積もり。解析は設定から作り（`Analysis::memory`）、登録簿が計算を始める前に
+/// [`need_all`] で予算と比べる
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Load {
+    /// 何の配列か（英語、大きさつき。例 `"pupil grid 4096 x 4096"`）
+    pub what: String,
+    /// 大きさ [バイト]（あふれたら u64 の最大）
+    pub bytes: u64,
+}
+
+impl Load {
+    /// 各辺の点の数 sides の格子で、1 点に per バイト使うもの
+    pub fn new(what: &str, sides: &[usize], per: u64) -> Load {
+        let points = (sides.iter()).fold(1u64, |a, &n| a.saturating_mul(n as u64));
+        Load::of(what, sides, points.saturating_mul(per))
+    }
+
+    /// 大きさ bytes が分かっているもの（sides は文に書く点の数）
+    pub fn of(what: &str, sides: &[usize], bytes: u64) -> Load {
+        let n: Vec<String> = sides.iter().map(usize::to_string).collect();
+        Load {
+            what: format!("{what} {}", n.join(" x ")),
+            bytes,
+        }
+    }
 }
 
 /// 格子の点の数 w × h（wasm32 の usize では積があふれて [`need`] をすり抜けるので、見積もりは u64 で掛ける）
@@ -135,6 +164,15 @@ pub fn need(bytes: u64, what: &str) -> crate::Result<()> {
         code = crate::error::code::MEMORY;
         "{what} needs about {need} of memory (limit {limit}); reduce the sampling, or raise the memory limit for analyses"
     )
+}
+
+/// loads の和が予算を超えるなら、いちばん大きいものの名前で誤り（[`need`]）にする
+pub fn need_all(loads: &[Load]) -> crate::Result<()> {
+    let sum = loads.iter().fold(0u64, |a, l| a.saturating_add(l.bytes));
+    match loads.iter().max_by_key(|l| l.bytes) {
+        Some(l) => need(sum, &l.what),
+        None => Ok(()),
+    }
 }
 
 /// 1 つあたり per バイトの物を、予算の中で同時にいくつ持てるか（1 以上。per が 0 なら usize::MAX）

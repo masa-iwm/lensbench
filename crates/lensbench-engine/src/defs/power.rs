@@ -1,6 +1,7 @@
 //! 光量の通し計算（`power-budget`）: プロジェクトの光源（`sources`）のパワーを光束ごとに追い、ブロックの境界ごとの
 //! パワーと、最後の検出器のブロックのセンサ（`camera` などの `sensor`）の照度・画素の電子数を出す
 
+use lensbench_core::mem::Load;
 use lensbench_core::system::{Launch, ObjSpec};
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
@@ -509,6 +510,9 @@ impl Analysis for PowerBudget {
             about: "Power budget: the power of the project's light sources through each beam, block by block, to the sensor",
             help: "Power budget of a project file: for each beam (or the loaded system when the project has no beams), the power of its light source (sources; the beam's source, or the only source), the part that enters the system aperture (from the source's emission and the object-side aperture), and the power after each block with an id (the innermost block, each pass of a round trip separately) and at the image surface, with the x and y components (local axes of that surface), the vignetted part and the part lost to coatings, absorption and splitting. When a detector block with a sensor (camera) sits at the image surface, also the power on the sensor area (pixel size times pixel count, centred on the image surface vertex), the peak irradiance and the mean over the whole sensor area, the electrons per second of the brightest pixel (integrated over the spectrum with the quantum efficiency), the exposure time to saturation, and with an exposure time (or the camera's exposure target, the electrons of the brightest pixel per exposure, which gives the exposure time) the electrons of that pixel. The detector can also be the last block of a BS port. A sensor with a color or polarizer pixel grid (filter) also gives cells: for each cell of pixels of the same color and polarizer angle, the electrons per second of its pixel at the brightest spot (the polarizer passes the field of the ray along its axis and 1/extinction across it), the exposure time to saturation and the electrons at the exposure time. Beams that fall on the same detector also give the interference peak bound (sum of the square roots)². Beams marked analyze: false are left out unless all",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, a: &PowerParams) -> Vec<Load> {
+        vec![Load::new("pupil grid", &[a.grid, a.grid], 1200)]
     }
     fn run(&self, cx: &Cx<'_>, a: &PowerParams) -> Result<Value> {
         let src = cx.source()?;

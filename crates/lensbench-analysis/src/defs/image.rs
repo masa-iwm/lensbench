@@ -1,8 +1,10 @@
 //! RMS の掃引・PSF
 
+use super::counts;
 use crate::huygens::{self, HuygensDevice, HuygensOpts};
 use crate::psf::{self, PsfOpts, PsfPlane};
 use crate::sweep::{self, RmsOpts, RmsRef};
+use lensbench_core::mem::{size, Load};
 use lensbench_core::pupil::PupilAmp;
 use lensbench_core::Waves;
 use lensbench_core::{Error, FieldSel, Result};
@@ -164,6 +166,13 @@ impl Analysis for Rms {
             about: "RMS (spot radius, x, y, wavefront, approximate Strehl ratio) against field, focus or wavelength",
             help: "",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &RmsParams) -> Vec<Load> {
+        let (_, nw) = counts(cx, None, p.wave);
+        vec![
+            Load::new("pupil rings", &[p.rings, p.rings], 4 * nw * size::RAY),
+            Load::new("points", &[p.points], 4 * nw * size::CELL),
+        ]
     }
     fn at_image(&self) -> bool {
         true
@@ -331,6 +340,13 @@ impl Analysis for RmsMap {
             about: "RMS field map: RMS spot radius, wavefront and approximate Strehl ratio on an nx × ny grid of fields (field values centered on 0)",
             help: "",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &RmsMapParams) -> Vec<Load> {
+        let (_, nw) = counts(cx, None, p.wave);
+        vec![
+            Load::new("pupil rings", &[p.rings, p.rings], 4 * nw * size::RAY),
+            Load::new("field grid", &[p.nx, p.ny], 4 * size::CELL),
+        ]
     }
     fn field_sizes(&self) -> &'static [&'static str] {
         &["width_x", "width_y"]

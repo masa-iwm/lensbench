@@ -1,8 +1,10 @@
 //! 包囲エネルギーの曲線（encircled）と線像・縁像（line-spread）
 
+use super::counts;
 use crate::energy::{lambda_f, AiryEnergy, EnergyCenter, EnergyShape, Spots};
 use crate::huygens::{self, HuygensDevice, HuygensOpts};
 use crate::psf::{self, PsfOpts, PsfPlane};
+use lensbench_core::mem::{size, Load};
 use lensbench_core::pupil::PupilAmp;
 use lensbench_core::{Error, FieldSel, Result, System, Waves};
 use schemars::JsonSchema;
@@ -181,6 +183,18 @@ impl Analysis for Encircled {
             about: "Encircled energy: fraction of the light within a circle, strip or square against its size (diffraction or geometric). Polychromatic if wave is omitted",
             help: "Encircled energy: fraction of the light within a circle, strip or square against its size. Polychromatic if wave is omitted. method fft and huygens count the diffraction PSF on the image surface (each grid cell spread evenly over its area; the light outside the grid counts in the total), geometric the image points of a pupil grid of rays (wavelengths by weight). Sizes are from the center chosen by center",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &EncircledParams) -> Vec<Load> {
+        let (nf, nw) = counts(cx, p.field, p.wave);
+        let n = if p.method == EnergyMethod::Geometric {
+            p.n
+        } else {
+            0
+        };
+        vec![
+            Load::new("points", &[p.points], 3 * nf * size::CELL),
+            Load::new("pupil grid", &[n, n], nw * size::RAY),
+        ]
     }
     fn at_image(&self) -> bool {
         true
@@ -529,6 +543,18 @@ impl Analysis for LineSpread {
             about: "Line spread and edge spread functions in x and y (diffraction or geometric). Polychromatic if wave is omitted",
             help: "Line spread and edge spread functions in x and y. Polychromatic if wave is omitted. The line spread in x is the light integrated over y as a density in x (integral 1 over the total light); the edge spread is the fraction of the light on the −x side of each position. method fft and huygens use the diffraction PSF on the image surface (the light outside the grid counts half on each side of the edge spread), geometric the image points of a pupil grid of rays (the line spread counts rays in bins between the positions)",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &LineSpreadParams) -> Vec<Load> {
+        let (nf, nw) = counts(cx, p.field, p.wave);
+        let n = if p.method == EnergyMethod::Geometric {
+            p.n
+        } else {
+            0
+        };
+        vec![
+            Load::new("points", &[p.points], 4 * nf * size::CELL),
+            Load::new("pupil grid", &[n, n], nw * size::RAY),
+        ]
     }
     fn at_image(&self) -> bool {
         true

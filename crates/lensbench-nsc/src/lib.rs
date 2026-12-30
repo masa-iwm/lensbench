@@ -471,7 +471,7 @@ impl<'a> Tracer<'a> {
             invalid!("nsc: max_events must be 1 or more");
         }
         let [px, py] = opts.detector.pixels;
-        if px == 0 || py == 0 || px * py > 16_000_000 {
+        if px == 0 || py == 0 || px.saturating_mul(py) > 16_000_000 {
             invalid!("nsc: detector pixels {px} × {py}");
         }
         let labels = face_labels(sc);
@@ -1232,7 +1232,17 @@ fn coef(f: &Iface, e: CV3, kin: V3, kout: V3, nv: V3, cosi: f64, mirror: bool) -
 }
 
 /// 組ごとの集計
+#[derive(Default)]
 struct Acc {
+    /// (検出器, 画素) ごとのパワーと本数。光線の来た画素だけを持つ（検出器の全部の画素を組ごとに並べると、画素の
+    /// 多い検出器で組の数だけのメモリが要る）
+    pixels: FxMap<(usize, usize), (f64, u64)>,
+    paths: FxMap<Vec<(usize, EventKind)>, PathAcc>,
+    budget: Budget,
+}
+
+/// 全部の組の和（検出器の全部の画素を持つのはここだけ）
+struct Total {
     power: Vec<Vec<f64>>,
     hits: Vec<Vec<u64>>,
     paths: FxMap<Vec<(usize, EventKind)>, PathAcc>,
@@ -1262,14 +1272,23 @@ const BLOCK: usize = 64;
 const GROUP: usize = 256;
 
 impl Tracer<'_> {
-    fn acc(&self) -> Acc {
-        let n = self.opts.detector.pixels[0] * self.opts.detector.pixels[1];
-        Acc {
-            power: vec![vec![0.0; n]; self.detectors.len()],
-            hits: vec![vec![0; n]; self.detectors.len()],
+    /// 空の和（検出器の配列を取る前にメモリの予算と比べる）
+    fn total(&self) -> Result<Total> {
+        use lensbench_core::mem::{area, need, size};
+        let ([nx, ny], nd) = (self.opts.detector.pixels, self.detectors.len());
+        need(
+            area(nx, ny)
+                .saturating_mul(nd as u64)
+                .saturating_mul(2 * size::F64),
+            &format!("nsc detector pixels {nx} x {ny}"),
+        )?;
+        let n = nx * ny;
+        Ok(Total {
+            power: vec![vec![0.0; n]; nd],
+            hits: vec![vec![0; n]; nd],
             paths: FxMap::default(),
             budget: Budget::default(),
-        }
+        })
     }
 
     /// 検出器 di の局所座標 (x, y) の画素
@@ -1288,7 +1307,7 @@ impl Tracer<'_> {
     }
 
     fn block(&self, starts: &[StartRay], first: usize) -> Acc {
-        let mut a = self.acc();
+        let mut a = Acc::default();
         let mut out = Vec::new();
         for (i, st) in starts.iter().enumerate() {
             if lensbench_core::par::cancelled() {
@@ -1322,8 +1341,9 @@ impl Tracer<'_> {
                     continue;
                 }
                 if let Some(q) = q {
-                    a.power[detector][q] += br.power;
-                    a.hits[detector][q] += 1;
+                    let e = a.pixels.entry((detector, q)).or_insert((0.0, 0));
+                    e.0 += br.power;
+                    e.1 += 1;
                 }
             }
         }
@@ -1332,7 +1352,7 @@ impl Tracer<'_> {
 
     /// 光源の光線を全部追って、検出器・経路の表・収支を数える（光線の番号は並びの順）
     pub fn run(&self, starts: &[StartRay]) -> Result<NscResult> {
-        let mut tot = self.acc();
+        let mut tot = self.total()?;
         let blocks: Vec<usize> = (0..starts.len()).step_by(BLOCK).collect();
         // 進み具合は組ごと（[`lensbench_core::par::step`]）
         lensbench_core::par::with_steps("nsc", blocks.len(), || {
@@ -1341,7 +1361,7 @@ impl Tracer<'_> {
         self.finish_run(tot, starts)
     }
 
-    fn run_blocks(&self, starts: &[StartRay], blocks: &[usize], tot: &mut Acc) -> Result<()> {
+    fn run_blocks(&self, starts: &[StartRay], blocks: &[usize], tot: &mut Total) -> Result<()> {
         for g in blocks.chunks(GROUP) {
             let parts = lensbench_core::par::map_or_cancel(g, |&b0| {
                 let b1 = (b0 + BLOCK).min(starts.len());
@@ -1350,13 +1370,10 @@ impl Tracer<'_> {
                 a
             })?;
             for a in parts {
-                for (d, p) in a.power.iter().enumerate() {
-                    for (x, y) in tot.power[d].iter_mut().zip(p) {
-                        *x += y;
-                    }
-                    for (x, y) in tot.hits[d].iter_mut().zip(&a.hits[d]) {
-                        *x += y;
-                    }
+                // 組の和を組の順に足す（画素どうしは独立なので、組の中の並びは結果に効かない）
+                for ((d, q), (p, n)) in a.pixels {
+                    tot.power[d][q] += p;
+                    tot.hits[d][q] += n;
                 }
                 tot.budget.add(&a.budget);
                 for (k, v) in a.paths {
@@ -1375,7 +1392,7 @@ impl Tracer<'_> {
         Ok(())
     }
 
-    fn finish_run(&self, mut tot: Acc, starts: &[StartRay]) -> Result<NscResult> {
+    fn finish_run(&self, mut tot: Total, starts: &[StartRay]) -> Result<NscResult> {
         let b = &tot.budget;
         if ![
             b.source,

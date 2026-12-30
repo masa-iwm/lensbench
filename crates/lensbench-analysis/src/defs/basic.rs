@@ -1,5 +1,7 @@
 //! スポット・波面・Zernike・ゴースト
 
+use super::{counts, WAVE_POINT};
+use lensbench_core::mem::{size, Load};
 use lensbench_core::Waves;
 use std::path::PathBuf;
 
@@ -153,6 +155,15 @@ impl Analysis for Spot {
             about: "Spot (RMS and GEO radius)",
             help: "",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &SpotParams) -> Vec<Load> {
+        let (_, nw) = counts(cx, p.field, p.wave);
+        // 腕は 4 rings + 2 本
+        vec![Load::new(
+            "pupil rings",
+            &[p.rings, p.rings],
+            4 * nw * size::RAY,
+        )]
     }
     fn at_image(&self) -> bool {
         true
@@ -328,6 +339,11 @@ impl Analysis for Wavefront {
             about: "Wavefront aberration (OPD relative to the chief ray, P-V and RMS [waves])",
             help: "",
         }
+    }
+    fn memory(&self, cx: &Cx<'_>, p: &WavefrontParams) -> Vec<Load> {
+        let (nf, _) = counts(cx, p.field, p.wave);
+        let map = if p.map { 2 * nf * size::CELL } else { 0 };
+        vec![Load::new("pupil grid", &[p.n, p.n], WAVE_POINT + map)]
     }
     fn at_image(&self) -> bool {
         true
@@ -576,6 +592,16 @@ impl Analysis for ZernikeField {
             help: "Zernike coefficients versus field (OpticStudio's Zernike Coefficients vs. Field): the Zernike fit of the wavefront (the same as zernike) at points steps of the normalized field 0 to 1 along axis, and the coefficients of the terms coefs. Polychromatic if wave is omitted. A point whose fit fails is null with a warning",
         }
     }
+    fn memory(&self, _cx: &Cx<'_>, p: &ZernikeFieldParams) -> Vec<Load> {
+        vec![
+            Load::new("pupil grid", &[p.n, p.n], WAVE_POINT),
+            Load::new(
+                "points",
+                &[p.points],
+                p.coefs.len().max(p.terms) as u64 * size::CELL,
+            ),
+        ]
+    }
     fn at_image(&self) -> bool {
         true
     }
@@ -677,6 +703,9 @@ impl Analysis for Zernike {
             about: "Zernike coefficients [waves]",
             help: "",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, p: &ZernikeParams) -> Vec<Load> {
+        vec![Load::new("pupil grid", &[p.n, p.n], WAVE_POINT)]
     }
     fn at_image(&self) -> bool {
         true

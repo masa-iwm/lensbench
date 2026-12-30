@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use crate::figure::{Figure, FigureCx};
+use lensbench_core::mem::Load;
 use lensbench_core::system::ImageAt;
 use lensbench_core::{Error, Result, System};
 use schemars::JsonSchema;
@@ -183,6 +184,12 @@ pub trait Analysis: Send + Sync + 'static {
     type Output: Serialize + JsonSchema + Send + Sync + 'static;
     fn meta(&self) -> Meta;
     fn run(&self, cx: &Cx<'_>, p: &Self::Params) -> Result<Self::Output>;
+    /// 設定の点の数（格子の一辺・光線の本数・掃引の点の数）で大きくなる配列の見積もり。計算の前に和をメモリの予算と
+    /// 比べ、超えるなら計算せずに誤り（符号 `resource.memory`）にする。同じ大きさの計算を並べて回す分（視野・波長）も
+    /// 数える。点の数の設定を足したら、ここにも足す（大きさを自分で確かめる・上限のある設定は書かなくてよい）
+    fn memory(&self, _cx: &Cx<'_>, _p: &Self::Params) -> Vec<Load> {
+        Vec::new()
+    }
     /// 結果の JSON（serve・CLI の `--json` と保存の元）。既定は serde の写し。像の点ごとの表のように大きい結果は、
     /// 写しが 1 スレッドで計算より長くかかることがあるので、表を塊に分けて並列に写してよい（値は同じに）
     fn to_json(&self, out: &Self::Output) -> Result<Value> {
@@ -432,6 +439,10 @@ pub trait DynAnalysis: Send + Sync {
     fn params(&self) -> Vec<Param>;
     /// 設定を読めるか確かめる（知らない鍵・型違いは誤り）。呼び手が要求の誤りと解析の誤りを分けるのに使う
     fn check_params(&self, params: &Value) -> Result<()>;
+    /// 設定 params で大きくなる配列の見積もり（[`Analysis::memory`]）
+    fn memory_loads(&self, _cx: &Cx<'_>, _params: &Value) -> Result<Vec<Load>> {
+        Ok(Vec::new())
+    }
     /// 設定（JSON のオブジェクト。省いた鍵は既定値、知らない鍵は誤り）で解析し、結果を JSON で返す
     fn run_json(&self, cx: &Cx<'_>, params: &Value) -> Result<Value> {
         Ok(self.run_save(cx, params, None)?.0)
@@ -557,6 +568,12 @@ struct Erased<A: Analysis> {
 }
 
 impl<A: Analysis> Erased<A> {
+    /// メモリの見積もり（[`Analysis::memory`]）を確かめてから解析する
+    fn run_checked(&self, cx: &Cx<'_>, p: &A::Params) -> Result<A::Output> {
+        lensbench_core::mem::need_all(&self.inner.memory(cx, p))?;
+        self.inner.run(cx, p)
+    }
+
     fn param_keys(&self) -> &[String] {
         self.param_keys.get_or_init(|| {
             crate::plugin_config::object_keys_from_schema(&schema_of::<A::Params>())
@@ -618,11 +635,20 @@ impl<A: Analysis> DynAnalysis for Erased<A> {
         let (_, params) = self.split(params)?;
         self.parse(&params).map(|_| ())
     }
+    fn memory_loads(&self, cx: &Cx<'_>, params: &Value) -> Result<Vec<Load>> {
+        let (_, params) = self.split(params)?;
+        Ok(self.inner.memory(cx, &self.parse(&params)?))
+    }
     fn run_typed(&self, cx: &Cx<'_>, params: &Value) -> Result<Typed> {
         let (at, params) = self.split(params)?;
         let p = self.parse(&params)?;
         let sizes = self.field_sizes(&params);
-        let one = |cx: &Cx<'_>| Ok(Typed::new(self.inner.meta().name, self.inner.run(cx, &p)?));
+        let one = |cx: &Cx<'_>| {
+            Ok(Typed::new(
+                self.inner.meta().name,
+                self.run_checked(cx, &p)?,
+            ))
+        };
         match at {
             None => one(cx),
             Some(at) => {
@@ -703,7 +729,7 @@ impl<A: Analysis> Erased<A> {
                 None => {}
             }
         }
-        let out = self.inner.run(cx, p)?;
+        let out = self.run_checked(cx, p)?;
         let json = |o: &A::Output| self.inner.to_json(o);
         match save {
             None => Ok((json(&out)?, ToSave::Nothing)),

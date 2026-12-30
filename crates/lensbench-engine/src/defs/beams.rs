@@ -1,5 +1,6 @@
 //! 光束の表: プロジェクトの光束（`beams`）ごとの透過・けられ・主光線の光路長と参照の光束との差
 
+use lensbench_core::mem::Load;
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -76,6 +77,9 @@ impl Analysis for Beams {
             about: "Beam table: transmission, vignetting and chief-ray optical path of each beam of a project",
             help: "Beam table for the beams of a project file (beams: named beam splitter paths): for each beam, the pupil-averaged coating and Fresnel transmission (unpolarized, including the splitting ratio), the fraction of vignetted rays of the pupil grid, the chief-ray optical path to the image surface and its difference from the reference beam. Beams marked analyze: false are left out unless all",
         }
+    }
+    fn memory(&self, _cx: &Cx<'_>, a: &BeamsParams) -> Vec<Load> {
+        vec![Load::new("pupil grid", &[a.grid, a.grid], 260)]
     }
     fn run(&self, cx: &Cx<'_>, a: &BeamsParams) -> Result<Value> {
         let src = cx.source()?;
