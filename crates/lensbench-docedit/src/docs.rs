@@ -1,8 +1,6 @@
 //! 開いている文書の並び（タブ）の決まり: 足す所、次・前、閉じた後に見せる文書、最近のファイル、タブと窓の題、
 //! 閉じる前に聞く文。番号 `id` は画面が文書ごとに付ける
 
-use std::path::Path;
-
 use crate::i18n::{tr, trf};
 
 /// 最近のファイルに残す数
@@ -189,14 +187,7 @@ pub fn none_opened() -> &'static str {
     tr("No files were opened")
 }
 
-/// 同じファイルか（書き方の違うパス・リンクも）
-pub fn same_file(a: &Path, b: &Path) -> bool {
-    let full = |p: &Path| {
-        let own = || std::path::absolute(p).unwrap_or_else(|_| p.to_owned());
-        lensbench_core::vfs::canonicalize(p).unwrap_or_else(|_| own())
-    };
-    a == b || full(a) == full(b)
-}
+pub use lensbench_project::open::same_file;
 
 /// 開こうとしたファイル `name` がもう開いているので、そのタブを出したときの知らせ。`changed` は、開いた後にファイルが
 /// 書き換わっている

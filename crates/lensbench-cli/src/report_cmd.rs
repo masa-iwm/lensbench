@@ -12,7 +12,7 @@ pub(crate) struct ReportArgs {
     pub(crate) c: Common,
     /// File to write (.html or .xlsx)
     #[arg(long, short, required = true)]
-    out: PathBuf,
+    pub(crate) out: PathBuf,
     /// Title (if omitted, the system name, otherwise the file name)
     #[arg(long)]
     title: Option<String>,
@@ -46,7 +46,7 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
     )?;
     let layout = match &a.layout {
         Some(p) => {
-            let t = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let t = std::fs::read_to_string(p).map_err(AppError::io_at(p))?;
             let v: Value = serde_json::from_str(&t)
                 .map_err(|e| format!("{} JSON can't be read: {e}", p.display()))?;
             let l = lensbench_engine::report::ReportLayout::from_value(&v)
@@ -74,7 +74,7 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
         let rep = lensbench_engine::report::html(&r.sys, &placed, &o)?;
         (rep.html.into_bytes(), rep.notes)
     };
-    lensbench_core::vfs::write(&a.out, &bytes).map_err(|e| format!("{}: {e}", a.out.display()))?;
+    lensbench_core::vfs::write(&a.out, &bytes).map_err(AppError::io_at(&a.out))?;
     if !c.json {
         for n in &notes {
             eprintln!("{}", lensbench_core::i18n::warning(n));
@@ -97,7 +97,7 @@ pub(crate) struct DrawingArgs {
     pub(crate) c: Common,
     /// File to write (.html for every sheet, .svg)
     #[arg(long, short, required = true)]
-    out: PathBuf,
+    pub(crate) out: PathBuf,
     /// Tolerance setting (the JSON file of tolerance) for the tolerance fields
     #[arg(long)]
     tolerance: Option<PathBuf>,
@@ -130,7 +130,7 @@ pub(crate) fn drawing(a: DrawingArgs) -> Result<Value, AppError> {
         .unwrap_or_default();
     let tolerance = match &a.tolerance {
         Some(p) => {
-            let t = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let t = std::fs::read_to_string(p).map_err(AppError::io_at(p))?;
             Some(
                 serde_json::from_str::<Value>(&t)
                     .map_err(|e| format!("{} JSON can't be read: {e}", p.display()))?,

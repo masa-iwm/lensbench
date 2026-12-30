@@ -678,7 +678,8 @@ pub fn save_value(p: &std::path::Path, v: &Value) -> lensbench_core::Result<()> 
             None => serde_json::to_string_pretty(v),
         }
         .expect("a JSON value serializes");
-        Ok(lensbench_core::vfs::write(p, s + "\n").map_err(|x| format!("{}: {x}", p.display()))?)
+        Ok(lensbench_core::vfs::write(p, s + "\n")
+            .map_err(lensbench_core::Error::io_at(p.display()))?)
     } else {
         Ok(table::from_json(v).save(p)?)
     }

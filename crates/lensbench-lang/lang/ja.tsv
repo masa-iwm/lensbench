@@ -2087,7 +2087,7 @@ bin {name} ended after {n} of {nb} bytes	bin {name} が {nb} バイトのうち 
 {k} must be a string	{k} は文字列にしてください
 a header line is longer than {HEAD_MAX} bytes	ヘッダの行が {HEAD_MAX} バイトを超えました
 lensbench serve: connection: {e}	lensbench serve: 接続: {e}
-lensbench: output: {e}	lensbench: 出力: {e}
+the output can't be written: {e}	出力を書けません: {e}
 warning: {k}: replaced with the table in {}	注意: {k}: {} の表で置き換えました
 warning: {c}: skipped ({e})	注意: {c}: 飛ばしました（{e}）
 warning: {c}: not measured at the kink wavelengths {unmeasured:?} um (extrapolated near them)	注意: {c}: 折れ目 {unmeasured:?} um の波長で測っていません（その付近は外挿になります）
@@ -2346,7 +2346,7 @@ no beam {x} ({})	光束 {x} はありません（{}）
 grid {} (3 or more)	grid {}（3 以上）
 .zmx to write	エクスポート .zmx
 Optimize variables with damped least squares (DLS)	減衰最小二乗（DLS）で変数を最適化する
-The merit function is the RMS spot or RMS wavefront over all fields (field weights) and wavelengths, plus the terms of --term and --terms. --out writes the optimized system to .zmx	メリットファンクションは全視野（視野のウェイト）・多色の RMS スポットか RMS 波面に、--term・--terms の項を追加したもの。 --out で最適化したシステムを .zmx にエクスポート
+The merit function is the RMS spot or RMS wavefront over all fields (field weights) and wavelengths, plus the terms of --term and --terms. --out writes the optimized system to a .json system file or a .zmx	メリットファンクションは全視野（視野のウェイト）・多色の RMS スポットか RMS 波面に、--term・--terms の項を追加したもの。 --out で最適化したシステムを .json のシステムファイルか .zmx にエクスポート
 The settings start from the --spec file, or else design.optimize of a project (what the GUI saves); the options given on the command line override them (--var replaces the variables, --term and --terms add terms)	設定は --spec のファイル、無ければプロジェクトの design.optimize（GUI が保存したもの）から始め、コマンド行で与えた引数で上書きする（--var は変数を置き換え、--term・--terms は項を追加）
 Settings JSON file (vars, merit, terms, configs, etc.; the format of design.optimize). Default: design.optimize of the project	設定の JSON ファイル（vars・merit・terms・configs など。design.optimize と同じ形）。デフォルトはプロジェクトの design.optimize
 Variables ("7.t", "lens2.tx", "G1.shift", etc.; a range is "7.t=0.5:3", one-sided "7.t=0.5:" or "7.t=:3"). More than one allowed. Replaces the variables of the settings	変数（"7.t"・"lens2.tx"・"G1.shift" など。範囲は "7.t=0.5:3"、片側は "7.t=0.5:" "7.t=:3"）。複数可。設定の変数を置き換える
@@ -2385,14 +2385,14 @@ Reference: centroid or chief (chief ray)	基準: centroid（重心）か chief�
 Number of rings of the Gaussian pupil quadrature	瞳のガウス求積のリング数
 Maximum number of iterations	反復の上限
 Jacobian: auto (analytic for terms with 2 or more analytic columns, central differences for fewer), fd (all central differences) or forward (all forward differences)	ヤコビアン: auto（解析的に求められる列が 2 個以上の項は解析的に、少ない項は中心差分）・fd（すべて中心差分）・forward（すべて前進差分）
-.zmx to write the optimized system to	最適化したシステムをエクスポート .zmx
+File to write the optimized system to (.json for a system file, .zmx; the first configuration). A .zmx also gets the merit function	最適化したシステム（最初のコンフィグ）をエクスポートするファイル（.json はシステムファイル、.zmx は .zmx）。.zmx にはメリットファンクションも書く
 Monte Carlo tolerance simulation	モンテカルロ公差シミュレーション
 Perturb the system with per-lens tolerance sets (commercial by default; makers' tolerances for catalog lenses) and individual tolerances, re-adjust the compensators, and give the distribution and sensitivity of the merit function (RMS wavefront, spot, MTF, etc.). Settings are JSON (tolerance settings in the docs; the --spec file and --set overrides)	レンズごとの公差の組（デフォルトは一般の組、カタログのレンズはメーカーの公差）と個別の公差でシステムをずらし、コンペンセータを合わせ直してメリットファンクション（RMS 波面・スポット・MTF など）の分布と感度を出す。設定は JSON（docs の公差の設定、 --spec のファイルと --set の上書き）
 Settings JSON file (default: design.tolerance of the project)	設定の JSON ファイル（デフォルトはプロジェクトの design.tolerance）
 Settings override (a JSON object, e.g. '{"preset":"precision","compensators":["9.t"]}'). More than one allowed	設定の上書き（JSON のオブジェクト、例 '{"preset":"precision","compensators":["9.t"]}'）。複数可
 Number of trials (takes precedence over trials in the settings)	試行の数（設定の trials より優先）
 Random seed (takes precedence over seed in the settings)	乱数シード（設定の seed より優先）
-File to write the system of the trial with the worst merit (after compensation) to. .json writes a system file (index tolerances included), others .zmx (index and dispersion shifts can't be written to .zmx)	メリットファンクションが最も悪かった試行のシステム（補償の後）をエクスポートするファイル。.json はシステムファイル（屈折率の公差も書ける）、ほかは .zmx（屈折率・分散のずれは .zmx に書けない）
+File to write the system of the trial with the worst merit (after compensation) to. .json writes a system file (index tolerances included), .zmx writes .zmx (index and dispersion shifts can't be written to .zmx)	メリットファンクションが最も悪かった試行のシステム（補償の後）をエクスポートするファイル。.json はシステムファイル（屈折率の公差も書ける）、.zmx は .zmx（屈折率・分散のずれは .zmx に書けない）
 CSV file to write the compensators of each trial to (with the merit and the size of the x and y tilt pair [arcmin])	試行ごとのコンペンセータ（とメリットファンクション・チルトの x・y の組の大きさ [分]）をエクスポート CSV ファイル
 Zoom trajectory	ズームカーブ
 Solve the group positions (--var) for each state (the project's states or the .zmx configurations). The merit is the image RMS (all fields, all wavelengths) and the --efl and --pmag targets. --steps follows the path between states by continuation	状態（プロジェクトの states か .zmx のコンフィグ）ごとに群の位置（--var）を解く。メリットファンクションは像の RMS（全視野・多色）と、 --efl・--pmag の目標。--steps で状態の間を継続法でたどる
@@ -4744,7 +4744,11 @@ the pickups and solves were written as values (they differ between the states, o
 these states were not written to the .zmx: {}	次の状態は .zmx に書いていません: {}
 these beams were not written to the .zmx (choose a beam to write it): {}	次の光束は .zmx に書いていません（書くには光束を選びます）: {}
 the base values shown now (no state) are not one of the states, so they were not written to the .zmx	今見ている基本の値（状態なし）はどの状態とも違うので、.zmx に書いていません
-only configuration 1 was written to the .zmx	コンフィグ 1 だけを .zmx に書きました
+only configuration 1 was written to the file	コンフィグ 1 だけをファイルに書きました
+--out {}: write a .json or .zmx file	--out {}: .json か .zmx のファイルに書いてください
+--out {}: write a .zmx file	--out {}: .zmx のファイルに書いてください
+{} is the project being read, and writing the system over it would lose its blocks, states and beams; write to another file	{} は読んでいるプロジェクトです。システムで上書きすると、ブロック・状態・光束が失われます。別のファイルに書いてください
+{} is the file being read; write to another file	{} は読んでいるファイルです。別のファイルに書いてください
 current_state must be true or false	current_state は true か false です
 A .json extension writes a system file (the complete lensbench format), .zmx writes .zmx. Reads .zmx, projects and system files (with --state and --cfg applied). To .zmx, a project with two or more states and no --state is written with every state as a configuration	拡張子 .json ならシステムファイル（欠けのない lensbench の形式）、.zmx なら .zmx。読むのは .zmx・プロジェクト・システムファイル（--state・--cfg を当てたシステム）。.zmx には、状態が 2 つ以上のプロジェクトで --state が無ければ、全部の状態をコンフィグとして書く
 A project with two or more states is written with every state as a configuration (--state writes only that one). With --beam-paths, --states, --beams or --cfgs, put one configuration per item into a multi-configuration .zmx. Values that differ go into the multi-configuration table (THIC, CRVT, APER, YFIE, etc.); if the surfaces themselves differ (BS paths, etc.), each configuration ignores the surfaces of the others with IGNR	状態が 2 つ以上のプロジェクトは、全部の状態をコンフィグとして書く（--state を付ければその 1 つだけ）。--beam-paths・--states・--beams・--cfgs で、経路・状態ごとに 1 コンフィグとして、1 つの .zmx にまとめる。違う値はコンフィグの表の行（THIC・CRVT・APER・YFIE など）にし、面の並びが違うとき（BS の経路など）は、ほかのコンフィグの面を IGNR で無視する

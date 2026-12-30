@@ -13,7 +13,6 @@ use clap::{Args, Parser, Subcommand};
 use lensbench_core::{coating, glass, System};
 use lensbench_export::{d2, mesh, scene};
 use lensbench_formats::zmx;
-use lensbench_formats::zmx_write;
 use serde_json::{json, Value};
 
 mod analysis_cmd;
@@ -21,13 +20,13 @@ mod error;
 mod help_json;
 mod merge_cmd;
 mod motion_cmd;
+mod out_file;
 mod progress;
 mod report_cmd;
 mod table_cmd;
 mod text_out;
 mod thermal_cmd;
 pub(crate) use error::AppError;
-use text_out::warn_notes;
 mod coat_cmd;
 use coat_cmd::{coat_compact, coat_design, coat_from_layers, coat_kinks, coat_model, coatings};
 #[cfg(not(target_arch = "wasm32"))]
@@ -171,7 +170,7 @@ enum Cmd {
     },
     /// Optimize variables with damped least squares (DLS)
     ///
-    /// The merit function is the RMS spot or RMS wavefront over all fields (field weights) and wavelengths, plus the terms of --term and --terms. --out writes the optimized system to .zmx
+    /// The merit function is the RMS spot or RMS wavefront over all fields (field weights) and wavelengths, plus the terms of --term and --terms. --out writes the optimized system to a .json system file or a .zmx
     ///
     /// The settings start from the --spec file, or else design.optimize of a project (what the GUI saves); the options given on the command line override them (--var replaces the variables, --term and --terms add terms)
     Optimize(Box<optimize_cmd::OptimizeArgs>),
@@ -193,7 +192,7 @@ enum Cmd {
         /// Random seed (takes precedence over seed in the settings)
         #[arg(long)]
         seed: Option<u64>,
-        /// File to write the system of the trial with the worst merit (after compensation) to. .json writes a system file (index tolerances included), others .zmx (index and dispersion shifts can't be written to .zmx)
+        /// File to write the system of the trial with the worst merit (after compensation) to. .json writes a system file (index tolerances included), .zmx writes .zmx (index and dispersion shifts can't be written to .zmx)
         #[arg(long, short)]
         out: Option<PathBuf>,
         /// CSV file to write the compensators of each trial to (with the merit and the size of the x and y tilt pair [arcmin])
@@ -655,7 +654,7 @@ fn run(cli: Cli) -> Result<(), AppError> {
         Cmd::Verify { paths, ci, json } => verify(&paths, ci, json),
         cmd => {
             let (json_out, out) = execute(cmd)?;
-            print_out(json_out, &out);
+            print_out(json_out, &out)?;
             match PARTIAL_FAILURE.with(|x| x.borrow_mut().take()) {
                 Some(m) => Err(AppError::Failed(m)),
                 None => Ok(()),
@@ -690,9 +689,9 @@ fn verify(paths: &[PathBuf], ci: bool, json_out: bool) -> Result<(), AppError> {
 }
 
 /// 結果を標準出力に出す
-fn print_out(json_out: bool, out: &Value) {
+fn print_out(json_out: bool, out: &Value) -> Result<(), AppError> {
     if out.is_null() {
-        return;
+        return Ok(());
     }
     let mut w = std::io::BufWriter::new(std::io::stdout().lock());
     let r = if json_out {
@@ -701,10 +700,11 @@ fn print_out(json_out: bool, out: &Value) {
         text_out::print_text(&mut w, &brief(&text_out::tolerance_brief(out)), 0)
     };
     // 読み手が先に閉じた（`| head` など）ときは黙って終える
-    let e = r.and_then(|_| w.flush()).err();
-    if let Some(e) = e.filter(|e| e.kind() != std::io::ErrorKind::BrokenPipe) {
-        let m = format!("lensbench: output: {e}");
-        eprintln!("{}", lensbench_core::i18n::tr(&m));
+    match r.and_then(|_| w.flush()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(AppError::Output(format!(
+            "the output can't be written: {e}"
+        ))),
+        _ => Ok(()),
     }
 }
 
@@ -712,6 +712,7 @@ fn print_out(json_out: bool, out: &Value) {
 fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
     let e = AppError::from;
     cmd.refuse_position()?;
+    cmd.check_outputs()?;
     let save = cmd.save();
     provenance::clear();
     PARTIAL_FAILURE.with(|x| *x.borrow_mut() = None);
@@ -770,15 +771,11 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
         Cmd::FocusCurve(a) => (a.json, motion_cmd::focus_curve(&a)?),
         Cmd::Swap(a) => (a.json, search_cmd::swap(&a)?),
         Cmd::Convert { c, out } => {
-            let zmx = out
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case("zmx"));
-            let s = if zmx {
+            let s = if out_file::is_zmx(&out) {
                 config_sel::write_zmx(&c, &ConfigSel::default(), &out)?.1
             } else {
                 let s = load(&c)?;
-                lensbench_project::sysfile::save(&out, &s)?;
-                warn_notes(lensbench_project::sysfile::save_notes(&s));
+                out_file::write_system(&out, &s, &[])?;
                 s
             };
             (
@@ -1031,20 +1028,17 @@ fn execute(cmd: Cmd) -> Result<(bool, Value), AppError> {
                 p.configs = cs;
                 let x = &t.eval.as_ref().unwrap().comp;
                 let sys = p.systems(x).map_err(e)?;
-                // .json は系ファイル（屈折率のずれ dn・disp も書ける）、ほかは .zmx
-                if path
-                    .extension()
-                    .is_some_and(|x| x.eq_ignore_ascii_case("json"))
-                {
-                    lensbench_project::sysfile::save(path, &sys[0])?;
-                    warn_notes(lensbench_project::sysfile::save_notes(&sys[0]));
-                } else {
-                    warn_notes(
-                        zmx_write::save(path, &sys[0])
-                            .map_err(|x| format!("--out: {x} (write a .json system file)"))?,
-                    );
-                    text_out::warn_only_first(&sys);
-                }
+                // .json は系ファイル（屈折率のずれ dn・disp も書ける）
+                out_file::write_system(path, &sys[0], &[]).map_err(|x| match x {
+                    AppError::Core(x)
+                        if out_file::is_zmx(path)
+                            && !matches!(x.base(), lensbench_core::Error::Io(_)) =>
+                    {
+                        format!("--out: {x} (write a .json system file)").into()
+                    }
+                    x => x,
+                })?;
+                text_out::warn_only_first(&sys);
             }
             let out = lensbench_design::tolerance::result_json(&ms, &r, &oo);
             if let Some(path) = &comp_csv {
@@ -1436,8 +1430,7 @@ pub fn main() -> ExitCode {
     // 隠し: clap の定義を JSON で（マニュアルの CLI のページの元）
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if help_json::wants(&argv[1.min(argv.len())..]) {
-        print_out(true, &help_json::help_json(cli_command()));
-        return ExitCode::SUCCESS;
+        return exit(print_out(true, &help_json::help_json(cli_command())));
     }
     let cli = parse_cli(argv).unwrap_or_else(|e| clap_ja::fail(e));
     #[cfg(not(target_arch = "wasm32"))]
@@ -1454,9 +1447,14 @@ pub fn main() -> ExitCode {
         lensbench_core::mem::set_default_budget(lensbench_core::mem::parse(m).ok().flatten());
     }
     let exact = cli.exact_pupil;
-    match lensbench_core::with_threads(cli.threads, || {
+    exit(lensbench_core::with_threads(cli.threads, || {
         lensbench_core::par::with_exact_pupil(exact, || run(cli))
-    }) {
+    }))
+}
+
+/// 結果を終了コードに（誤りは標準エラーに出す）
+fn exit(r: Result<(), AppError>) -> ExitCode {
+    match r {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             error::report("lensbench", &e);

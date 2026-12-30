@@ -26,6 +26,8 @@ pub enum AppError {
     Usage(String),
     /// ファイルの読み書き（終了コード 3）
     Io(String),
+    /// 標準出力に書けない（終了コード 3）
+    Output(String),
     /// core の誤り（種類で終了コードを決める）
     Core(CoreError),
     /// そのほかの失敗（終了コード 1）
@@ -60,7 +62,7 @@ impl AppError {
     pub fn exit_code(&self) -> u8 {
         match self {
             AppError::Usage(_) => 2,
-            AppError::Io(_) => 3,
+            AppError::Io(_) | AppError::Output(_) => 3,
             AppError::Failed(_) => 1,
             AppError::Core(e) => match e.base() {
                 CoreError::Io(_) => 3,
@@ -103,7 +105,7 @@ impl AppError {
 impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            AppError::Usage(s) | AppError::Io(s) | AppError::Failed(s) => {
+            AppError::Usage(s) | AppError::Io(s) | AppError::Output(s) | AppError::Failed(s) => {
                 f.write_str(&lensbench_core::i18n::tr(s))
             }
             AppError::Core(e) => write!(f, "{e}"),
@@ -126,7 +128,7 @@ impl From<AppError> for CoreError {
             AppError::Usage(m) => {
                 CoreError::Invalid(m).with_code(lensbench_core::error::code::BAD_ARGUMENT)
             }
-            AppError::Io(m) => CoreError::Io(m),
+            AppError::Io(m) | AppError::Output(m) => CoreError::Io(m),
             AppError::Core(e) => e,
             AppError::Failed(m) => CoreError::from(m),
         }
@@ -179,7 +181,7 @@ pub fn is_closed_output(msg: &str, windows: bool) -> bool {
             .any(|c| msg.contains(&format!("(os error {c})")))
 }
 
-/// 標準出力の読み手が先に閉じた（`lensbench … | head`）ときの println! の panic は、backtrace を出さず黙って終える（終了コード 0。ほかの panic はいつもどおり）
+/// 標準出力の読み手が先に閉じた（`lensbench … | head`）ときの println! の panic は、backtrace を出さず黙って終える（終了コード 0）。ほかの理由で標準出力に書けないときは、その理由を出して終える（ほかの panic はいつもどおり）
 pub(crate) fn quiet_broken_pipe() {
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -191,6 +193,12 @@ pub(crate) fn quiet_broken_pipe() {
             .unwrap_or("");
         if is_closed_output(msg, cfg!(windows)) {
             std::process::exit(0);
+        }
+        // 標準出力に書けない（空きが無いなど）: 切れた結果を成功と見せない
+        if let Some(why) = msg.strip_prefix("failed printing to stdout: ") {
+            let e = AppError::Output(format!("the output can't be written: {why}"));
+            report("lensbench", &e);
+            std::process::exit(e.exit_code().into());
         }
         prev(info);
     }));

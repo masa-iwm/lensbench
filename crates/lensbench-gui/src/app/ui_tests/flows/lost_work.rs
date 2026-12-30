@@ -551,3 +551,54 @@ fn flow_choosing_states_is_not_a_change() {
         assert!(*d.app().c.d.doc.truth_ref() == doc);
     }
 }
+
+/// 自動保存の置き場（中身は見ない）
+#[derive(Default)]
+struct Store(HashMap<String, String>);
+
+impl eframe::Storage for Store {
+    fn get_string(&self, key: &str) -> Option<String> {
+        self.0.get(key).cloned()
+    }
+
+    fn set_string(&mut self, key: &str, value: String) {
+        self.0.insert(key.into(), value);
+    }
+
+    fn remove_string(&mut self, key: &str) {
+        self.0.remove(key);
+    }
+
+    fn flush(&mut self) {}
+}
+
+/// 編集した後に手を止めても、自動保存の時刻に 1 回描く（eframe は描いたフレームでしか保存しない。直す前は予約が無く、
+/// そのまま落ちると編集が戻らなかった）。保存した後は、次に何か描くまで頼まない
+#[test]
+fn flow_an_edit_is_saved_after_the_hands_stop() {
+    use std::time::Duration;
+    let dir = Dir::new("autosave");
+    let a = dir.copy("a.json", P11);
+    let mut d = Drive::quiet("autosave", open(&a.display().to_string()));
+    let next = |d: &mut Drive| {
+        d.h.step();
+        d.h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay
+    };
+    d.h.state_mut().autosave.set_age(Duration::from_secs(10));
+    d.add_state();
+    d.h.state_mut().autosave.set_age(Duration::from_secs(10));
+    let wait = next(&mut d);
+    assert!(wait <= Duration::from_secs(21), "no save planned: {wait:?}");
+    // 時刻を過ぎたフレームでは頼まない（このフレームの終わりに eframe が保存する）
+    d.h.state_mut().autosave.set_age(Duration::from_secs(31));
+    let wait = next(&mut d);
+    assert!(wait > Duration::from_secs(60), "keeps drawing: {wait:?}");
+    let mut kept = Store::default();
+    eframe::App::save(d.h.state_mut(), &mut kept);
+    assert!(kept.0.contains_key(SESSION_KEY));
+    let wait = next(&mut d);
+    assert!(
+        wait > Duration::from_secs(20) && wait < Duration::from_secs(31),
+        "{wait:?}"
+    );
+}

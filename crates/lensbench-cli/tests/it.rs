@@ -24,6 +24,7 @@ mod nsc_auto;
 mod nsc_project;
 mod nsc_seq;
 mod opd_reference_missed;
+mod out_files;
 mod position;
 mod power_budget;
 mod run;

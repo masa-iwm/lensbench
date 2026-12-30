@@ -182,7 +182,7 @@ pub(super) fn run(
         // 系ファイルに保存する（編集・set の後の系をそのまま）
         Request::Save { path } => {
             let (s, _) = sess.current()?;
-            lensbench_project::sysfile::save(&sess.files.check_path(&path, true)?, &s)
+            lensbench_project::sysfile::save(&system_path(sess, &path)?, &s)
                 .map_err(RpcErr::app)?;
             let hash = lensbench_project::sysfile::system_hash(&s).map_err(RpcErr::app)?;
             let notes = lensbench_project::sysfile::save_notes(&s);
@@ -193,7 +193,7 @@ pub(super) fn run(
         Request::SaveRange { path, from, to } => {
             let (s, _) = sess.current()?;
             let s = range_system(&s, from, to).map_err(|e| RpcErr::app(e.to_string()))?;
-            lensbench_project::sysfile::save(&sess.files.check_path(&path, true)?, &s)
+            lensbench_project::sysfile::save(&system_path(sess, &path)?, &s)
                 .map_err(RpcErr::app)?;
             let notes = lensbench_project::sysfile::save_notes(&s);
             json!({ "written": path, "surfaces": s.surfaces.len(), "notes": notes })
@@ -271,6 +271,14 @@ pub(super) fn run(
     Ok((Answer::Json(v), Vec::new()))
 }
 
+/// システムを書き出すパス（書いてよい場所で、読み込んだプロジェクトの上でない）
+fn system_path(sess: &Session, path: &std::path::Path) -> Result<std::path::PathBuf, RpcErr> {
+    let to = sess.files.check_path(path, true)?;
+    let Current { spec, .. } = sess.current_full()?;
+    lensbench_project::open::keep_project(&spec.file, &to).map_err(RpcErr::app)?;
+    Ok(to)
+}
+
 /// マルチコンフィグの表（`config_table`）
 fn config_table(sess: &Session) -> Result<views::ConfigTable, RpcErr> {
     let Current {
@@ -298,7 +306,7 @@ fn write_zmx(
     current_state: bool,
 ) -> Result<Value, RpcErr> {
     let cur = sess.shown_full()?;
-    let to = sess.files.check_path(path, true)?;
+    let to = system_path(sess, path)?;
     let mut notes: Vec<String> = Vec::new();
     if let Some(p) = cur.src.project() {
         notes.extend(p.design.zmx_notes().into_iter().map(String::from));

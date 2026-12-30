@@ -143,10 +143,10 @@ pub(crate) fn warn_notes(notes: Vec<String>) {
     }
 }
 
-/// 構成が 2 つ以上あって表の無い系の、最初の 1 つだけを .zmx に書いたときの注意
+/// 構成が 2 つ以上あって表の無い系の、最初の 1 つだけを書いたときの注意
 pub(crate) fn warn_only_first(systems: &[lensbench_core::System]) {
     if systems.len() > 1 && systems[0].configs.is_none() {
-        warn_notes(vec!["only configuration 1 was written to the .zmx".into()]);
+        warn_notes(vec!["only configuration 1 was written to the file".into()]);
     }
 }
 

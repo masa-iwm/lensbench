@@ -162,7 +162,7 @@ pub(crate) fn watch(a: WatchArgs) -> Result<(), crate::AppError> {
         match r {
             Ok((json_out, out, w)) if a.print || w.is_none() => {
                 println!("{st}");
-                print_out(json_out, &out);
+                print_out(json_out, &out)?;
             }
             _ => println!("{st}"),
         }

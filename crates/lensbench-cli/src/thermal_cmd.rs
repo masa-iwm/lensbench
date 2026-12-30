@@ -23,7 +23,7 @@ pub(crate) struct MakeThermalArgs {
     pressures: Vec<f64>,
     /// File to write (.json or .zmx)
     #[arg(long, short)]
-    out: PathBuf,
+    pub(crate) out: PathBuf,
 }
 
 /// 今の構成を構成 1 にして熱の構成を作り、--out に書く
@@ -38,15 +38,7 @@ pub(crate) fn make_thermal(a: &MakeThermalArgs) -> Result<Value, AppError> {
         eprintln!("{}", lensbench_core::i18n::warning(w));
     }
     let out = &a.out;
-    if out
-        .extension()
-        .is_some_and(|x| x.eq_ignore_ascii_case("zmx"))
-    {
-        warn_notes(zmx_write::save(out, &th.system)?);
-    } else {
-        lensbench_project::sysfile::save(out, &th.system)?;
-        warn_notes(lensbench_project::sysfile::save_notes(&th.system));
-    }
+    out_file::write_system(out, &th.system, &[])?;
     Ok(json!({
         "written": out.display().to_string(),
         "configs": th.system.configs().map_or(1, |x| x.n),

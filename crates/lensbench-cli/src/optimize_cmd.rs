@@ -4,13 +4,12 @@ use std::path::PathBuf;
 
 use clap::Args;
 use lensbench_design::dls_spec::{Jac, Merit, OptimizeParams, Reference, VarSpec};
-use lensbench_formats::zmx_write;
 use serde_json::{json, Value};
 
 use crate::config_sel::{self, ConfigSel};
 use crate::error::AppError;
 use crate::search_cmd::{self, Given};
-use crate::text_out::{warn_notes, warn_only_first};
+use crate::text_out::warn_only_first;
 use crate::{progress, zmx_merit, Common};
 
 /// 設定の既定値（旗の既定はここから）
@@ -54,7 +53,7 @@ pub(crate) struct OptimizeArgs {
     pub(crate) dls: search_cmd::DlsArgs,
     #[command(flatten)]
     pub(crate) search: Box<search_cmd::SearchArgs>,
-    /// .zmx to write the optimized system to (the first configuration)
+    /// File to write the optimized system to (.json for a system file, .zmx; the first configuration). A .zmx also gets the merit function
     #[arg(long, short)]
     pub(crate) out: Option<PathBuf>,
     #[command(flatten)]
@@ -63,7 +62,7 @@ pub(crate) struct OptimizeArgs {
     pub(crate) given: search_cmd::Given,
 }
 
-/// 最適化して結果を返す（--out があれば最適化したシステムを .zmx に）
+/// 最適化して結果を返す（--out があれば最適化したシステムを書く）
 pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
     let e = AppError::from;
     let OptimizeArgs {
@@ -125,7 +124,7 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
     let mut specs: Vec<Value> = Vec::new();
     let mut zmx_rows = Vec::new();
     if zmx_merit {
-        let z = zmx_merit::terms(&c, &s, out.is_some())?;
+        let z = zmx_merit::terms(&c, &s, out.as_deref().is_some_and(crate::out_file::is_zmx))?;
         specs.extend(z.terms);
         if !z.systems.is_empty() {
             (systems, spans) = (z.systems, Vec::new());
@@ -178,7 +177,7 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
     if let Some(path) = &out {
         let extra: Vec<Value> = op.terms[n_zmx..].iter().map(|t| t.to_value()).collect();
         let rows = zmx_merit::rows_to_write(zmx_rows, &extra, &r.systems);
-        warn_notes(zmx_write::save_with_merit(path, &r.systems[0], &rows).map_err(e)?);
+        crate::out_file::write_system(path, &r.systems[0], &rows)?;
         warn_only_first(&r.systems);
     }
     let stop = r.stop.as_str();

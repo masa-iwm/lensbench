@@ -13,6 +13,12 @@
   opt-level = 1
   ```
 
+- **CLI の `--out` は拡張子で形式を決める**: `optimize --out x.json` はシステムファイルを書く（前は .json にも .zmx の中身を書いた）。
+  `convert`・`make-thermal`・`tolerance`・`optimize` の `--out` は .json か .zmx、`zmx`・`elements` は .zmx だけを受ける。ほかの拡張子を使っているときは直す
+- CLI と serve の `save`・`write` は、読んでいるプロジェクトの上にシステムを書かない。CLI は、解析の結果・図・レポートも読んでいるファイルの上に書かない。
+  別の名前に書く
+- 結果を標準出力に書けないときの CLI の終了コードは 3（前は 0）。レポート・図面・`--save` のファイルに書けないときも 3（前は 1）
+
 ## v0.30.0 の後・v0.31.0 まで
 
 - **歪曲の理想の像高の設定**: `field-curvature` の設定 `distortion`（`f-tan`・`f-theta`）は `projection`（`tan`・`theta`・`equisolid`・`stereographic`・`sin`。

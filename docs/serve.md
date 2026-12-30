@@ -86,7 +86,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `set` | `values`: `{"3.t": 10.5, "G1.shift": 0.2}` か `[["3.t", 10.5], ...]` | `changed`（まとめて変える） |
 | `motion_at` | `at`: `{"iris": 5.6}`（空の `{}` で外す） | 動き（ズーム・フォーカス）と絞りの位置を当てる。文書・読み込んだ値・元に戻す段は変えない。`rev`・`at`・`iris`・`at_notes`・`moved`。下の「動きと絞りの位置（motion_at）」 |
 | `write` | `path`・`thermal`・`current_state` | 今のシステムを .zmx に書く（別アプリに渡す）。状態が 2 つ以上あれば全部の状態をコンフィグとして書き、`configs` に状態の名前を返す。`current_state` を `true` にすると今の状態だけ。`written`・`notes`（.zmx に書けず落とした・変えたものの注意）。`thermal` に `{"temps": [-20, 60], "pressures": [1, 1]}`（pressures は省略可）を与えると、温度の状態を作ったシステムを書く（読み込んだシステムは変えない、[エクスポート](export.md) の make-thermal） |
-| `save` | `path` | 今のシステム（`set`・`edit` の後）をシステムファイル（.json）に書く。`written`・`system_hash`・`notes`（値が同じカタログのファイルが見つからず hash を書けないカタログ） |
+| `save` | `path` | 今のシステム（`set`・`edit` の後）をシステムファイル（.json）に書く。`written`・`system_hash`・`notes`（値が同じカタログのファイルが見つからず hash を書けないカタログ）。読み込んだプロジェクトの上には書けない（ブロック・状態・光束が失われるため。`write` も同じ。プロジェクトとして保存するのは `save_project`） |
 | `save_project` | （下の節） | （下の節） |
 | `write_back` | （下の節） | （下の節） |
 | `save_range` | `path`・`from`・`to` | 今のシステムの面 from〜to と物体面・像面だけをシステムファイルに書く（範囲の外を参照するピックアップ・ソルブは外れ、絞りが外なら from を絞りに）。`written`・`surfaces`・`notes`（`save` と同じ） |

@@ -9,10 +9,10 @@ use lensbench_docedit::lens_table::{build, read, ConicMeaning, Options};
 #[derive(clap::Args)]
 pub(crate) struct FromTableArgs {
     /// Text file of the tables (- reads the standard input)
-    file: PathBuf,
+    pub(crate) file: PathBuf,
     /// Project file to write (.json)
     #[arg(long, short)]
-    out: PathBuf,
+    pub(crate) out: PathBuf,
     /// Leave out the diameters of the table (by default they are the apertures of the surfaces)
     #[arg(long)]
     no_apertures: bool,

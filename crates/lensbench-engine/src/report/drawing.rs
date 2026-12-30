@@ -909,7 +909,7 @@ pub fn write_drawings(
         .unwrap_or_default();
     let write = |p: &std::path::Path, b: &str| -> Result<()> {
         lensbench_core::vfs::write(p, b.as_bytes())
-            .map_err(|e| format!("{}: {e}", p.display()).into())
+            .map_err(lensbench_core::Error::io_at(p.display()))
     };
     match ext.as_str() {
         "html" | "htm" => {

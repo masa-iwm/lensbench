@@ -12,7 +12,7 @@ use lensbench_docedit::merge_states::{merge_files, Dirs};
 pub(crate) struct MergeStatesArgs {
     /// Files to merge (.zmx or .json, two or more; the first is the base). A file with configurations or states gives one state for each
     #[arg(required = true, num_args = 2..)]
-    files: Vec<PathBuf>,
+    pub(crate) files: Vec<PathBuf>,
     /// Folders to search for glass catalogs (more than one allowed; LENSBENCH_GLASSCAT is also used)
     #[arg(long = "glass-dir")]
     glass_dir: Vec<PathBuf>,
@@ -21,7 +21,7 @@ pub(crate) struct MergeStatesArgs {
     lens_catalog: Vec<PathBuf>,
     /// Project file to write (.json)
     #[arg(long, short)]
-    out: PathBuf,
+    pub(crate) out: PathBuf,
     /// Output JSON
     #[arg(long)]
     pub(crate) json: bool,

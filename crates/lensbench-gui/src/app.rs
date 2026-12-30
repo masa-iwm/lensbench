@@ -6,6 +6,7 @@
 
 mod add_ui;
 mod ask;
+mod autosave;
 mod click_away;
 mod close_docs;
 use export_menu::{save_items, ResOut};
@@ -447,6 +448,7 @@ pub(crate) struct App {
     /// 窓を閉じるのを止めたところ（[`App::hold_close`]。次に画面を描くときに、値を決めるか保存を聞く）
     close_held: bool,
     held: held_output::HeldOutput,
+    autosave: autosave::AutoSave,
     /// 履歴の引き出しを開いているか、開くボタンの所（このフレームで出していなければ None）
     history_open: bool,
     history_at: Option<egui::Rect>,
@@ -1428,6 +1430,7 @@ impl App {
             found: Default::default(),
             wins: Default::default(),
             held: Default::default(),
+            autosave: Default::default(),
             history_open: false,
             history_at: None,
             areas_ui: Default::default(),
@@ -1656,6 +1659,10 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.held.tell(ctx);
         self.hold_close(ctx);
+        // Web 版は描かないときも保存の時刻を見る
+        if !cfg!(target_arch = "wasm32") && !self.unattended() {
+            self.autosave.plan(ctx);
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -1709,11 +1716,8 @@ impl eframe::App for App {
         }
     }
 
-    /// Web 版は設定（最近のファイル・並びなど）をこまめに残す。eframe の Web 版は（0.37 でも）ページを閉じるときに
-    /// 保存しない（"onbeforeunload" で待つので呼ばれない）
-    #[cfg(target_arch = "wasm32")]
     fn auto_save_interval(&self) -> std::time::Duration {
-        std::time::Duration::from_secs(2)
+        autosave::EVERY
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -1730,6 +1734,7 @@ impl eframe::App for App {
         if self.calc.is_some() {
             return;
         }
+        self.autosave.saved();
         // 好み（設定）と、開いていた文書と画面の様子（Session。ほかのタブの文書も）を別の鍵に書く
         let mut ses = self.c.all_sessions();
         // ポータブル: 設定のフォルダの中のパスは相対で書く

@@ -36,6 +36,27 @@ impl FileKind {
     }
 }
 
+/// 同じファイルか（書き方の違うパス・リンクも）
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    let full = |p: &Path| {
+        let own = || std::path::absolute(p).unwrap_or_else(|_| p.to_owned());
+        lensbench_core::vfs::canonicalize(p).unwrap_or_else(|_| own())
+    };
+    a == b || full(a) == full(b)
+}
+
+/// 読んでいるファイル `input` がプロジェクトなら、展開したシステムをその上に書くのを断る（ブロック・状態・光束が
+/// 失われる）。.zmx とシステムファイルは同じ形のまま書き直せる
+pub fn keep_project(input: &Path, out: &Path) -> Result<(), Error> {
+    if same_file(input, out) && FileKind::of(input) == FileKind::Project {
+        return Err(bad_arg(format!(
+            "{} is the project being read, and writing the system over it would lose its blocks, states and beams; write to another file",
+            out.display()
+        )));
+    }
+    Ok(())
+}
+
 /// 拡張子が .json か（大文字小文字を区別しない）
 pub fn is_json(path: &Path) -> bool {
     path.extension()
