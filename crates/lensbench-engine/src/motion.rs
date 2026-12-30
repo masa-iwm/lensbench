@@ -8,8 +8,9 @@
 //! - 焦点距離か近軸倍率が、点の位置の値になる（横軸がそれのとき）
 //! - 像が一番よくなる像面までのずれ（[`Focus::shift`]）が、状態のずれを補間した値になる。状態でピントが合っていれば 0
 //!
-//! 直しは補間の値の近くに留まるので、動かす量が条件より多い系（3 群以上のズームなど）でも別の解へとばず、状態の点では
-//! 状態の値そのものになる。解かない量は補間の値のまま。作った表は文書に入れず、返すだけ
+//! 直しは、動く要素の間隔が下限（[`MotionParams::min_gap`]、既定は 0 で重ならない）を割らない中で選ぶ（[`gaps`]）。補間の値の近くに
+//! 留まるので、動かす量が条件より多い系（3 群以上のズームなど）でも別の解へとばず、状態の点では状態の値そのものになる。
+//! 解かない量は補間の値のまま。作った表は文書に入れず、返すだけ
 
 use std::collections::BTreeMap;
 
@@ -29,6 +30,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::load::SysSpec;
 
+pub(crate) mod gaps;
+mod least;
+
+use gaps::Gaps;
+use least::{shortest, Row};
+
 /// 状態の間に足す点の数の既定
 pub const STEPS: usize = 10;
 
@@ -40,6 +47,21 @@ pub(crate) const FOCUS_TOL: f64 = 1e-6;
 
 /// 焦点距離・倍率の残りの許し（比）
 const SIZE_TOL: f64 = 1e-9;
+
+/// 解き進められなくなったとき、残りが許しのこの倍までなら解けたとする（ピントは 1 µm、焦点距離は
+/// 1e-6）。焦点距離が長いと、像の評価の丸めや、けられの境目の光線が出入りする跳びが、許しより大きい
+const LOOSE: f64 = 1000.0;
+
+/// 間隔の下限の許し [mm]
+const GAP_TOL: f64 = 1e-6;
+
+/// 表の点の間で間隔が下限を割っても、注意しない量 [mm]
+const GAP_NOTE: f64 = 1e-3;
+
+/// 表の点の間で間隔が下限を割るとき、余裕を足して解き直す回数
+const GAP_ROUNDS: usize = 3;
+/// 1 歩で残りを全部は打ち消せないとき、打ち消す分を半分ずつ減らして試す回数
+const PARTS: i32 = 7;
 
 /// 1 点の反復の上限
 const ITERS: usize = 40;
@@ -63,6 +85,9 @@ pub struct MotionParams {
     pub steps: usize,
     /// 間の点を解く（false なら状態の値の補間だけ）
     pub solve: bool,
+    /// 解く量で変わる要素の間隔の下限 [mm]（縁まで見たいちばん狭い所）。状態で下限を割っている所は、状態の値をつないだ所まで
+    #[schemars(extend("x-min" = 0))]
+    pub min_gap: f64,
     /// 像の評価関数
     pub merit: ImageMerit,
     /// 基準
@@ -85,6 +110,7 @@ impl Default for MotionParams {
             vars: Vec::new(),
             steps: STEPS,
             solve: true,
+            min_gap: 0.0,
             merit: z.merit,
             reference: z.reference,
             rings: z.rings,
@@ -243,6 +269,9 @@ pub fn motion_from_states(
     if a.rings == 0 {
         return Err(bad("rings must be 1 or more".into()));
     }
+    if !(a.min_gap >= 0.0 && a.min_gap.is_finite()) {
+        return Err(bad(format!("min_gap {} (0 or more)", a.min_gap)));
+    }
     let docs = (names.iter())
         .map(|n| p.with_state(n))
         .collect::<lensbench_core::Result<Vec<_>>>()?;
@@ -340,7 +369,7 @@ pub fn motion_from_states(
     };
     made.check()?;
     let image = made.image(a, &names, &systems)?;
-    let solved = made.solve(a.steps, &vars, &systems, &image)?;
+    let solved = made.solve(a.steps, a.min_gap, &vars, &systems, &image)?;
     let points = made.points(&image, &systems)?;
     let held = systems.first().and_then(|s| held_note(s, &made.motion));
     made.notes.extend(held);
@@ -484,6 +513,14 @@ struct Making<'a> {
     notes: Vec<String>,
 }
 
+/// 表の 2 点の真ん中の間隔
+struct Between {
+    at: Option<f64>,
+    /// 間の点が外れて、広く空いた所か
+    wide: bool,
+    short: gaps::Short,
+}
+
 /// 間の点で合わせる条件
 struct Goal {
     /// 近軸量と、その値
@@ -493,6 +530,7 @@ struct Goal {
 }
 
 /// 直した点: 量ごとの、表の値に足す分と、面の表の値
+#[derive(Clone)]
 struct Fixed {
     add: Vec<f64>,
     x: Vec<f64>,
@@ -601,6 +639,7 @@ impl Making<'_> {
     fn solve(
         &mut self,
         steps: usize,
+        min_gap: f64,
         vars: &[VarSpec],
         systems: &[System],
         image: &Image,
@@ -660,7 +699,7 @@ impl Making<'_> {
         for (k, w) in at.windows(2).enumerate() {
             for j in 1..=steps {
                 let f = j as f64 / (steps + 1) as f64;
-                places.push((k, middle(axis, w[0], w[1], f).map(tidy)));
+                places.push((k, f, middle(axis, w[0], w[1], f).map(tidy)));
             }
         }
         // 量ごとの、状態の間で動く幅（直しの大きさの単位）
@@ -681,12 +720,32 @@ impl Making<'_> {
                 }
             })
             .collect();
+        // 補間だけの動き。解き直すたびに、ここから直す
+        let rough = self.motion.clone();
         let doc = self.doc();
-        let fixed = lensbench_core::par::map(&places, |&(_, at)| {
-            let s = self.system(&doc, at)?;
-            let now = self.motion.values_at(at).map_err(Error::Invalid)?;
+        let starts = lensbench_core::par::map(&places, |p| self.system(&doc, p.2));
+        lensbench_core::par::check_cancel()?;
+        let between: Vec<&System> = starts.iter().filter_map(|s| s.as_ref().ok()).collect();
+        let mut gaps = Gaps::new(systems, &between, &vars, min_gap)?;
+        if let Some((k, from, t)) = gaps.short() {
+            self.notes.push(format!(
+                "state {}: the gap after surface {from} is {t:.4} mm at its narrowest, less than the limit {min_gap} mm (the motion keeps the values of the state)",
+                self.motion.marks[k].state
+            ));
+        }
+        let todo: Vec<_> = places.iter().zip(starts).collect();
+        // 1 点を解く。前に解いた直し old が今の下限も満たせば、そのまま
+        let one = |gaps: &Gaps, i: usize, old: Option<&Fixed>| -> lensbench_core::Result<Fixed> {
+            let (&(k, f, at), s) = &todo[i];
+            let s = s.as_ref().map_err(Error::clone)?;
+            let mut least = gaps.rows(s, &vars, k, f)?;
+            let held = least.len();
+            if let Some(old) = old.filter(|o| least.iter().all(|r| r.slack(&o.add) >= -GAP_TOL)) {
+                return Ok(old.clone());
+            }
+            let now = rough.values_at(at).map_err(Error::Invalid)?;
             let mut lim = Vec::new();
-            for d in &defs {
+            for (i, d) in defs.iter().enumerate() {
                 let x = now[&d.name].unwrap_or(f64::NAN);
                 // 間隔は、範囲を書かなければ 0 より縮めない
                 let gap = matches!(d.name.parse(), Ok(ValueAt::Item(i)) if i.item == "t");
@@ -694,46 +753,78 @@ impl Making<'_> {
                     true => 0.0,
                     false => d.lo,
                 };
-                lim.push(((lo - x).min(0.0), (d.hi - x).max(0.0)));
+                let (lo, hi) = ((lo - x).min(0.0), (d.hi - x).max(0.0));
+                lim.push((lo, hi));
+                for (sign, b) in [(1.0, lo), (-1.0, -hi)] {
+                    if b.is_finite() {
+                        let a = (0..defs.len()).map(|j| if i == j { sign } else { 0.0 });
+                        least.push(Row { a: a.collect(), b });
+                    }
+                }
             }
             let goal = Goal {
                 size: size.zip(at),
                 shift: shift.as_ref().and_then(|c| c.eval(scaled(axis, at))),
             };
-            Ok(correct(&s, &vars, &span, &lim, &goal, image))
-        });
-        lensbench_core::par::check_cancel()?;
-
-        let mut table: Vec<BTreeMap<String, Option<f64>>> = Vec::new();
-        let mut rows: Vec<Option<f64>> = Vec::new();
-        let mut got: Vec<(Option<f64>, Fixed)> = Vec::new();
-        let mut lost: Vec<(Option<f64>, Error)> = Vec::new();
-        let mut fixed = places.iter().zip(fixed).peekable();
-        for (k, a) in at.iter().enumerate() {
-            rows.push(*a);
-            table.push(
-                (self.motion.values.iter())
-                    .map(|(n, v)| (n.clone(), v[k]))
-                    .collect(),
-            );
-            while let Some((&(_, a), r)) = fixed.next_if(|(p, _)| p.0 == k) {
-                let r: lensbench_core::Result<_> = r;
-                match r.and_then(|r| r) {
-                    Ok(f) => {
-                        let mut v = self.motion.values_at(a).map_err(Error::Invalid)?;
-                        for (n, d) in vars.iter().zip(&f.add) {
-                            if let Some(Some(x)) = v.get_mut(n) {
-                                *x += d;
-                            }
-                        }
-                        table.push(v.into_iter().map(|(n, v)| (n, v.map(tidy))).collect());
-                        rows.push(a);
-                        got.push((a, f));
+            let bounds = Bounds { lim, least, held };
+            // 下限を考えずに解いた答えが下限を守っていれば、それを使う（下限の無いときと同じ動きになる）。
+            // 解き直しでは、その答えは old で、もう下限を割っている
+            if held > 0 && old.is_none() {
+                let free = Bounds {
+                    lim: bounds.lim.clone(),
+                    least: bounds.least[held..].to_vec(),
+                    held: 0,
+                };
+                if let Ok(x) = correct(s, &vars, &span, &free, &goal, image) {
+                    if (bounds.least[..held].iter()).all(|r| r.slack(&x.add) >= -GAP_TOL) {
+                        return Ok(x);
                     }
-                    Err(e) => lost.push((a, e)),
+                }
+                lensbench_core::par::check_cancel()?;
+            }
+            correct(s, &vars, &span, &bounds, &goal, image)
+        };
+        let all: Vec<usize> = (0..todo.len()).collect();
+        let mut fixed = lensbench_core::par::map(&all, |&i| one(&gaps, i, None));
+        lensbench_core::par::check_cancel()?;
+        let mut rows = self.fill(&rough, &places, &fixed, &vars)?;
+        // 表の点の間は補間なので、下限に張り付いた所では少し割ることがある。その分だけ余裕を足して解き直す
+        let mut mids = self.between(&gaps, &rows, steps)?;
+        for _ in 0..GAP_ROUNDS {
+            // 間の点が外れて広く空いた所は点が足りないので、状態の値で決まる下限には余裕を足せないので、見ない
+            let miss = (mids.iter().filter(|m| !m.wide && !m.short.by_state))
+                .fold(0.0_f64, |a, m| a.max(m.short.miss));
+            if miss <= GAP_TOL {
+                break;
+            }
+            gaps.extra += 1.5 * miss;
+            let again = lensbench_core::par::map(&all, |&i| {
+                fixed[i].as_ref().ok().map(|old| one(&gaps, i, Some(old)))
+            });
+            lensbench_core::par::check_cancel()?;
+            for (old, new) in fixed.iter_mut().zip(again) {
+                if let Some(Ok(new)) = new {
+                    *old = Ok(new);
                 }
             }
+            rows = self.fill(&rough, &places, &fixed, &vars)?;
+            mids = self.between(&gaps, &rows, steps)?;
         }
+        // 重なる（負の）所は、像を見る所で知らせる
+        let worst = (mids.iter())
+            .filter(|m| m.short.miss > GAP_NOTE && m.short.gap >= 0.0)
+            .max_by(|a, b| a.short.miss.total_cmp(&b.short.miss));
+        if let Some(m) = worst {
+            self.notes.push(format!(
+                "at {}, between two points, the gap after surface {} is {:.4} mm at its narrowest, less than the limit {min_gap} mm (add more points between the states)",
+                text(m.at),
+                m.short.from,
+                m.short.gap
+            ));
+        }
+        let lost: Vec<(Option<f64>, &Error)> = (places.iter().zip(&fixed))
+            .filter_map(|(p, r)| Some((p.2, r.as_ref().err()?)))
+            .collect();
         if let Some((a, e)) = lost.first() {
             self.notes.push(format!(
                 "{n} of {m} points between the states were not solved and were left out (the first at {at}: {e})",
@@ -742,19 +833,11 @@ impl Making<'_> {
                 at = text(*a),
             ));
         }
-        let keys: Vec<String> = self.motion.values.keys().cloned().collect();
-        self.motion.values = (keys.into_iter())
-            .map(|k| {
-                let v = table.iter().map(|t| t[&k]).collect();
-                (k, v)
-            })
-            .collect();
-        self.motion.at = rows;
-
         // 解いた値が、表から組んだ系で同じ所に入るか（1 つの間隔を分け合う量など）
         let doc = self.doc();
-        for (at, f) in &got {
-            let s = self.system(&doc, *at)?;
+        for (&(_, _, at), f) in places.iter().zip(&fixed) {
+            let Ok(f) = f else { continue };
+            let s = self.system(&doc, at)?;
             for (n, want) in vars.iter().zip(&f.x) {
                 let x = s.get_param(s.param(n)?)?;
                 if (x - want).abs() > 1e-6 * want.abs().max(1.0) {
@@ -765,6 +848,72 @@ impl Making<'_> {
             }
         }
         Ok(vars)
+    }
+
+    /// 補間だけの動き rough に、直しのついた点を足して、作っている動きの表にする。返すのは表の行ごとの、区間（手前の状態の番号）と
+    /// 区間の中の割合
+    fn fill(
+        &mut self,
+        rough: &Motion,
+        places: &[(usize, f64, Option<f64>)],
+        fixed: &[lensbench_core::Result<Fixed>],
+        vars: &[String],
+    ) -> lensbench_core::Result<Vec<(usize, f64)>> {
+        let mut rows = Vec::new();
+        let mut at = Vec::new();
+        let mut table: Vec<BTreeMap<String, Option<f64>>> = Vec::new();
+        let mut solved = places.iter().zip(fixed).peekable();
+        for (k, a) in rough.at.iter().enumerate() {
+            rows.push((k, 0.0));
+            at.push(*a);
+            let state = rough.values.iter().map(|(n, v)| (n.clone(), v[k]));
+            table.push(state.collect());
+            while let Some((&(_, f, a), r)) = solved.next_if(|(p, _)| p.0 == k) {
+                let Ok(fixed) = r else { continue };
+                let mut v = rough.values_at(a).map_err(Error::Invalid)?;
+                for (n, d) in vars.iter().zip(&fixed.add) {
+                    if let Some(Some(x)) = v.get_mut(n) {
+                        *x += d;
+                    }
+                }
+                rows.push((k, f));
+                at.push(a);
+                table.push(v.into_iter().map(|(n, v)| (n, v.map(tidy))).collect());
+            }
+        }
+        self.motion.values = (rough.values.keys())
+            .map(|n| (n.clone(), table.iter().map(|t| t[n]).collect()))
+            .collect();
+        self.motion.at = at;
+        Ok(rows)
+    }
+
+    /// 表の行 rows（[`Making::fill`]）の点の真ん中ごとの、下限をいちばん割っている間隔
+    fn between(
+        &self,
+        gaps: &Gaps,
+        rows: &[(usize, f64)],
+        steps: usize,
+    ) -> lensbench_core::Result<Vec<Between>> {
+        if gaps.is_empty() {
+            return Ok(Vec::new());
+        }
+        let doc = self.doc();
+        let wide = 1.5 / (steps + 1) as f64;
+        let mids: Vec<_> = rows.windows(2).zip(self.motion.at.windows(2)).collect();
+        let out = lensbench_core::par::map(&mids, |(r, at)| {
+            let ((k, a), (next, b)) = (r[0], r[1]);
+            let b = if next == k { b } else { 1.0 };
+            let at = middle(self.motion.axis, at[0], at[1], 0.5);
+            let short = gaps.shortest(&self.system(&doc, at)?, k, 0.5 * (a + b));
+            Ok(short.map(|short| Between {
+                at,
+                wide: b - a > wide,
+                short,
+            }))
+        });
+        lensbench_core::par::check_cancel()?;
+        out.into_iter().filter_map(Result::transpose).collect()
     }
 
     /// 表の点と点の真ん中の像。両隣より悪い所と、間隔が負になる所を注意に足す
@@ -1076,12 +1225,22 @@ impl<'a> Movers<'a> {
     }
 }
 
-/// 系 s の量 vars を、条件 goal を満たす一番小さい直し（span を単位に）だけ動かす。lim は直しの範囲
+/// 直しの範囲
+struct Bounds {
+    /// 量ごとの範囲
+    lim: Vec<(f64, f64)>,
+    /// 直し x が満たす行（行·x ≥ 右辺）: 量ごとの範囲と、間隔の下限
+    least: Vec<Row>,
+    /// least の初めの何行が間隔の下限か
+    held: usize,
+}
+
+/// 系 s の量 vars を、条件 goal を満たす一番小さい直し（span を単位に）だけ、bounds の中で動かす
 fn correct(
     s: &System,
     vars: &[String],
     span: &[f64],
-    lim: &[(f64, f64)],
+    bounds: &Bounds,
     goal: &Goal,
     image: &Image,
 ) -> lensbench_core::Result<Fixed> {
@@ -1114,18 +1273,28 @@ fn correct(
     let size = |r: &[f64]| (r.iter().zip(&tol)).fold(0.0_f64, |m, (r, t)| m.max((r / t).abs()));
 
     let n = vars.len();
-    let mut add = vec![0.0; n];
+    let lim = &bounds.lim;
+    // 補間した値で間隔が下限を割っていれば、割らない所から始める（後は、範囲の中の点どうしを結ぶ一歩なので割らない）
+    let mut add = shortest(&[], &bounds.least, span).ok_or_else(|| {
+        Error::Invalid("the ranges of the values leave no room for the smallest gap".into())
+    })?;
     let mut r = rest(&add)?;
     // 傾きは初めに差分で求め、一歩ごとに残りの変わり方で直す（進みが悪ければ求め直す）
     let mut slope: Vec<Vec<f64>> = Vec::new();
+    let end = |add: Vec<f64>| -> lensbench_core::Result<Fixed> {
+        let s = moved(&add)?;
+        let x = movers.ps.iter().map(|&p| s.get_param(p));
+        Ok(Fixed {
+            x: x.collect::<lensbench_core::Result<_>>()?,
+            add,
+        })
+    };
+    // 解けない理由が間隔の下限のとき
+    let narrow =
+        || Error::Invalid("the size and the focus can't be held with the smallest gap".into());
     for _ in 0..ITERS {
         if done(&r) {
-            let s = moved(&add)?;
-            let x = movers.ps.iter().map(|&p| s.get_param(p));
-            return Ok(Fixed {
-                x: x.collect::<lensbench_core::Result<_>>()?,
-                add,
-            });
+            return end(add);
         }
         let fresh = slope.is_empty();
         if fresh {
@@ -1143,14 +1312,40 @@ fn correct(
                 );
             }
         }
-        let step = (smallest(&slope, &r, &add, span, lim))
-            .ok_or_else(|| Error::Invalid("the values can't meet the conditions".into()))?;
+        // 傾きで残りを part 倍だけ打ち消す行
+        let same = |part: f64| -> Vec<Row> {
+            (0..r.len())
+                .map(|k| {
+                    let a: Vec<f64> = slope.iter().map(|s| s[k]).collect();
+                    let b = a.iter().zip(&add).map(|(a, x)| a * x).sum::<f64>() - part * r[k];
+                    Row { a, b }
+                })
+                .collect()
+        };
+        // 残りを打ち消す、直しの合計が一番小さい所へ。遠い所の傾きでは範囲の中に答えが無く見えることがあるので、
+        // そのときは残りを減らせる分だけ進んで、傾きを取り直す
+        let to_be = (0..PARTS)
+            .map(|k| 0.5_f64.powi(k))
+            .find_map(|part| Some((part, shortest(&same(part), &bounds.least, span)?)));
+        let Some((part, to_be)) = to_be else {
+            if !fresh {
+                slope.clear();
+                continue;
+            }
+            // 間隔の下限が無ければ届くか
+            return Err(
+                match shortest(&same(1.0), &bounds.least[bounds.held..], span) {
+                    Some(_) => narrow(),
+                    None => Error::Invalid("the values can't meet the conditions".into()),
+                },
+            );
+        };
         // 半分ずつ縮めて、残りが減る所まで
         let mut moved = None;
         let mut f = 1.0;
         for _ in 0..8 {
             let to: Vec<f64> = (0..n)
-                .map(|i| (add[i] + f * step[i]).clamp(lim[i].0, lim[i].1))
+                .map(|i| (add[i] + f * (to_be[i] - add[i])).clamp(lim[i].0, lim[i].1))
                 .collect();
             if let Ok(x) = rest(&to) {
                 if size(&x) < size(&r) {
@@ -1174,72 +1369,24 @@ fn correct(
                 }
                 let slow = size(&x) > 0.3 * size(&r);
                 (add, r) = (to, x);
-                if slow && !fresh {
+                if part < 1.0 || slow && !fresh {
                     slope.clear();
                 }
             }
+            None if fresh && size(&r) <= LOOSE => return end(add),
             None if fresh => {
-                return Err(Error::Invalid(
-                    "no change of the values holds the size and the focus".into(),
-                ))
+                let held = &bounds.least[..bounds.held];
+                return Err(match held.iter().any(|r| r.slack(&add) <= GAP_TOL) {
+                    true => narrow(),
+                    false => Error::Invalid(
+                        "no change of the values holds the size and the focus".into(),
+                    ),
+                });
             }
             None => slope.clear(),
         }
     }
     Err(Error::Invalid(format!("not solved in {ITERS} steps")))
-}
-
-/// 傾き slope（量ごと・条件ごと）で残り r を打ち消す、直しの合計（今の直し add も入れて）が一番小さい一歩。範囲 lim を出る量は
-/// 端に止めて、残りの量で求め直す。条件を満たせなければ None
-fn smallest(
-    slope: &[Vec<f64>],
-    r: &[f64],
-    add: &[f64],
-    span: &[f64],
-    lim: &[(f64, f64)],
-) -> Option<Vec<f64>> {
-    let n = slope.len();
-    let mut held: Vec<Option<f64>> = vec![None; n];
-    loop {
-        // 直しの合計 y（span を単位に）: Σ slope·span·y = -r + slope·add − 止めた量の分
-        let free: Vec<usize> = (0..n).filter(|&i| held[i].is_none()).collect();
-        let b: Vec<f64> = (0..r.len())
-            .map(|k| {
-                let now: f64 = (0..n).map(|i| slope[i][k] * add[i]).sum();
-                let fixed: f64 = (0..n).filter_map(|i| Some(slope[i][k] * held[i]?)).sum();
-                now - r[k] - fixed
-            })
-            .collect();
-        let a = |k: usize, i: usize| slope[i][k] * span[i];
-        let dot = |k: usize, l: usize| -> f64 { free.iter().map(|&i| a(k, i) * a(l, i)).sum() };
-        let w: Vec<f64> = match r.len() {
-            1 => {
-                let g = dot(0, 0);
-                if g.is_nan() || g <= 0.0 {
-                    return None;
-                }
-                vec![b[0] / g]
-            }
-            _ => {
-                let (g, h, c) = (dot(0, 0), dot(1, 1), dot(0, 1));
-                let det = g * h - c * c;
-                // 2 つの条件が同じ向きにしか動かない
-                if det.is_nan() || det <= 1e-14 * g * h {
-                    return None;
-                }
-                vec![(h * b[0] - c * b[1]) / det, (g * b[1] - c * b[0]) / det]
-            }
-        };
-        let mut to: Vec<f64> = (0..n).map(|i| held[i].unwrap_or(0.0)).collect();
-        for &i in &free {
-            to[i] = span[i] * (0..r.len()).map(|k| a(k, i) * w[k]).sum::<f64>();
-        }
-        let out = (free.iter()).find(|&&i| to[i] < lim[i].0 || to[i] > lim[i].1);
-        match out {
-            Some(&i) => held[i] = Some(to[i].clamp(lim[i].0, lim[i].1)),
-            None => return Some((0..n).map(|i| to[i] - add[i]).collect()),
-        }
-    }
 }
 
 /// 注意しない小さな差（スポットは mm、波面は波）

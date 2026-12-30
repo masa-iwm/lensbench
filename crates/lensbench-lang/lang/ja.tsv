@@ -4974,6 +4974,7 @@ Role: zoom or focus. If omitted, focus when every state has its own object dista
 What the position is: efl, pmag, object_distance or free. If omitted, object_distance for focus, and pmag (finite object) or efl for zoom	位置の数の意味: efl・pmag・object_distance・free。省くと、focus は object_distance、zoom は pmag（物体が有限）か efl
 Values to solve between the states ("G2.shift", "A3.t"; a range is "G2.shift=-5:20"). More than one allowed. If omitted, the group shifts that differ between the states, or the gaps if no shift differs	状態の間で解く量（"G2.shift"・"A3.t"、範囲は "G2.shift=-5:20"）。複数可。省くと、状態で違う群の移動（どれも同じなら間隔）
 Only interpolate the values of the states, without solving between them	状態の値を補間するだけで、間を解かない
+Smallest allowed gap [mm] between the elements that the solved values move against each other, out to the edge. Where the states themselves have less, the gap is kept between the values of the states	解く量で動く要素どうしの間隔の下限 [mm]（縁まで見る）。状態の間隔がもともと下限より狭い所では、状態の値をつないだ間隔より狭くしない
 Leave out stopped rays (total reflection, missed surface) as if vignetted	止まった光線（全反射・面に届かない）を、ケラレた光線と同じく除く
 Project file to write with the motion added (may be the input file)	動きを入れて書くプロジェクトファイル（読んだファイルでもよい）
 motions are only for project files	動きはプロジェクトファイルだけで使えます
@@ -5000,6 +5001,10 @@ the {} changes its sign	{} の符号が変わります
 the focus can't be measured	ピントを測れません
 the values can't meet the conditions	この量では条件を満たせません
 no change of the values holds the size and the focus	量をどう変えても、焦点距離（倍率）とピントを保てません
+the size and the focus can't be held with the smallest gap	間隔の下限を守ると、焦点距離（倍率）とピントを保てません
+the ranges of the values leave no room for the smallest gap	量の範囲の中では、間隔の下限を守れません
+state {}: the gap after surface {from} is {t:.4} mm at its narrowest, less than the limit {min_gap} mm (the motion keeps the values of the state)	状態 {}: 面 {from} の後ろの間隔がいちばん狭い所で {t:.4} mm で、下限 {min_gap} mm より狭いです（動きは状態の値のままにします）
+at {}, between two points, the gap after surface {} is {:.4} mm at its narrowest, less than the limit {min_gap} mm (add more points between the states)	{}（点の間）で、面 {} の後ろの間隔がいちばん狭い所で {:.4} mm で、下限 {min_gap} mm より狭いです（状態の間の点を増やしてください）
 not solved in {ITERS} steps	{ITERS} 回の反復で解けませんでした
 {}: the surface has no circular aperture	{}: 面に円の開口がありません
 changes made after loading (set, edit) are not in the document, so they were not used	読み込んだ後の変更（set・edit）は文書に無いので、使いませんでした

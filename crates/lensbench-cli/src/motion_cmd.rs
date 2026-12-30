@@ -45,6 +45,9 @@ pub(crate) struct MotionArgs {
     /// Only interpolate the values of the states, without solving between them
     #[arg(long)]
     pub no_solve: bool,
+    /// Smallest allowed gap [mm] between the elements that the solved values move against each other, out to the edge. Where the states themselves have less, the gap is kept between the values of the states
+    #[arg(long, default_value_t = MOTION.min_gap)]
+    pub min_gap: f64,
     /// Image merit: spot or wavefront
     #[arg(long, default_value_t = MOTION.merit)]
     pub merit: ImageMerit,
@@ -89,6 +92,7 @@ pub(crate) fn motion(a: &MotionArgs) -> Result<Value, AppError> {
         vars: VarSpec::parse_all(&a.vars)?,
         steps: a.steps,
         solve: !a.no_solve,
+        min_gap: a.min_gap,
         merit: a.merit,
         reference: a.reference,
         rings: a.rings,

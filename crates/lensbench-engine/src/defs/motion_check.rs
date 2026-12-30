@@ -15,6 +15,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::motion::gaps::clearance;
+
 use super::motion_curve::{
     across, axis_name, motion_of, place, position_axis, position_text, project_of, rule, with_unit,
     Notes,
@@ -312,38 +314,6 @@ impl Analysis for MotionCheck {
     fn read_output(&self, v: &Value) -> Option<MotionCheckOut> {
         lensbench_analysis::read_json(v)
     }
-}
-
-/// 面 k の後から面 j の前までの、縁まで見たいちばん狭い間隔と、その高さ。面の法線が大きく傾き合う（折り返しなどの）所は
-/// 光軸に平行に測れないので None
-fn clearance(s: &System, k: usize, j: usize, semi: f64) -> Option<(f64, f64)> {
-    let fr = &s.frames().surf;
-    let (a, b) = (fr.get(k)?.as_ref()?, fr.get(j)?.as_ref()?);
-    let (sa, sb) = (s.surfaces[k].shape(), s.surfaces[j].shape());
-    let axis = |r: &[[f64; 3]; 3], i: usize| [r[0][i], r[1][i], r[2][i]];
-    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-    if dot(axis(&a.r, 2), axis(&b.r, 2)).abs() < 0.9 {
-        return None;
-    }
-    let mut best: Option<(f64, f64)> = None;
-    const RINGS: usize = 24;
-    const ARMS: usize = 8;
-    for i in 0..=RINGS {
-        let h = semi * i as f64 / RINGS as f64;
-        for q in 0..if i == 0 { 1 } else { ARMS } {
-            let (y, x) = (std::f64::consts::TAU * q as f64 / ARMS as f64).sin_cos();
-            let (x, y) = (h * x, h * y);
-            let p = [x, y, sa.sag(x, y).0];
-            // 前の面の点を、後の面の座標で見る
-            let g: [f64; 3] = std::array::from_fn(|c| a.o[c] + dot(a.r[c], p) - b.o[c]);
-            let [u, v, w] = [0, 1, 2].map(|c| dot(axis(&b.r, c), g));
-            let t = s.light_into(j) * (sb.sag(u, v).0 - w);
-            if t.is_finite() && best.is_none_or(|b| t < b.0) {
-                best = Some((t, h));
-            }
-        }
-    }
-    best
 }
 
 /// 動きで変わる空気の間隔

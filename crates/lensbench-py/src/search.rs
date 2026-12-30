@@ -123,11 +123,11 @@ fn json_text(v: &Bound<'_, PyAny>, what: &str) -> PyResult<String> {
 /// Makes a motion table (zoom or focus) from the states of project (path of a project file), the same as the CLI's motion. The states (states; all if None) are
 /// the positions, and steps points are added between neighboring states. There vars ("G2.shift" or ("G2.shift", lower, upper); if None, the group shifts that differ
 /// between the states, or the gaps) are changed as little as possible from the interpolated values so that the focal length (or magnification) and the focus
-/// follow the states. With solve=False the values of the states are only interpolated. role is "zoom" or "focus", and axis is "efl", "pmag", "object_distance" or "free"
+/// follow the states, and the gaps between the elements that they move stay min_gap [mm] or more, out to the edge. With solve=False the values of the states are only interpolated. role is "zoom" or "focus", and axis is "efl", "pmag", "object_distance" or "free"
 /// (chosen from the states if None). Returned dict: motion (the entry for motions of the project; the file is not changed), solved (names of the changed values),
 /// points (at, state, in_table, efl, merit, defocus at the points of the table and halfway between them), notes
 #[pyfunction]
-#[pyo3(signature = (project, *, states=None, vars=None, name=None, role=None, axis=None, steps=10, solve=true, merit="spot", reference="centroid", rings=3, stopped_as_vignetted=false, glass_dirs=None, lens_catalogs=None, threads=None))]
+#[pyo3(signature = (project, *, states=None, vars=None, name=None, role=None, axis=None, steps=10, solve=true, min_gap=0.0, merit="spot", reference="centroid", rings=3, stopped_as_vignetted=false, glass_dirs=None, lens_catalogs=None, threads=None))]
 #[allow(clippy::too_many_arguments)]
 fn motion_from_states<'py>(
     py: Python<'py>,
@@ -139,6 +139,7 @@ fn motion_from_states<'py>(
     axis: Option<&str>,
     steps: usize,
     solve: bool,
+    min_gap: f64,
     merit: &str,
     reference: &str,
     rings: usize,
@@ -155,6 +156,7 @@ fn motion_from_states<'py>(
         vars: vars.iter().flatten().map(VarArg::spec).collect(),
         steps,
         solve,
+        min_gap,
         merit: pick("merit", merit)?,
         reference: pick("reference", reference)?,
         rings,

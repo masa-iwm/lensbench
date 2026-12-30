@@ -125,14 +125,14 @@ def test_swap_search_writes_the_best_project_of_an_ideal_lens_pair(tmp_path):
 
 
 def test_motion_from_states_matches_cli(tmp_path):
-    a = dict(vars=["G2.shift", ("G3.shift", -40, 40)], name="Z", role="zoom", axis="efl", steps=2)
+    a = dict(vars=["G2.shift", ("G3.shift", -40, 40)], name="Z", role="zoom", axis="efl", steps=2, min_gap=0.5)
     r = lb.motion_from_states(ZOOM, glass_dirs=GLASS, **a)
     m = r["motion"]
     assert (m["name"], m["role"], m["axis"]) == ("Z", "zoom", "efl")
     assert len(m["at"]) == 7 and r["solved"] == ["G2.shift", "G3.shift"]
     assert r == cli(
         "motion", ZOOM, "--name", "Z", "--role", "zoom", "--axis", "efl", "--steps", "2",
-        "--var", "G2.shift", "--var", "G3.shift=-40:40",
+        "--var", "G2.shift", "--var", "G3.shift=-40:40", "--min-gap", "0.5",
     )  # fmt: skip
     # 返った動きは、そのままプロジェクトの motions に入る
     p = json.loads(Path(ZOOM).read_text())
@@ -140,7 +140,7 @@ def test_motion_from_states_matches_cli(tmp_path):
     f = tmp_path / "z.json"
     f.write_text(json.dumps(p))
     lb.System.load(str(f), glass_dirs=GLASS)
-    for bad in ({"role": "iris"}, {"axis": "x"}, {"states": ["wide"]}):
+    for bad in ({"role": "iris"}, {"axis": "x"}, {"states": ["wide"]}, {"min_gap": -1}):
         with pytest.raises(ValueError):
             lb.motion_from_states(ZOOM, glass_dirs=GLASS, **bad)
 

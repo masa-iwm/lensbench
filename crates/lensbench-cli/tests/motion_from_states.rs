@@ -180,6 +180,8 @@ fn what_is_refused() {
     assert!(e.contains("G9.shift is not a value"), "{e}");
     let e = fails(&p, json!({"rings": 0}));
     assert!(e.contains("rings"), "{e}");
+    let e = fails(&p, json!({"min_gap": -1.0}));
+    assert!(e.contains("min_gap -1 (0 or more)"), "{e}");
     let e = fails(&p, json!({"step": 3}));
     assert!(e.contains("step"), "{e}");
     let mut q = p.clone();
@@ -337,6 +339,283 @@ fn small_values_are_compared_in_their_own_scale() {
     );
 }
 
+/// 120 倍の放送用ズームの面: (曲率半径（0 は平面）, 厚み, 屈折率, 半径)。US 11137586 の実施例 1 の表から（非球面の項は入れない）。
+/// 群ごとに、固定の前群・G2・G3・G4・絞りから後ろ。群の最後の面の厚みは 0
+const ZOOM_120X: [&[(f64, f64, f64, f64)]; 5] = [
+    // 前群（固定）
+    &[
+        (-2942.18811, 6.0, 1.83481, 106.001),
+        (335.45859, 1.8, 1.0, 100.067),
+        (335.06633, 23.70767, 1.43387, 99.757),
+        (-1057.92901, 0.2, 1.0, 99.081),
+        (525.29863, 14.68252, 1.43387, 99.238),
+        (-2449.90453, 25.25075, 1.0, 99.294),
+        (377.04224, 20.53079, 1.43387, 99.602),
+        (-1365.49684, 0.25, 1.0, 99.331),
+        (306.95406, 16.1562, 1.43387, 96.531),
+        (1716.23164, 1.49946, 1.0, 95.879),
+        (188.24393, 16.19337, 1.43875, 90.105),
+        (408.07756, 0.0, 1.0, 89.046),
+    ],
+    // G2（負、変倍）
+    &[
+        (-532.82374, 2.2, 2.0033, 22.573),
+        (38.13165, 11.72245, 1.0, 19.374),
+        (-44.54614, 1.45, 1.743198, 18.784),
+        (72.56546, 9.77415, 1.89286, 19.397),
+        (-46.48441, 1.62858, 1.0, 19.938),
+        (-41.75805, 2.0, 1.882997, 19.907),
+        (-152.60813, 0.0, 1.0, 21.198),
+    ],
+    // G3（正）
+    &[
+        (152.33559, 11.4926, 1.729157, 41.587),
+        (-265.7145, 6.6191, 1.0, 41.73),
+        (139.88768, 13.50202, 1.43875, 41.879),
+        (-246.30392, 0.49825, 1.0, 41.564),
+        (264.0941, 2.6, 1.85478, 40.081),
+        (97.10593, 0.0, 1.0, 38.691),
+    ],
+    // G4（正）
+    &[
+        (86.50601, 15.38886, 1.496999, 38.819),
+        (-236.96933, 0.5, 1.0, 38.372),
+        (415.87662, 2.5, 1.805181, 36.699),
+        (139.36202, 7.84908, 1.603112, 35.535),
+        (-764.20052, 0.0, 1.0, 34.921),
+    ],
+    // 絞りから後ろ（固定。最後は像面まで）
+    &[
+        (0.0, 5.45833, 1.0, 17.067),
+        (-100.58829, 1.4, 1.882997, 15.681),
+        (50.28488, 1.36347, 1.0, 15.243),
+        (40.81657, 3.59528, 1.92286, 15.487),
+        (96.04198, 4.18687, 1.0, 15.247),
+        (-79.86582, 1.7, 1.804, 15.073),
+        (-114.43939, 7.69473, 1.0, 15.126),
+        (447.23261, 1.5, 1.804, 14.552),
+        (36.26082, 4.29014, 1.84666, 14.341),
+        (154.67305, 4.70815, 1.0, 14.223),
+        (-40.89612, 1.5, 1.8919, 14.175),
+        (100.53116, 8.12196, 1.51633, 14.979),
+        (-29.81855, 12.96157, 1.0, 15.598),
+        (95.10916, 5.83122, 1.517417, 16.7),
+        (-65.82347, 1.39999, 1.0, 16.649),
+        (-142.70016, 1.5, 1.882997, 16.186),
+        (37.95063, 7.64407, 1.48749, 15.961),
+        (-86.0978, 0.2, 1.0, 16.162),
+        (111.79843, 7.62511, 1.517417, 16.227),
+        (-35.37773, 1.5, 1.882997, 16.137),
+        (-107.94732, 0.2, 1.0, 16.43),
+        (90.09429, 7.67048, 1.539956, 16.421),
+        (-53.74072, 10.0, 1.0, 16.176),
+        (0.0, 33.0, 1.60859, 30.0),
+        (0.0, 13.2, 1.51633, 30.0),
+        (0.0, 13.3, 1.0, 30.0),
+    ],
+];
+
+/// [`ZOOM_120X`] の系。暗い軸上の光だけで、近軸に近い。状態は焦点距離 8.5・100・1017 mm
+fn zoom_120x() -> Value {
+    let mut blocks = Vec::new();
+    for (k, faces) in ZOOM_120X.iter().enumerate() {
+        // ガラスの続く面を玉 1 つに、空気は間隔に
+        let mut group = Vec::new();
+        let mut lens: Vec<Value> = Vec::new();
+        for &(r, t, n, semi) in faces.iter() {
+            let mut f = json!({"semi": semi});
+            if r != 0.0 {
+                f["radius"] = json!(r);
+            }
+            if n != 1.0 {
+                f["t"] = json!(t);
+                f["medium"] = json!(n);
+            }
+            let alone = lens.is_empty();
+            lens.push(f);
+            if n != 1.0 {
+                continue;
+            }
+            let faces = std::mem::take(&mut lens);
+            group.push(match alone {
+                // 絞り
+                true => json!({"type": "surfaces", "surfaces": faces, "stop": 0}),
+                false => json!({"type": "lens", "source": {"surfaces": faces}}),
+            });
+            if t != 0.0 {
+                group.push(json!({"type": "air", "t": t}));
+            }
+        }
+        match k {
+            1..=3 => {
+                blocks.push(json!({"type": "group", "id": format!("G{}", k + 1), "blocks": group}))
+            }
+            _ => blocks.extend(group),
+        }
+        if let Some(t) = [3.47, 289.33, 4.21, 2.99].get(k) {
+            blocks.push(json!({"type": "air", "id": format!("d{}", k + 1), "t": t}));
+        }
+    }
+    let state = |name: &str, g2: f64, g3: f64, g4: f64| json!({"name": name, "set": {"G2": {"shift": g2}, "G3": {"shift": g3}, "G4": {"shift": g4}}});
+    json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.58756}], "aperture": {"type": "fnum", "value": 40.0},
+        "blocks": blocks,
+        "states": [
+            state("wide", 0.0, 0.0, 0.0),
+            state("mid", 151.06, -41.34, -35.24),
+            state("tele", 190.61, -96.72, -96.43),
+        ],
+    })
+}
+
+/// 動きの表の、点ごとの G3 と G4 の間隔
+fn g34(v: &Value) -> Vec<f64> {
+    let m = &v["motion"]["values"];
+    let row = |k: &str| m[k].as_array().unwrap().iter().map(num);
+    (row("G3.shift").zip(row("G4.shift")))
+        .map(|(a, b)| 4.21 + b - a)
+        .collect()
+}
+
+/// 動く群が条件より多いズームで、群の間隔が下限を割らない解を選ぶ（下限が無いと、間の G3 と G4 が重なる解になっていた）
+#[test]
+fn the_groups_of_a_zoom_keep_a_gap() {
+    let p = zoom_120x();
+    let with = |a: Value| {
+        let mut a = a;
+        a["vars"] = json!(["G2.shift", "G3.shift", "G4.shift"]);
+        a["states"] = json!(["mid", "tele"]);
+        make(&p, a)
+    };
+    for min in [0.0, 2.0] {
+        let v = with(json!({"steps": 15, "min_gap": min}));
+        assert_eq!(v["motion"]["at"].as_array().unwrap().len(), 17);
+        let g = g34(&v);
+        let least = g.iter().fold(f64::MAX, |a, b| a.min(*b));
+        // 下限に当たっている（下限が効いている）
+        assert!(least > min - 1e-6 && least < min + 0.3, "{min}: {g:?}");
+        for p in v["points"].as_array().unwrap() {
+            let off = num(&p["efl"]) / num(&p["at"]) - 1.0;
+            let most = if p["in_table"] == true { 1e-6 } else { 0.02 };
+            assert!(off.abs() < most, "{p}");
+        }
+        // 点の間も、縁まで見て割らない
+        let mut q = p.clone();
+        q["motions"] = json!([v["motion"]]);
+        let r = open(&q).call(
+            "analyze",
+            &json!({"cmd": "motion-check", "points": 101, "min_gap": min}),
+            None,
+        );
+        let r = r.unwrap_or_else(|e| panic!("{}", e.message));
+        for g in r["gaps"].as_array().unwrap() {
+            assert!(num(&g["min"]) > min - 2e-3, "{min}: {g}");
+        }
+        let n = v["notes"].to_string();
+        assert!(!n.contains("overlap") && !n.contains("less than"), "{n}");
+    }
+    // どう動かしても保てない所は外して、理由を書く。空いた所は、間隔が下限を割れば知らせる
+    let v = with(json!({"steps": 15, "min_gap": 4.4}));
+    let n = v["notes"].to_string();
+    assert!(n.contains("can't be held with the smallest gap"), "{n}");
+    assert!(v["motion"]["at"].as_array().unwrap().len() < 17);
+}
+
+/// 玉 1 枚（表の半径・厚さ・裏の半径・有効半径）の群を、間隔 air で並べたズーム。状態は群ごとの移動
+fn single_lens_groups(groups: &[([f64; 4], f64)], states: &[&[f64]]) -> Value {
+    let mut blocks = vec![
+        json!({"type": "stop", "semi": 3.0}),
+        json!({"type": "air", "t": 30.0}),
+    ];
+    for (k, &([front, t, back, semi], air)) in groups.iter().enumerate() {
+        let faces = json!([
+            {"radius": front, "t": t, "medium": 1.6, "semi": semi},
+            {"radius": back, "semi": semi},
+        ]);
+        let lens = json!({"type": "lens", "source": {"surfaces": faces}});
+        blocks.push(json!({"type": "group", "id": format!("G{}", k + 1), "blocks": [lens]}));
+        blocks.push(json!({"type": "air", "t": air}));
+    }
+    let states: Vec<Value> = (states.iter().enumerate())
+        .map(|(k, shifts)| {
+            let set: serde_json::Map<String, Value> = (shifts.iter().enumerate())
+                .map(|(i, x)| (format!("G{}", i + 1), json!({"shift": x})))
+                .collect();
+            json!({"name": format!("s{k}"), "set": set})
+        })
+        .collect();
+    json!({
+        "format": "lensbench-project", "format_version": 2,
+        "wavelengths": [{"um": 0.5876}], "aperture": {"type": "epd", "value": 2.0},
+        "blocks": blocks, "states": states,
+    })
+}
+
+/// 補間の値が答えから遠く、初めの傾きでは間隔の下限を守れないように見えても、守れる点は表に残る
+#[test]
+fn points_that_can_keep_the_gap_are_not_left_out() {
+    // どの点も重ならない動き: 下限があっても全部の点が解ける
+    let p = single_lens_groups(
+        &[
+            ([42.265, 4.86, -70.95, 5.584], 9.61),
+            ([-50.088, 1.5, 50.678, 8.836], 50.719),
+        ],
+        &[&[-3.646, 5.31], &[-11.094, -0.51], &[-1.206, -6.458]],
+    );
+    let v = make(
+        &p,
+        json!({"vars": ["G1.shift", "G2.shift"], "steps": 8, "min_gap": 0.0}),
+    );
+    assert_eq!(v["motion"]["at"].as_array().unwrap().len(), 19, "{v}");
+    let (a, b) = (
+        &v["motion"]["values"]["G1.shift"],
+        &v["motion"]["values"]["G2.shift"],
+    );
+    for (a, b) in a.as_array().unwrap().iter().zip(b.as_array().unwrap()) {
+        assert!(9.61 + num(b) - num(a) > 2.7, "{a} {b}");
+    }
+    let n = v["notes"].to_string();
+    assert!(!n.contains("left out"), "{n}");
+
+    // 下限に当たったまま進む動き: 残りを減らせる分だけ進んで解く（すぐ諦めると 14 点）
+    let p = single_lens_groups(
+        &[
+            ([48.85, 3.43, -85.65, 5.46], 12.03),
+            ([-33.34, 1.5, 63.64, 5.51], 14.88),
+            ([50.17, 3.49, -55.2, 7.74], 106.54),
+        ],
+        &[
+            &[-5.77, 11.73, 0.55],
+            &[-5.11, -4.74, -2.33],
+            &[5.17, 1.1, 4.05],
+        ],
+    );
+    let v = make(
+        &p,
+        json!({"vars": ["G1.shift", "G2.shift", "G3.shift"], "steps": 8, "min_gap": 3.0}),
+    );
+    let at = v["motion"]["at"].as_array().unwrap();
+    assert!(at.len() >= 17, "{}", v["notes"]);
+    for p in v["points"].as_array().unwrap() {
+        let off = num(&p["efl"]) / num(&p["at"]) - 1.0;
+        assert!(p["in_table"] != true || off.abs() < 1e-6, "{p}");
+    }
+}
+
+/// 状態が下限を割っていれば、状態の値はそのままで、間は状態の値をつないだ所までにし、注意に書く
+#[test]
+fn states_below_the_smallest_gap_are_kept() {
+    let v = make(
+        &p17(&SHARP),
+        json!({"vars": ["G2.shift", "G3.shift", "bfl.t"], "steps": 4, "min_gap": 21.0}),
+    );
+    let m = &v["motion"]["values"];
+    assert_eq!(m["G2.shift"][0], json!(SHARP[1].1));
+    let n = v["notes"].to_string();
+    assert!(n.contains("less than the limit 21 mm"), "{n}");
+}
+
 /// どの状態でも正の間隔が間で負になれば、注意に書く
 #[test]
 fn elements_that_overlap_between_the_states_are_reported() {
@@ -348,11 +627,14 @@ fn elements_that_overlap_between_the_states_are_reported() {
     let v = make(&p, json!({}));
     let m = &v["motion"]["values"];
     let row = |k: &str| -> Vec<f64> { m[k].as_array().unwrap().iter().map(num).collect() };
-    let least = (row("G2.shift").iter().zip(row("G3.shift")))
+    // 量と条件が同じ数なので、重ならない解は無い。重なる点は表に入れない
+    let gaps: Vec<f64> = (row("G2.shift").iter().zip(row("G3.shift")))
         .map(|(a, b)| 20.0 - a + b)
-        .fold(f64::MAX, f64::min);
-    assert!(least < -0.1, "{least}");
+        .collect();
+    assert!(gaps.len() < 23 && gaps.iter().all(|g| *g > 0.0), "{gaps:?}");
     let n = v["notes"].to_string();
+    assert!(n.contains("can't be held with the smallest gap"), "{n}");
+    // 空いた所は補間なので重なる
     assert!(n.contains("is negative (-") && n.contains("overlap"), "{n}");
 }
 
