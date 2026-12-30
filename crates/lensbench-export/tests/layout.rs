@@ -2330,6 +2330,38 @@ SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
     s
 }
 
+/// 平面の鏡 2 枚（z = 20 と z = 0）の間を往復して、z = 20 の鏡に 2 回当たる系。1 回目と 2 回目の開口が a・b
+fn twice_mirror(a: Aperture, b: Aperture) -> System {
+    let m = "  GLAS MIRROR 0 0 1.5 60\n";
+    let mut txt = String::from(
+        "VERS 140124 0 0\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 5.0\nGCAT SCHOTT\n\
+         FTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.5875618 1\nPWAV 1\n",
+    );
+    for (j, (t, semi, glass)) in [
+        ("INFINITY", 3.0, ""),
+        ("20", 3.0, "  STOP\n"),
+        ("-20", 15.0, m),
+        ("20", 15.0, m),
+        ("-20", 15.0, m),
+        ("0", 3.0, ""),
+    ]
+    .iter()
+    .enumerate()
+    {
+        txt += &format!(
+            "SURF {j}\n{glass}  TYPE STANDARD\n  CURV 0\n  DISZ {t}\n  DIAM {semi} 1 0 0 1\n"
+        );
+    }
+    let mut s = lensbench_formats::zmx::load_text_with(&txt, "m.zmx".as_ref(), &Default::default())
+        .unwrap();
+    s.edit_raw(|rx| {
+        (rx.surfaces[2].ap, rx.surfaces[4].ap) = (a, b);
+        Ok(())
+    })
+    .unwrap();
+    s
+}
+
 fn rect(hx: f64, hy: f64, dx: f64, dy: f64) -> Aperture {
     Aperture::Rect { hx, hy, dx, dy }
 }
@@ -2443,6 +2475,196 @@ fn lenses_are_drawn_in_the_shape_of_their_aperture() {
         if matches!(a, Aperture::Rect { .. }) {
             let n = ["ADVANCED_FACE", "EDGE_CURVE", "VERTEX_POINT"].map(|q| k[q]);
             assert_eq!(n, [6, 12, 8], "{at}");
+        }
+    }
+}
+
+/// 前後の矩形の開口が互いに大きく回った玉の側面はねじれる。3D の網は閉じて全部外を向き、体積は線織面の側面の値
+/// （STEP の立体と同じもの）になる
+#[test]
+fn a_strongly_twisted_side_faces_outward() {
+    let h = 6.0;
+    for deg in [-44.0f64, 20.0, 30.0, 44.0] {
+        let q = rect(h, h, 0.0, 0.0);
+        let sys = cylinder_system(0.0, [0.0, 0.0, deg], q, q);
+        let sc = scene::build(&sys, &Options::default()).unwrap();
+        let sd = &sc.solids[0];
+        let t = norm(sub(sd.back.frame.o, sd.front.frame.o));
+        // 高さ u の断面は、角を (1 - u) : u で混ぜた正方形。面積は 4h²·((1-u)² + u² + 2u(1-u)·cos θ)
+        let want = 4.0 * h * h * t * (2.0 + deg.to_radians().cos()) / 3.0;
+        for (segments, tol) in [(64, 0.02), (256, 0.005)] {
+            let o = Options3D {
+                segments,
+                ..Default::default()
+            };
+            let ms = mesh::meshes(&sc, &o, None);
+            let m = ms.iter().find(|m| m.kind == mesh::MeshKind::Glass).unwrap();
+            let v = closed_volume(m);
+            assert!((v / want - 1.0).abs() < tol, "{deg} {segments}: {v} {want}");
+            // 三角形の表と、頂点の法線の向きが合う
+            for t in &m.tris {
+                let [a, b, c] = t.map(|i| m.pos[i as usize]);
+                let g = cross(sub(b, a), sub(c, a));
+                for &i in t {
+                    assert!(dot(g, m.nrm[i as usize]) > 0.0, "{deg} {segments}");
+                }
+            }
+        }
+    }
+    // 前の面が曲がっていて縁の薄い玉: 側面の三角形が、前の面の外向きとは反対へ傾く
+    for (c, deg, hx, back) in [
+        (0.06, 20.0, 5.0, [5.0, 10.0]),
+        (0.06, 30.0, 10.0, [5.0, 10.0]),
+        (-0.05, -44.0, 5.0, [10.0, 5.0]),
+        (-0.05, 45.0, 10.0, [10.0, 5.0]),
+    ] {
+        let (a, b) = (rect(hx, 10.0, 0.0, 0.0), rect(back[0], back[1], 0.0, 0.0));
+        let sys = cylinder_system(c, [0.0, 0.0, deg], a, b);
+        let sc = scene::build(&sys, &Options::default()).unwrap();
+        let v = [64, 256].map(|segments| {
+            let o = Options3D {
+                segments,
+                rings: segments / 4,
+                ..Default::default()
+            };
+            closed_volume(&mesh::meshes(&sc, &o, None)[0])
+        });
+        assert!(v[1] > 0.0, "{c} {deg}");
+        assert!((v[0] / v[1] - 1.0).abs() < 0.03, "{c} {deg}: {v:?}");
+    }
+}
+
+/// 同じ鏡に 2 回当たり、開口が回ごとに違うとき、1 つだけ描く。1 つの親の面に並べた別の鏡は 2 つのまま
+#[test]
+fn a_mirror_hit_twice_with_two_apertures_is_drawn_once() {
+    let round = |max: f64, min: f64, dy: f64| Aperture::Circular {
+        min,
+        max,
+        dx: 0.0,
+        dy,
+        hdx: 0.0,
+        hdy: 0.0,
+    };
+    // 1 回目と 2 回目の開口、描く鏡の (中心, 形, 穴)
+    let shape = |o: scene::Outline| o.half();
+    let (r1, r2) = (rect(10.0, 4.0, 0.0, 0.0), rect(8.0, 6.0, 0.0, 0.0));
+    let cases = [
+        (r1, r2, vec![([0.0; 2], Some([10.0, 6.0]), false)]),
+        (
+            r1,
+            Aperture::None,
+            vec![([0.0; 2], Some([10.0, 4.0]), false)],
+        ),
+        (
+            Aperture::None,
+            r1,
+            vec![([0.0; 2], Some([10.0, 4.0]), false)],
+        ),
+        // 穴のある鏡は、穴のある円のまま
+        (round(12.0, 2.0, 0.0), r1, vec![([0.0; 2], None, true)]),
+        (r1, round(12.0, 2.0, 0.0), vec![([0.0; 2], None, true)]),
+        // 片方の回だけ偏心した開口: 中心を含めばその形、含まなければ別の所に当たるので 2 つ
+        (
+            Aperture::None,
+            round(12.0, 0.0, 5.0),
+            vec![([0.0, 5.0], None, false)],
+        ),
+        (
+            Aperture::None,
+            round(4.0, 0.0, -10.0),
+            vec![([0.0; 2], None, false), ([0.0, -10.0], None, false)],
+        ),
+        // 並べた 2 つの鏡
+        (
+            round(4.0, 0.0, 10.0),
+            round(4.0, 0.0, -10.0),
+            vec![([0.0, 10.0], None, false), ([0.0, -10.0], None, false)],
+        ),
+    ];
+    for (a, b, want) in cases {
+        let s = twice_mirror(a, b);
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        let got: Vec<_> = (sc.solids.iter())
+            .filter(|d| d.kind == SolidKind::Mirror && d.front.frame.o[2].abs() > 15.0)
+            .map(|d| (d.front.off, shape(d.front.outline), d.hole.is_some()))
+            .collect();
+        assert_eq!(got, want, "{a:?} {b:?}");
+        for m in mesh::meshes(&sc, &Options3D::default(), None) {
+            if m.kind == mesh::MeshKind::Mirror {
+                assert!(closed_volume(&m) > 0.0, "{a:?} {b:?}");
+            }
+        }
+    }
+}
+
+/// 凹面鏡の上下に 1 回ずつ当たる Offner は、片方の回だけに偏心した開口があっても、光線の当たる所に鏡がある
+#[test]
+fn an_offner_mirror_is_drawn_where_both_passes_hit() {
+    let m = "  GLAS MIRROR 0 0 1.5 60\n";
+    let stop = format!("  STOP\n{m}");
+    let cut = |dy: f64| Aperture::Circular {
+        min: 0.0,
+        max: 12.0,
+        dx: 0.0,
+        dy,
+        hdx: 0.0,
+        hdy: 0.0,
+    };
+    let none = Aperture::None;
+    for (a, b, count) in [
+        (none, none, 1),
+        (none, cut(-20.0), 2),
+        (cut(20.0), none, 2),
+        (none, rect(12.0, 12.0, 0.0, -20.0), 2),
+        (cut(20.0), cut(-20.0), 2),
+    ] {
+        let mut txt = String::from(
+            "VERS 140124 0 0\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nFLOA\nGCAT SCHOTT\n\
+             FTYP 1 0 1 1 0 0 0\nXFLN 0\nYFLN 20\nFWGN 1\nWAVM 1 0.5875618 1\nPWAV 1\n",
+        );
+        for (j, (c, t, semi, g)) in [
+            (0.0, 100, 25.0, ""),
+            (-0.01, -50, 40.0, m),
+            (-0.02, 50, 8.0, stop.as_str()),
+            (-0.01, -100, 40.0, m),
+            (0.0, 0, 25.0, ""),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            txt += &format!(
+                "SURF {j}\n{g}  TYPE STANDARD\n  CURV {c}\n  DISZ {t}\n  DIAM {semi} 1 0 0 1\n"
+            );
+        }
+        let mut s =
+            lensbench_formats::zmx::load_text_with(&txt, "o.zmx".as_ref(), &Default::default())
+                .unwrap();
+        s.edit_raw(|rx| {
+            (rx.surfaces[1].ap, rx.surfaces[3].ap) = (a, b);
+            Ok(())
+        })
+        .unwrap();
+        let sc = scene::build(&s, &Options::default()).unwrap();
+        let concave: Vec<_> = (sc.solids.iter())
+            .filter(|d| d.front.surf != 2)
+            .map(|d| &d.front)
+            .collect();
+        assert_eq!(concave.len(), count, "{a:?} {b:?}");
+        // 面 1・3 で折れる点は、どれかの鏡の描く範囲にある（像面まで届く光線で）
+        let through: Vec<_> = sc.rays.iter().filter(|r| r.points.len() == 5).collect();
+        assert!(!through.is_empty(), "{a:?} {b:?}");
+        for r in through {
+            for p in [r.points[1], r.points[3]] {
+                let on = concave.iter().any(|f| {
+                    let q = mtv(&f.frame.r, sub(p, f.frame.o));
+                    let d = [(q[0] - f.off[0]).abs(), (q[1] - f.off[1]).abs()];
+                    match f.outline.half() {
+                        Some(h) => d[0] <= h[0] && d[1] <= h[1],
+                        None => d[0].hypot(d[1]) <= f.semi,
+                    }
+                });
+                assert!(on, "{a:?} {b:?}: {p:?}");
+            }
         }
     }
 }

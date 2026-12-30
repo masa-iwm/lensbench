@@ -274,20 +274,46 @@ fn solid_mesh(sd: &Solid, o: &Options3D) -> Mesh {
     // 側面
     let na = around(&sd.front, o);
     if sd.front.outline != Outline::Circle {
-        // 円でない範囲（後ろの面も同じ種類の形）: 四角ごとに外向きの法線（長方形の角で陰影がにじまないように）
+        // 円でない範囲（後ろの面も同じ種類の形）: 四角ごとに外向きの法線（長方形の角で陰影がにじまないように）。
+        // 前後の開口が互いに回っていると四角はねじれ、前の面の外向きとは反対を向く三角形もできるので、
+        // 表の向きは法線でなく、周の回る向きで決める
         for a in 0..na {
             let at = |k: f64| 2.0 * std::f64::consts::PI * k / na as f64;
-            let [nx, ny] = sd.front.outward(at(a as f64 + 0.5));
-            let n = mv(&sd.front.frame.r, [nx, ny, 0.0]);
-            let base = m.pos.len() as u32;
-            for k in [a, (a + 1) % na] {
+            let [q0, q1] = [a, (a + 1) % na].map(|k| {
                 let (c, s) = (at(k as f64).cos(), at(k as f64).sin());
-                m.vert(sd.front.point(rf * c, rf * s), n);
                 let lb = add(scale(bb.0, c), scale(bb.1, s));
-                m.vert(sd.back.point(rb * lb[0], rb * lb[1]), n);
+                [
+                    sd.front.point(rf * c, rf * s),
+                    sd.back.point(rb * lb[0], rb * lb[1]),
+                ]
+            });
+            // 外から見て反時計回り
+            let q = if dir > 0.0 {
+                [q0[0], q1[0], q1[1], q0[1]]
+            } else {
+                [q0[0], q0[1], q1[1], q1[0]]
+            };
+            let (d0, d1) = (sub(q[2], q[0]), sub(q[3], q[1]));
+            let g = cross(d0, d1);
+            let n = if norm(g) > 1e-9 * norm(d0) * norm(d1) {
+                normalize(g)
+            } else {
+                let [nx, ny] = sd.front.outward(at(a as f64 + 0.5));
+                mv(&sd.front.frame.r, [nx, ny, 0.0])
+            };
+            let v = q.map(|p| m.vert(p, n));
+            // 短い方の対角線で割る
+            let ts = if norm(d1) < norm(d0) * (1.0 - 1e-9) {
+                [[0, 1, 3], [1, 2, 3]]
+            } else {
+                [[0, 1, 2], [0, 2, 3]]
+            };
+            for t in ts {
+                // 縁の厚みの無い所の、つぶれた三角形は作らない
+                if norm(cross(sub(q[t[1]], q[t[0]]), sub(q[t[2]], q[t[0]]))) > 0.0 {
+                    m.tris.push(t.map(|i| v[i]));
+                }
             }
-            m.tri(base, base + 1, base + 3);
-            m.tri(base, base + 3, base + 2);
         }
         return m;
     }

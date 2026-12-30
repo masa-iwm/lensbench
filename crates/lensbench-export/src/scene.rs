@@ -10,7 +10,6 @@
 //! - 光線は面ごとの交点を結ぶ。けられた光線はけられた面まで、エラーの光線は止まった面の手前まで描く
 //!   （[`Options::whole_rays`] なら像面まで届く光線だけ）。
 
-use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 
 use lensbench_core::elements::air_after;
@@ -31,7 +30,7 @@ use cut::{cut_face, cut_pair};
 pub use face::{Face, Outline};
 #[doc(hidden)]
 pub use free_order::free_points;
-use same::{face_key, fill_split_halves, pair_key};
+use same::{face_key, fill_split_halves, join, pair_key, place_key};
 pub use section::{face_section, face_section_xz, solid_section, solid_section_xz, solid_sections};
 
 /// 光線を並べる瞳の上の形
@@ -1016,15 +1015,16 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         });
     }
     fill_split_halves(s, &mut solids);
-    // 空気中の鏡。同じ鏡に 2 回当たるなら 1 つだけ描き、大きさは大きい方（穴と裏の向きは最初に当たったときのもの）
+    // 空気中の鏡。同じ鏡に 2 回当たるなら 1 つだけ描き、大きさは大きい方（裏の向きは最初に当たったとき、穴は最初に穴のある回のもの）
     struct Hit {
         face: Face,
+        /// 穴の中心（面の局所座標で）と半径
         hole: Option<([f64; 2], f64)>,
         /// 光の来た側（局所の z の符号）
         sgn: f64,
     }
     let mut hits: Vec<Hit> = Vec::new();
-    let mut at: HashMap<Vec<i64>, usize> = HashMap::new();
+    let mut at: HashMap<Vec<i64>, Vec<usize>> = HashMap::new();
     for (i, &j) in active.iter().enumerate() {
         let d = &s.surfaces[j];
         if !d.is_mirror() || !air[j] || j == img || drawn.contains(&j) {
@@ -1043,15 +1043,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         if f.semi <= 0.0 {
             continue;
         }
-        match at.entry(face_key(&f)) {
-            Entry::Occupied(e) => {
-                let h = &mut hits[*e.get()].face;
-                h.semi = h.semi.max(f.semi);
-                continue;
-            }
-            Entry::Vacant(e) => e.insert(hits.len()),
-        };
-        // 穴（開口の最小の半径。中心は描く円の中心から）
+        // 穴（開口の最小の半径。中心は面の局所座標で）
         let hole = match d.ap {
             Aperture::Circular {
                 min,
@@ -1060,9 +1052,32 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
                 hdx,
                 hdy,
                 ..
-            } if min > 0.0 => Some(([dx + hdx - f.off[0], dy + hdy - f.off[1]], min)),
+            } if min > 0.0 => Some(([dx + hdx, dy + hdy], min)),
             _ => None,
         };
+        // 回ごとに開口が違っていても 1 つにする。1 つの親の面に並べた別の鏡・離れた所に当たる回は分ける
+        let same = at.entry(place_key(&f)).or_default();
+        if let Some((n, joined)) = same
+            .iter()
+            .find_map(|&n| Some((n, join(&hits[n].face, &f)?)))
+        {
+            let h = &mut hits[n];
+            let surf = h.face.surf;
+            // 穴のある鏡は、穴が中に入る円だけに替える（穴は円の鏡にしか描けない）。入らなければ穴のある回のまま
+            let fits = |(c, r): ([f64; 2], f64)| {
+                joined.outline == Outline::Circle
+                    && (c[0] - joined.off[0]).hypot(c[1] - joined.off[1]) + r < joined.semi
+            };
+            if h.hole.or(hole).is_none_or(fits) {
+                h.face = joined;
+            } else if h.hole.is_none() {
+                h.face = f;
+            }
+            h.hole = h.hole.or(hole);
+            h.face.surf = surf;
+            continue;
+        }
+        same.push(hits.len());
         // 光の来た側: 直前の面の頂点から見た向き
         let from = if i > 0 {
             f_out(active[i - 1]).expect("frame of an active surface").o
@@ -1074,7 +1089,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
         hits.push(Hit { face: f, hole, sgn });
     }
     for (i, Hit { face: f, hole, sgn }) in hits.into_iter().enumerate() {
-        let (semi, j) = (f.semi, f.surf);
+        let (semi, off, j) = (f.semi, f.off, f.surf);
         let th = (semi / 10.0).max(1e-3);
         // 裏の面は、鏡の面（描く円の中）から厚さだけ離した、軸に直交する平面
         // （頂点を中心に描く面は頂点の z = 0 も含める。軸外の切り出しは頂点を含まない）
@@ -1112,7 +1127,7 @@ pub fn build(s: &System, opt: &Options) -> Result<Scene> {
             back,
             rim: semi,
             poly: None,
-            hole,
+            hole: hole.map(|(c, r)| ([c[0] - off[0], c[1] - off[1]], r)),
         });
     }
     // 形を別に持つ立体（プリズム）: 基準の面の座標の点を囲む凸多面体

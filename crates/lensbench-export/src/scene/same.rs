@@ -23,7 +23,7 @@ pub(super) fn face_key(f: &Face) -> Vec<i64> {
 }
 
 /// 面の位置・向き・曲率だけの鍵（描く範囲の中心と形を見ない）
-fn place_key(f: &Face) -> Vec<i64> {
+pub(super) fn place_key(f: &Face) -> Vec<i64> {
     face_key(&f.clone().whole())
 }
 
@@ -42,8 +42,9 @@ pub(super) fn pair_key(front: &Face, back: &Face) -> Vec<i64> {
 }
 
 /// 同じ面を 2 回通るときの、両方の回を含む描く範囲。開口の形が決まっているのが片方の回だけなら、その形。
-/// 両方なら囲む形（1 つに決まらなければ大きい方）。離れた所の切り出し（1 つの親の面に並べた別の部品）なら None
-fn join(a: &Face, b: &Face) -> Option<Face> {
+/// 両方なら囲む形（1 つに決まらなければ大きい方）。離れた所の切り出し（1 つの親の面に並べた別の部品）と、
+/// 切り出しがもう一方の回の中心を含まないとき（親の面の別の所に当たる回）は None
+pub(super) fn join(a: &Face, b: &Face) -> Option<Face> {
     let (cut_a, cut_b) = (a.is_cut(), b.is_cut());
     if !cut_a || !cut_b {
         let (mut f, g) = if cut_b {
@@ -53,6 +54,9 @@ fn join(a: &Face, b: &Face) -> Option<Face> {
         };
         if !cut_a && !cut_b {
             f.semi = f.semi.max(g.semi);
+        } else if !f.covers(g.point(0.0, 0.0)) {
+            // もう一方の回は、切り出しの外（軸の反対側など）にも当たりうる
+            return None;
         }
         return Some(f);
     }
