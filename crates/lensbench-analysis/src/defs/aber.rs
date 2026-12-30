@@ -511,7 +511,7 @@ impl Default for LatParams {
 pub struct LatWave {
     /// 波長の番号（1 始まり）
     pub wave: usize,
-    /// 実主光線の像高（視野の向きの成分）の、主波長の実主光線との差
+    /// 実主光線の像高（像の上の視野の向きの成分）の、主波長の実主光線との差
     #[serde(deserialize_with = "crate::nan::v")]
     pub d: Vec<f64>,
 }
@@ -544,7 +544,7 @@ impl Analysis for LateralColor {
         Meta {
             name: "lateral-color",
             about: "Lateral color versus field (real chief ray height of each wavelength minus the primary wavelength)",
-            help: "Lateral color (OpticStudio's Lateral Color): for points steps of the normalized field 0 to 1, the difference of the real chief ray image height (the component along the field direction) of each wavelength from the primary wavelength, with the Airy radius of the primary wavelength. In afocal image space the values are direction angles",
+            help: "Lateral color (OpticStudio's Lateral Color): for points steps of the normalized field 0 to 1, the difference of the real chief ray image height (the component along the field direction on the image, which turns with an image turned about the axis) of each wavelength from the primary wavelength, with the Airy radius of the primary wavelength. In afocal image space the values are direction angles",
         }
     }
     fn memory(&self, cx: &Cx<'_>, p: &LatParams) -> Vec<Load> {
@@ -565,16 +565,16 @@ impl Analysis for LateralColor {
         let h = steps01(p.points.max(2));
         let mut warnings = Vec::new();
         let mut out = Vec::new();
+        // 像が光軸まわりに回る系では、像の上の視野の向きに沿って測る
+        let dirs = aber::field_dirs(s);
         for w in (0..s.wavelengths.len()).filter(|&w| w != s.primary) {
             let d = h
                 .iter()
                 .map(|&hh| match aber::lateral_color(s, ax.sel(hh), w) {
                     Ok((dx, dy)) => {
-                        if p.axis.is_y() {
-                            dy
-                        } else {
-                            dx
-                        }
+                        // 回っていない系では成分そのもの
+                        let [x, y] = if p.axis.is_y() { dirs[1] } else { dirs[0] };
+                        x * dx + y * dy
                     }
                     Err(e) => {
                         warnings.push(format!(

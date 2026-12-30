@@ -3,7 +3,7 @@
 use lensbench_core::material::Material;
 use lensbench_core::math::{cross, norm};
 use lensbench_core::projection::Projection;
-use lensbench_core::report::system_data;
+use lensbench_core::report::{differ, system_data};
 use lensbench_core::seidel::{seidel_info, signed_indices};
 use lensbench_core::system::FieldSel;
 use lensbench_core::{Error, Result, System};
@@ -116,6 +116,9 @@ pub struct PrescGeneral {
     /// 空気換算の焦点距離（EFFL）
     #[serde(deserialize_with = "crate::nan::f")]
     pub effl: f64,
+    /// XZ 面の空気換算の焦点距離（YZ 面の `effl` と違うときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effl_x: Option<f64>,
     /// 像空間の媒質の中の焦点距離
     #[serde(deserialize_with = "crate::nan::f")]
     pub effl_image: f64,
@@ -397,6 +400,11 @@ impl Analysis for Prescription {
             surfaces: img,
             stop: s.stop(),
             effl: sd.effl,
+            effl_x: cp
+                .x
+                .as_ref()
+                .map(|x| x.efl)
+                .filter(|&x| differ(1.0 / x, 1.0 / sd.effl)),
             effl_image: cp.focal_length.image,
             bfl: back_focus(s, cp.focal.image),
             total_track: sd.totr,

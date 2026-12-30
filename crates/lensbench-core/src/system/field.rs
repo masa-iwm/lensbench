@@ -11,6 +11,9 @@ use crate::tol::{aim_scale, AIM_FAIL, AIM_LINE_MIN, AIM_STEP, AIM_TOL};
 pub fn angle_dir(x: f64, y: f64) -> Result<V3> {
     let ((sx, cx), (sy, cy)) = (Angle::from_deg(x).sin_cos(), Angle::from_deg(y).sin_cos());
     let v = [sx * cy, sy * cx, cx * cy];
+    if !(x.is_finite() && y.is_finite()) {
+        invalid!("angle field ({x}°, {y}°): the angles are not finite");
+    }
     if !(norm(v) > 1e-15) {
         notimpl!("angle field ({x}°, {y}°): both angles are 90°");
     }

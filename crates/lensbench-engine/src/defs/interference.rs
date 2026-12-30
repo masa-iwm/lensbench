@@ -56,7 +56,7 @@ impl Analysis for Info {
         let s = cx.system;
         let d = report::system_data(s);
         let src = cx.source;
-        Ok(json!({
+        let mut v = json!({
             "paraxial_defocus": defocus(s), "heights_per_slope": heights_per_slope(s),
             "projection": s.projection,
             "name": s.name, "wavelengths_um": s.wavelengths, "primary": s.primary + 1,
@@ -66,7 +66,8 @@ impl Analysis for Info {
             "effl": d.effl, "epd": d.epdi, "enpp": d.enpp, "exp_diameter": d.expd,
             "expp": d.expp, "wfno": d.wfno, "paraxial_wfno": d.pwfn, "image_fno": d.isfn,
             "paraxial_image_height": d.pimh, "paraxial_mag": d.pmag,
-            "total_track": d.totr, "object_to_image": d.object_to_image, "object_na": d.obsn, "image_na": d.isna,
+            "total_track": d.totr, "object_to_image": d.object_to_image, // 無限遠の物体には物体側の NA が無い（OBSN は大きな距離で代えた値）
+            "object_na": (!s.infinite()).then_some(d.obsn), "image_na": d.isna,
             "states": src.map(|x| x.states()).transpose()?.unwrap_or_default(),
             "beams": src.map(|x| x.beams()).transpose()?.unwrap_or_default(),
             "state": src.and_then(|x| x.state()),
@@ -74,7 +75,12 @@ impl Analysis for Info {
             "path": src.and_then(|x| x.path()),
             "lensbench": lensbench_core::VERSION,
             "system_hash": src.map(|x| x.system_hash(s)).transpose()?,
-        }))
+        });
+        // 円筒・アナモルフィックの系（effl は YZ 面）
+        if let Some(f) = report::effl_x(s) {
+            v["effl_x"] = json!(f);
+        }
+        Ok(v)
     }
 }
 

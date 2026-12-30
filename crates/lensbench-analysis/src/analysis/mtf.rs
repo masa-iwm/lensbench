@@ -336,7 +336,9 @@ pub fn point_bytes(
 /// 求積の点の数の目安を OPD の傾きの最大 g [波 / 半径] から決める: n = `Tuning::points_fac`·g +
 /// `Tuning::points_pad`（`Tuning::points_min`〜`Tuning::points_max`）
 pub fn mtf_points(g: f64) -> usize {
-    ((T.points_fac * g).ceil() as usize + T.points_pad).clamp(T.points_min, T.points_max)
+    ((T.points_fac * g).ceil() as usize)
+        .saturating_add(T.points_pad)
+        .clamp(T.points_min, T.points_max)
 }
 
 /// MTF の瞳の OPD の求め方

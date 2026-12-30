@@ -191,6 +191,62 @@ impl System {
         PState { y: yy, u: uu, n }
     }
 
+    /// 断面で屈折力の違う面（円筒・トロイダル・バイコーニックなど）のうち、その x・y の軸が光線の束の x・y の断面から
+    /// 回っている最初の面の番号。断面ごとの近軸の追跡（[`System::ptrace_section`]）は面の軸のまま足すので、こういう系では
+    /// x と y が混ざらず正しくない（90° 回しても、軸が入れ替わったことを見ない）
+    ///
+    /// 束の断面の軸は、面 1 の前の x の軸を鏡で折り返しながら運ぶ（屈折で光軸が曲がる分は、面の軸を光の向きに垂直な面へ
+    /// 写すことで除く）
+    pub fn turned_power(&self) -> Option<usize> {
+        use crate::math::{col, cross, dot, sub};
+        let along = |a: V3, k: f64, b: V3| sub(a, [k * b[0], k * b[1], k * b[2]]);
+        let fr = self.frames();
+        let (mut e, mut d) = (col(&fr.obj.r, 0), col(&fr.obj.r, 2));
+        for (j, f) in fr.surf.iter().enumerate().take(self.image()).skip(1) {
+            let (sf, Some(f)) = (&self.surfaces[j], f) else {
+                continue;
+            };
+            if sf.ignore || sf.is_coord_break() {
+                continue;
+            }
+            let (x, n) = (col(&f.r, 0), col(&f.r, 2));
+            if self.two_powers(j) {
+                let p = along(x, dot(x, d), d);
+                // sin(角) = |p × e| / |p|。180° 回した面は同じ
+                if crate::math::norm(cross(p, e)) > 1e-6 * crate::math::norm(p) {
+                    return Some(j);
+                }
+            }
+            if sf.is_mirror() {
+                e = along(e, 2.0 * dot(e, n), n);
+                d = along(d, 2.0 * dot(d, n), n);
+            }
+        }
+        None
+    }
+
+    /// 面 j の近軸の屈折力が XZ 面と YZ 面で違うか
+    fn two_powers(&self, j: usize) -> bool {
+        let d = &self.surfaces[j];
+        let (x, y) = match d.action() {
+            Action::Fresnel(b) => (
+                b.paraxial_curv_x()
+                    .unwrap_or_else(|| d.shape().paraxial_curv_x()),
+                b.paraxial_curv()
+                    .unwrap_or_else(|| d.shape().paraxial_curv()),
+            ),
+            Action::Refract
+            | Action::Reflect { .. }
+            | Action::Diffract(_)
+            | Action::Birefringent(_) => (d.shape().paraxial_curv_x(), d.shape().paraxial_curv()),
+            _ => return false,
+        };
+        let phase = d.diffraction().is_some_and(|p| {
+            crate::report::differ(p.paraxial(d.semi, true), p.paraxial(d.semi, false))
+        });
+        phase || crate::report::differ(x, y)
+    }
+
     pub(super) fn stop_lin(&self) -> (f64, f64) {
         let s = self.stop();
         let a = self.ptrace(1.0, 0.0, self.primary, Some(s)).0[s];

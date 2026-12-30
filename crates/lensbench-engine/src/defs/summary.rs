@@ -169,6 +169,10 @@ fn rows(pr: &PrescriptionOut) -> Vec<SummaryRow> {
         row("Surfaces", g.surfaces.to_string(), ""),
         row("Stop surface", g.stop.to_string(), ""),
     ];
+    // 円筒・アナモルフィックの系（上の行は Y-Z 面）
+    if let Some(f) = g.effl_x {
+        v.insert(1, row("Effective focal length (X-Z plane)", num(f), u));
+    }
     if pr.total_mass.is_finite() && pr.total_mass > 0.0 {
         v.push(row("Total mass of the lenses", sig(pr.total_mass, 4), "g"));
     }

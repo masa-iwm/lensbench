@@ -547,7 +547,7 @@ class System:
     def cardinal(self, wave: int | None = None, first: int | str | None = None, last: int | str | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Cardinal points: focal, principal, anti-principal, nodal and anti-nodal planes, and focal lengths
 
-        Cardinal points (OpticStudio's Cardinal Points) of the paraxial system from surface first to surface last (Y-Z plane): the focal lengths in the media (negative in object space) and in air (EFFL), and the focal, principal, anti-principal, nodal and anti-nodal planes. Object-space points are measured from the vertex of surface first and image-space points from the vertex of surface last, each along its local z in lens units (with an odd number of mirrors the image-space index and focal length are negative, as in OpticStudio). Infinite for an afocal system. paraxial_image is the paraxial image of the axial object point, traced from the object to surface last whatever first is (the rear focal point only when the object is at infinity)
+        Cardinal points (OpticStudio's Cardinal Points) of the paraxial system from surface first to surface last (Y-Z plane): the focal lengths in the media (negative in object space) and in air (EFFL), and the focal, principal, anti-principal, nodal and anti-nodal planes. Object-space points are measured from the vertex of surface first and image-space points from the vertex of surface last, each along its local z in lens units (with an odd number of mirrors the image-space index and focal length are negative, as in OpticStudio). Infinite for an afocal system. paraxial_image is the paraxial image of the axial object point, traced from the object to surface last whatever first is (the rear focal point only when the object is at infinity). When a surface has different powers in its x and y directions (cylinder, toroid, biconic), the values are those of the Y-Z plane and x holds the same values for the X-Z plane
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             wave: Wavelength number (from 1; the primary wavelength if omitted)
@@ -1057,7 +1057,7 @@ class System:
     def lateral_color(self, points: int = 21, axis: Literal["y", "x", "-y", "-x"] = "y", *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Lateral color versus field (real chief ray height of each wavelength minus the primary wavelength)
 
-        Lateral color (OpticStudio's Lateral Color): for points steps of the normalized field 0 to 1, the difference of the real chief ray image height (the component along the field direction) of each wavelength from the primary wavelength, with the Airy radius of the primary wavelength. In afocal image space the values are direction angles
+        Lateral color (OpticStudio's Lateral Color): for points steps of the normalized field 0 to 1, the difference of the real chief ray image height (the component along the field direction on the image, which turns with an image turned about the axis) of each wavelength from the primary wavelength, with the Airy radius of the primary wavelength. In afocal image space the values are direction angles
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             points: Number of field points (normalized field 0 to 1)

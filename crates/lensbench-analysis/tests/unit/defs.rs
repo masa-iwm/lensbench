@@ -1784,3 +1784,95 @@ fn iris_table_focus_moves_the_image_to_the_best_position() {
     assert!(bad(json!({ "quantity": "spot", "freq": 10 })).contains("quantity mtf"));
     assert!(bad(json!({ "freq": 10, "f_numbers": [0] })).contains("more than 0"));
 }
+
+/// 円筒・トロイダルのある系は XZ 面の焦点距離も出し、その面が光軸まわりに回っていれば注意を出す
+#[test]
+fn anamorphic_systems_give_both_focal_lengths() {
+    let load = |name: &str| {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let p = root.join(format!("tests/gauss_x/{name}.zmx"));
+        lensbench_formats::zmx::load_with(&p, &Default::default()).unwrap()
+    };
+    let run = |s: &lensbench_core::System, name: &str| {
+        let a = Analyses::builtin();
+        a.get(name)
+            .unwrap()
+            .run_json(&lensbench_analysis::Cx::new(s), &json!({}))
+            .unwrap()
+    };
+    let turned = |v: &serde_json::Value| {
+        v["warnings"].as_array().is_some_and(|w| {
+            w.iter().any(|w| {
+                w.as_str()
+                    .is_some_and(|w| w.contains("is turned about the axis"))
+            })
+        })
+    };
+    // 回していないトロイダル面: x は、x と y の曲率を入れ替えた系の y と同じ
+    let tor = load("tor_singlet");
+    let v = run(&tor, "cardinal");
+    let (x, y) = (v["x"]["efl"].as_f64().unwrap(), v["efl"].as_f64().unwrap());
+    assert!((x - y).abs() > 1.0, "{x} {y}");
+    assert!(!turned(&v) && !turned(&run(&tor, "gaussian-beam")));
+    // 近軸の実光線（x の断面）の焦点距離
+    use lensbench_core::system::FieldSel;
+    let t = tor
+        .try_trace(FieldSel::Norm(0.0, 0.0), &[1e-4], &[0.0], None, None, false)
+        .unwrap();
+    let h = 1e-4 * tor.paraxial().epd / 2.0;
+    let real = -h * t.rays[0].lmn[2] / t.rays[0].lmn[0];
+    assert!((real - x).abs() < 1e-5 * x.abs(), "{real} {x}");
+    // 90° 回した円柱面・直交した円柱面・回転対称な系
+    let cyl = load("cyl_rot90");
+    assert_eq!(cyl.turned_power(), Some(3));
+    assert!(turned(&run(&cyl, "gaussian-beam")) && turned(&run(&cyl, "cardinal")));
+    assert_eq!(a0().turned_power(), None);
+    assert!(run(&a0(), "cardinal").get("x").is_none());
+}
+
+/// 遮断周波数に比べて低すぎる周波数では、計算の前にピントの探索を断る（メモリの上限を決めなくても、像面そのままの表はすぐ出る）
+#[test]
+fn a_very_low_frequency_does_not_search_the_focus() {
+    let s = a0();
+    let run = |p: serde_json::Value| {
+        Analyses::builtin()
+            .get("iris-table")
+            .unwrap()
+            .run_json(&lensbench_analysis::Cx::new(&s), &p)
+    };
+    for freq in [1e-300, 1e-3, 0.05] {
+        let e = run(json!({ "freq": freq, "focus": "each" })).unwrap_err();
+        assert!(e.to_string().contains("too low"), "{freq}: {e}");
+        let v = run(json!({ "freq": freq, "focus": "image" })).unwrap();
+        assert!(v.to_string().contains("too low"), "{freq}: {v}");
+    }
+    assert!(!run(json!({ "freq": 5 }))
+        .unwrap()
+        .to_string()
+        .contains("too low"));
+}
+
+/// 途方もなく小さい刻み・大きさを渡しても panic しない（点の数の計算のあふれ、行の数だけの配列の確保）
+#[test]
+fn tiny_steps_do_not_panic() {
+    let s = a0();
+    let run = |name: &str, p: serde_json::Value| {
+        lensbench_core::mem::with_budget(Some(lensbench_core::mem::GIB), || {
+            Analyses::builtin()
+                .get(name)
+                .unwrap()
+                .run_json(&lensbench_analysis::Cx::new(&s), &p)
+        })
+    };
+    for (name, p) in [
+        ("iris-table", json!({ "freq": 1e-300 })),
+        ("bokeh", json!({ "distance": 1000.0, "half": 1e-300 })),
+        ("color-psf", json!({ "half": 1e-300 })),
+    ] {
+        if let Err(e) = run(name, p) {
+            assert!(!e.to_string().is_empty(), "{name}");
+        }
+    }
+    let e = run("sag-table", json!({ "surface": 1, "step": 1e-300 })).unwrap_err();
+    assert_eq!(e.code(), lensbench_core::error::code::MEMORY, "{e}");
+}

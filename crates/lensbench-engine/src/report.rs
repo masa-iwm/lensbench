@@ -667,6 +667,11 @@ fn build(
         (format!("{} [°C]", tr("Temperature")), cn(g.temperature, 4)),
         (format!("{} [atm]", tr("Pressure")), cn(g.pressure, 4)),
     ];
+    // 円筒・アナモルフィックの系（上の行は Y-Z 面）
+    if let Some(f) = g.effl_x {
+        let name = tr("Effective focal length (X-Z plane)");
+        kv.insert(3, (format!("{name} [{unit}]"), cn(f, 7)));
+    }
     if pr.total_mass.is_finite() && pr.total_mass > 0.0 {
         kv.push((
             format!("{} [g]", tr("Total mass of the lenses")),
@@ -790,7 +795,10 @@ fn build(
             rows.push(vec![
                 ct(format!("{a}–{b}")),
                 ct(e.materials().join(" / ")),
-                cn(e.efl(w), 7),
+                match e.efl_x(w) {
+                    Some(x) => ct(format!("{} (Y), {} (X)", num(e.efl(w), 7), num(x, 7))),
+                    None => cn(e.efl(w), 7),
+                },
                 cl(e.length()),
                 cl(2.0 * s.lens_radius(a)),
                 ct(if p.is_empty() { tr("custom") } else { p }),

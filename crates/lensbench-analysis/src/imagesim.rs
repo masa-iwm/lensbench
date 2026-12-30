@@ -414,9 +414,12 @@ fn sim(s: &System, src: &SimImage, o: &ImageSimOpts) -> Result<ImageSimOut> {
     let pixel_img = {
         let d = 1e-3;
         let c0 = chief((0.0, 0.0))?;
-        let (x1, _) = chief((d * fpx / nx, 0.0))?;
-        let (_, y1) = chief((0.0, d * fpx / ny))?;
-        ((x1 - c0.0).abs() / d, (y1 - c0.1).abs() / d)
+        // 像が光軸まわりに回る系でも縮まないように、動いた長さで測る
+        let moved = |p: (f64, f64)| (p.0 - c0.0).hypot(p.1 - c0.1) / d;
+        (
+            moved(chief((d * fpx / nx, 0.0))?),
+            moved(chief((0.0, d * fpx / ny))?),
+        )
     };
     let source_pixel = pixel_img.0.max(pixel_img.1);
     let pixel = match o.pixel {
@@ -823,7 +826,10 @@ pub fn splat(img: &mut [f64], w: usize, h: usize, cx: f64, cy: f64, e: f64) {
     let (fx, fy) = (cx - x0, cy - y0);
     for (dx, wx) in [(0i64, 1.0 - fx), (1, fx)] {
         for (dy, wy) in [(0i64, 1.0 - fy), (1, fy)] {
-            let (x, y) = (x0 as i64 + dx, y0 as i64 + dy);
+            let (x, y) = (
+                (x0 as i64).saturating_add(dx),
+                (y0 as i64).saturating_add(dy),
+            );
             if x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h {
                 img[y as usize * w + x as usize] += e * wx * wy;
             }

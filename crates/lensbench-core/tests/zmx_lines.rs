@@ -1329,6 +1329,17 @@ fn glass_substitution_template() {
     assert!(!zmx_write::write(&d).unwrap().contains("GSTD"));
 }
 
+/// 数でない視野の値は、行の名前を示して断る（黙って 0 にしない）
+#[test]
+fn field_values_that_are_not_numbers_are_refused() {
+    for (key, line) in [("YFLN", "YFLN 0 2 5"), ("FWGN", "FWGN 1 1 1")] {
+        let bad = lens("  TYPE STANDARD\n  CURV 0.02\n").replace(line, &format!("{key} 0 1x 5"));
+        let raw = zmx::parse_text(&bad).unwrap();
+        let e = zmx::build(&raw, &Default::default(), &[], None).unwrap_err();
+        assert!(e.to_string().contains(&format!("{key}: ")), "{e}");
+    }
+}
+
 /// 自動の機械半径（OpticStudio が保存したファイルの `MEMA 値 0`）: 自由曲面は自分の縁、標準面・非球面は、ガラスでつながる面のうち
 /// 自由曲面を除いた面の最大。読んだ系の値と書き出しの行が元のファイルと合う
 #[test]

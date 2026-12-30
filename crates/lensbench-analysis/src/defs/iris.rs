@@ -212,6 +212,10 @@ impl Best {
 /// 中心の MTF の最大がこれ以下なら、遮断周波数を超えて像が出ていないとみなす
 const NO_MTF: f64 = 1e-6;
 
+/// ピントを探せる周波数の下限（回折の遮断周波数との比）。MTF の山の幅は 1 / 周波数なので、これより低いと、探す範囲の端の
+/// ぼけに要る瞳の点が上限（[`crate::analysis::mtf::T`] の `points_max`）に届く
+const LOWEST_FREQ: f64 = 1.0 / 3000.0;
+
 impl Focusing {
     fn best(&self, s: &System) -> Result<Best> {
         let center = FieldSel::Norm(0.0, 0.0);
@@ -223,8 +227,14 @@ impl Focusing {
                 place: spot.shift,
             });
         };
-        // MTF の山の幅はおよそ F 値 / 周波数、スポットの最小からの離れは収差の大きさまで
         let f = s.paraxial().wfno.abs();
+        let lowest = LOWEST_FREQ * cutoff(s);
+        if freq < lowest {
+            return Err(Error::Invalid(format!(
+                "best focus: the frequency {freq} is too low to find the peak of the MTF through focus (at least {lowest:.3} at this F-number)"
+            )));
+        }
+        // MTF の山の幅はおよそ F 値 / 周波数、スポットの最小からの離れは収差の大きさまで
         let range = 1.5 * f / freq + 6.0 * spot.rms * f;
         let mut at = spot.shift;
         // 山をまたぐ粗い刻みで場所を決め、その両どなりの間を細かく見る
@@ -362,6 +372,11 @@ fn cells(cx: &Cx<'_>, p: &IrisTableParams, freq: Option<f64>) -> Result<Cells> {
     })
 }
 
+/// 回折の遮断周波数 1 / (λ F)（主波長）
+fn cutoff(s: &System) -> f64 {
+    1e3 / (s.wavelengths[s.primary] * s.paraxial().wfno.abs())
+}
+
 /// MTF の周波数: freq、無ければ検出器のセンサのナイキスト周波数 × nyquist、センサも無ければ開放の回折の遮断周波数の 1/10
 fn frequency(cx: &Cx<'_>, p: &IrisTableParams) -> Result<Option<f64>> {
     let positive = |name: &str, x: f64| {
@@ -403,8 +418,7 @@ pub fn auto_mtf_freq(cx: &Cx<'_>, y: bool, nyquist: Option<f64>) -> Result<f64> 
         ));
     }
     let s = cx.system;
-    let um = s.wavelengths[s.primary];
-    let cutoff: f64 = 1e3 / (um * s.paraxial().wfno.abs());
+    let cutoff = cutoff(s);
     let digit = 10f64.powf((0.1 * cutoff).log10().floor() - 1.0);
     let f = (0.1 * cutoff / digit).round() * digit;
     if f.is_finite() && f > 0.0 {

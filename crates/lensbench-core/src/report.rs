@@ -1,7 +1,7 @@
 //! システムデータ（OpticStudio のオペランド名）。
 
 use crate::math::*;
-use crate::system::{FieldSel, FieldType, System, ENPP_MAX};
+use crate::system::{FieldSel, FieldType, Section, System, ENPP_MAX};
 
 /// 実光線の作動 F 値（OpticStudio の WFNO）。軸上の光線が追えなければ NaN
 pub(crate) fn working_fnum(s: &System) -> f64 {
@@ -160,10 +160,26 @@ pub struct Cardinal {
 }
 
 pub fn cardinal(s: &System, w: usize) -> Cardinal {
+    cardinal_in(s, Section::Y, w)
+}
+
+/// 空気換算の焦点距離が XZ 面と YZ 面で違う系の、XZ 面の値（主波長。同じなら None）。`effl` は YZ 面の値
+pub fn effl_x(s: &System) -> Option<f64> {
+    let [x, y] = [Section::X, Section::Y].map(|sec| cardinal_in(s, sec, s.primary).efl);
+    differ(1.0 / x, 1.0 / y).then_some(x)
+}
+
+/// 2 つの断面の値が、丸めを超えて違うか
+pub fn differ(a: f64, b: f64) -> bool {
+    a != b && !((a - b).abs() <= 1e-9 * (a.abs() + b.abs()))
+}
+
+/// 断面 `sec` の基点（[`cardinal`]）
+fn cardinal_in(s: &System, sec: Section, w: usize) -> Cardinal {
     let img = s.image();
     // 像面の手前の、無視しない最後の面
     let last = (1..img).rev().find(|&j| !s.surfaces[j].ignore).unwrap_or(0);
-    let mut c = cardinal_span(s, 1, last, w);
+    let mut c = cardinal_section(s, sec, 1, last, w);
     // 最後の面から像面までの局所 z の距離
     let t_img = if last >= 1 { s.surfaces[last].t } else { 0.0 };
     for v in [
@@ -203,11 +219,17 @@ pub fn image_of_object(s: &System, w: usize, last: usize) -> f64 {
 /// 物体空間の点は面 `from` の頂点から、像空間の点は面 `to` の頂点から測る。物体空間の屈折率は面 `from` の前の媒質、
 /// 像空間の屈折率は面 `to` の後の媒質
 pub fn cardinal_span(s: &System, from: usize, to: usize, w: usize) -> Cardinal {
+    cardinal_section(s, Section::Y, from, to, w)
+}
+
+/// 断面 `sec` の基点（[`cardinal_span`]。[`Section::X`] は XZ 面の曲率で、円筒・トロイダル・バイコーニックなどの面のある
+/// 系で YZ 面と違う）
+pub fn cardinal_section(s: &System, sec: Section, from: usize, to: usize, w: usize) -> Cardinal {
     let from = from.max(1);
     let n0 = s.index_before(from, w);
     let n1 = s.index_before(to + 1, w);
-    let (ya, ua) = s.ptrace_from(from, 1.0, 0.0, w, Some(to));
-    let (_, ub) = s.ptrace_from(from, 0.0, 1.0, w, Some(to));
+    let (ya, ua) = s.ptrace_section(sec, from, 1.0, 0.0, w, Some(to));
+    let (_, ub) = s.ptrace_section(sec, from, 0.0, 1.0, w, Some(to));
     // 換算した傾き (y, n·u) の行列: 面 from の頂点 → 面 to の頂点（面の後）
     let (m11, m21) = (ya[to], n1 * ua[to]);
     let m22 = n1 * ub[to] / n0;

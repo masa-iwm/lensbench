@@ -197,6 +197,28 @@ pub fn lateral_color(s: &System, field: FieldSel, w: usize) -> Result<(f64, f64)
     Ok((x - x0, y - y0))
 }
 
+/// 視野の x・y の向きが、像面の上で写る向き [σ, τ]（単位ベクトル）。軸上の主光線の像の点が視野で動く写像の、回転の分
+/// （[`crate::analysis::mtf_frame::image_dirs`]。像が光軸まわりに回らない系では x・y のまま。符号は y が正の側）。主光線が
+/// 届かず決まらなければ x・y
+pub fn field_dirs(s: &System) -> [[f64; 2]; 2] {
+    const XY: [[f64; 2]; 2] = [[1.0, 0.0], [0.0, 1.0]];
+    let d = 1e-3;
+    let at = |x: f64, y: f64| chief_point(s, FieldSel::Norm(x, y), s.primary);
+    let j = (|| -> Result<_> {
+        let (a, b) = (at(-d, 0.0)?, at(d, 0.0)?);
+        let (p, q) = (at(0.0, -d)?, at(0.0, d)?);
+        Ok([[b.0 - a.0, q.0 - p.0], [b.1 - a.1, q.1 - p.1]])
+    })();
+    match j
+        .ok()
+        .and_then(|j| crate::analysis::mtf_frame::image_dirs(&j))
+    {
+        // 回っていない系の丸めは入れない
+        Some([s, t]) if t[0].abs() > 1e-9 => [s, t],
+        _ => XY,
+    }
+}
+
 /// 波長 lam [µm] の近軸焦点の、主波長の近軸焦点からのずれ [レンズ単位]（色の焦点ずれ。像面の位置に対する近軸の後側焦点の
 /// ずれで、光の進む向きに正。鏡が偶数枚なら演算子 LONA の帯 0 の差、AXCL と同じ）
 pub fn focal_shift(s: &System, lam: f64) -> Result<f64> {

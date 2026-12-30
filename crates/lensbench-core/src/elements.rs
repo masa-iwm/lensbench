@@ -13,7 +13,7 @@ use crate::action::Action;
 use crate::error::Result;
 use crate::invalid;
 use crate::surface::{Aperture, Surface};
-use crate::system::System;
+use crate::system::{Section, System};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -74,7 +74,19 @@ impl Element {
 
     /// 前後を空気とした玉だけの近軸の焦点距離（波長 w）。無限大なら inf、鏡を含む玉は NaN
     pub fn efl(&self, w: usize) -> f64 {
-        let Some(m) = self.abcd(w) else {
+        self.efl_in(w, Section::Y)
+    }
+
+    /// XZ 面の焦点距離（[`Self::efl`] は YZ 面。2 つの断面で同じなら None）
+    pub fn efl_x(&self, w: usize) -> Option<f64> {
+        let x = self.efl_in(w, Section::X);
+        crate::report::differ(1.0 / x, 1.0 / self.efl(w))
+            .then_some(x)
+            .filter(|v| !v.is_nan())
+    }
+
+    fn efl_in(&self, w: usize, sec: Section) -> f64 {
+        let Some(m) = self.abcd_in(w, sec) else {
             return f64::NAN;
         };
         if m[1][0] == 0.0 {
@@ -86,6 +98,11 @@ impl Element {
 
     /// 前後を空気とした玉の、前面の頂点から後面の頂点までの近軸の行列（波長 w、[y; n u] に掛ける）。鏡を含む玉は None
     pub fn abcd(&self, w: usize) -> Option<[[f64; 2]; 2]> {
+        self.abcd_in(w, Section::Y)
+    }
+
+    fn abcd_in(&self, w: usize, sec: Section) -> Option<[[f64; 2]; 2]> {
+        let xs = sec == Section::X;
         if self.surfaces.iter().any(|s| s.is_mirror()) {
             return None;
         }
@@ -94,6 +111,10 @@ impl Element {
         let mut n0 = 1.0;
         let last = self.surfaces.len() - 1;
         for (i, s) in self.surfaces.iter().enumerate() {
+            let curv = || match xs {
+                true => s.shape().paraxial_curv_x(),
+                false => s.shape().paraxial_curv(),
+            };
             let n1 = if i == last {
                 1.0
             } else {
@@ -105,15 +126,17 @@ impl Element {
                 Action::User(u) => u.map_or(0.0, |u| u.instance().paraxial_power()),
                 // Fresnel は屈折の面、ほかは形の近軸の曲率（系の近軸の追跡と同じ）
                 Action::Fresnel(b) => {
-                    (n1 - n0)
-                        * b.paraxial_curv()
-                            .unwrap_or_else(|| s.shape().paraxial_curv())
+                    let bend = match xs {
+                        true => b.paraxial_curv_x(),
+                        false => b.paraxial_curv(),
+                    };
+                    (n1 - n0) * bend.unwrap_or_else(curv)
                 }
-                _ => (n1 - n0) * s.shape().paraxial_curv(),
+                _ => (n1 - n0) * curv(),
             };
             // 面の位相の 2 次の項（系の近軸の追跡と同じ）: n′u′ に (λ/2π) ∂Φ/∂y を足す
             let dphi = s.diffraction().zip(self.um.get(w)).map_or(0.0, |(d, um)| {
-                um * 1e-3 / (2.0 * std::f64::consts::PI) * d.paraxial(s.semi, false)
+                um * 1e-3 / (2.0 * std::f64::consts::PI) * d.paraxial(s.semi, xs)
             });
             let p = p - dphi;
             m = mul(&[[1.0, 0.0], [-p, 1.0]], &m);

@@ -151,6 +151,9 @@ impl Analysis for Gauss {
                     .into(),
             );
         }
+        if let Some(j) = s.turned_power() {
+            warnings.push(super::system::turned_warning(j));
+        }
         Ok(GaussOut {
             unit: "mm".into(),
             wavelength: s.wavelengths[w],

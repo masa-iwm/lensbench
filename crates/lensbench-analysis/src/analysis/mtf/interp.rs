@@ -860,5 +860,7 @@ fn shift_points_with(
             }
         }
     }
-    Ok(((T.shift_fac * g).ceil() as usize + T.points_pad).clamp(T.points_min, T.points_max))
+    Ok(((T.shift_fac * g).ceil() as usize)
+        .saturating_add(T.points_pad)
+        .clamp(T.points_min, T.points_max))
 }

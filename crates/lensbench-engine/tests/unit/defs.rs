@@ -346,6 +346,56 @@ fn image_simulation_reports_the_fineness_in_the_image() {
     assert!((a[3] / b[3] - 1.0).abs() < 1e-6, "{a:?} {b:?}");
 }
 
+/// 像が光軸まわりに回る系（像面を z まわりに回した）でも、image-sim の既定の画素と lateral-color は回さない系と同じ
+#[test]
+fn a_turned_image_keeps_the_pixel_and_the_lateral_color() {
+    let load = |turn: f64| {
+        let flat = |j: usize, t: f64| format!("SURF {j}\n  TYPE STANDARD\n  CURV 0\n  DISZ {t}\n");
+        let zmx = format!(
+            "MODE SEQ\nUNIT MM\nENPD 10\nFTYP 0 0 2 2 0 0 0\nXFLN 0 0\nYFLN 0 10\nWAVM 1 0.486 1\nWAVM 2 0.656 1\nPWAV 1\n\
+             SURF 0\n  TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\n\
+             SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0\n  DISZ 15\n\
+             SURF 2\n  TYPE STANDARD\n  CURV 0.01\n  DISZ 4\n  GLAS ___BLANK 1 0 1.5168 64.17\n\
+             SURF 3\n  TYPE STANDARD\n  CURV -0.01\n  DISZ 90\n\
+             SURF 4\n  TYPE COORDBRK\n  CURV 0\n  PARM 5 {turn}\n  DISZ 0\n{}",
+            flat(5, 0.0)
+        );
+        let path = std::path::Path::new("t.zmx");
+        lensbench_formats::zmx::load_text_with(&zmx, path, &Default::default()).unwrap()
+    };
+    let run = |s: &lensbench_core::System, name: &str, p: Value| {
+        let mut a = lensbench_analysis::Analyses::default();
+        lensbench_engine::defs::register(&mut a);
+        let b = lensbench_analysis::Analyses::builtin();
+        (a.get(name).or(b.get(name)).unwrap())
+            .run_json(&lensbench_analysis::Cx::new(s), &p)
+            .unwrap()
+    };
+    let sim = json!({ "psf_x": 1, "psf_y": 1, "map_grid": 3, "aberrations": "none" });
+    let base = load(0.0);
+    let (lat0, img0) = (
+        run(&base, "lateral-color", json!({})),
+        run(&base, "image-sim", sim.clone()),
+    );
+    let d = |v: &Value| -> Vec<f64> {
+        (v["waves"][0]["d"].as_array().unwrap().iter())
+            .map(|x| x.as_f64().unwrap())
+            .collect()
+    };
+    assert!(d(&lat0).last().unwrap().abs() > 1e-3);
+    for turn in [30.0, 90.0] {
+        let s = load(turn);
+        let lat = d(&run(&s, "lateral-color", json!({})));
+        for (a, b) in lat.iter().zip(d(&lat0)) {
+            assert!((a - b).abs() < 1e-9, "{turn}: {a} {b}");
+        }
+        let img = run(&s, "image-sim", sim.clone());
+        let (a, b) = (&img["pixel"], &img0["pixel"]);
+        let (a, b) = (a.as_f64().unwrap(), b.as_f64().unwrap());
+        assert!((a - b).abs() < 1e-6 * b, "{turn}: {a} {b}");
+    }
+}
+
 /// 点の数の設定（0 以上の整数）を途方もなく大きくすると、どの解析も計算を始める前に見積もり（`memory`）が予算を超える。
 /// 番号・種・計算の回数だけの設定は名前で除く（設定を足して見積もりを忘れると、ここで落ちる）
 #[test]

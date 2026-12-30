@@ -681,6 +681,12 @@ impl Analysis for SagTable {
         }
         let ymax = if p.max_y > 0.0 { p.max_y } else { semi };
         let step = if p.step > 0.0 { p.step } else { ymax / 30.0 };
+        // 表の行の数（刻みが小さすぎれば、行を作る前に断る。1 行は計算の配列と結果で 300 バイトほど）
+        let rows = (ymax / step) as usize;
+        lensbench_core::mem::need(
+            (rows as u64).saturating_mul(300),
+            &format!("sag table rows {rows}"),
+        )?;
         let sh = d.shape();
         // 当てはめは細かい点で、表は step の刻みで
         let fit_n = 4001;

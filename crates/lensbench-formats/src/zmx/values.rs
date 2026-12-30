@@ -190,22 +190,24 @@ pub(super) fn fields(raw: &Raw, ops: &Ops, ftyp: &[i64]) -> Result<Fields> {
         t => notimpl!("field type {t}"),
     };
     let nf = *ftyp.get(2).unwrap_or(&1) as usize;
-    let col = |key: &str, default: f64| -> Vec<f64> {
+    let col = |key: &str, default: f64| -> Result<Vec<f64>> {
         let mut v: Vec<f64> = raw
             .sysl
             .get(key)
             .and_then(|v| v.first())
-            .map(|v| v.iter().map(|x| fv(x).unwrap_or(0.0)).collect())
+            .map(|v| v.iter().map(|x| fv(x)).collect::<Result<_>>())
+            .transpose()
+            .map_err(|e| Error::Invalid(format!("{key}: {e}")))?
             .unwrap_or_default();
         v.resize(nf.max(v.len()), default);
         v.truncate(nf);
-        v
+        Ok(v)
     };
-    let (xs, ys, fw) = (col("XFLN", 0.0), col("YFLN", 0.0), col("FWGN", 1.0));
+    let (xs, ys, fw) = (col("XFLN", 0.0)?, col("YFLN", 0.0)?, col("FWGN", 1.0)?);
     let vd: Vec<Vec<f64>> = ["VDXN", "VDYN", "VCXN", "VCYN", "VANN"]
         .iter()
         .map(|k| col(k, 0.0))
-        .collect();
+        .collect::<Result<_>>()?;
     let list: Vec<Field> = (0..nf)
         .map(|i| Field {
             x: fop(ops, "XFIE", i as i64 + 1, xs[i]),

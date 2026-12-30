@@ -743,16 +743,23 @@ impl Analysis for Elements {
                     o["materials"] = json!(x.materials());
                     o["length"] = json!(x.length());
                     o["efl"] = json!(x.efl(w));
+                    if let Some(f) = x.efl_x(w) {
+                        o["efl_x"] = json!(f);
+                    }
                     o["reversed"] = json!(x.reversed);
                 }
                 o
             })
             .collect();
-        Ok(json!({
+        let mut o = json!({
             "elements": v,
             "efl": a.paraxial().efl,
             "written": p.out.as_ref().map(|p| p.display().to_string()),
             "warnings": warnings,
-        }))
+        });
+        if let Some(f) = lensbench_core::report::effl_x(&a) {
+            o["efl_x"] = json!(f);
+        }
+        Ok(o)
     }
 }

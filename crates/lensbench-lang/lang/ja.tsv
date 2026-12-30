@@ -921,6 +921,7 @@ wavelength number {wn} ({nw} in all)	波長の番号 {wn}（全 {nw}）
 field number {} ({} in all)	視野の番号 {}（全 {}）
 vignetting factors of field ({hx}, {hy})	視野 ({hx}, {hy}) のケラレ係数
 angle field ({x}°, {y}°): both angles are 90°	角度の視野 ({x}°, {y}°): x・y とも 90° の視野
+angle field ({x}°, {y}°): the angles are not finite	角度の視野 ({x}°, {y}°): 角度が有限の数ではありません
 {}: a mirror at the entrance of a birefringent plate Mode {mode} can't be traced	{}: 複屈折材の板の Mode {mode} の入口のミラーは追跡できません
 {}: a mirror at the exit of a birefringent plate Mode {mode} can't be traced	{}: 複屈折材の板の Mode {mode} の出口のミラーは追跡できません
 {}: a mirror, GRIN medium or refracting surface inside the birefringent plate Mode {mode} of {} can't be traced	{}: {} の複屈折材の板の Mode {mode} の中のミラー・GRIN の媒質・屈折する面は追跡できません
@@ -2601,6 +2602,7 @@ Also output the position of the image surface with the smallest RMS spot ("best_
 best focus: the image space is afocal	最小スポットの位置: 像空間がアフォーカルです
 best focus: the position did not settle	最小スポットの位置: 位置が定まりません
 best focus: no rays reach the image	最小スポットの位置: 像面に届く光線がありません
+best focus: the frequency {freq} is too low to find the peak of the MTF through focus (at least {lowest:.3} at this F-number)	ベストフォーカス: 周波数 {freq} は低すぎて、像面を動かしたときの MTF の山を探せません（この F 値では {lowest:.3} 以上）
 best focus: the spot has no minimum along the axis (collimated light)	最小スポットの位置: 軸に沿って動かしてもスポットが最小になりません（平行光）
 Wavefront aberration (OPD relative to the chief ray, P-V and RMS [waves])	波面収差（主光線基準の OPD、P-V・RMS [波]）
 Grid side	グリッドサイズ
@@ -3340,7 +3342,7 @@ Field curvature and distortion (OpticStudio's Field Curvature/Distortion): for p
 Longitudinal aberration versus pupil height (where on-axis rays cross the axis)	瞳の高さに対する縦収差（軸上の光線が光軸を横切る位置）
 Longitudinal aberration (OpticStudio's Longitudinal Aberration): for points zones of the normalized pupil height 0 to 1, the distance from the image surface vertex to where the on-axis ray crosses the optical axis (the LONA operand; zone 0 is the paraxial marginal ray). Every wavelength if wave is omitted. In afocal image space the value is in diopters (the inverse of that distance in meters, 0 for rays leaving parallel to the axis), the same convention as focal-shift and field-curvature	縦収差（OpticStudio の Longitudinal Aberration）: 正規化瞳の高さ 0〜1 を points 帯で刻み、軸上の光線が光軸を横切る点の像面の頂点からの距離（LONA オペランドと同じ。帯 0 は近軸周辺光線）。wave を省くと波長ごとに全波長。アフォーカル像空間では視度（その距離 [m] の逆数。軸と平行に出る光は 0）で、focal-shift・field-curvature と同じ約束
 Lateral color versus field (real chief ray height of each wavelength minus the primary wavelength)	視野に対する倍率色収差（各波長の実主光線の像高 − 主波長の像高）
-Lateral color (OpticStudio's Lateral Color): for points steps of the normalized field 0 to 1, the difference of the real chief ray image height (the component along the field direction) of each wavelength from the primary wavelength, with the Airy radius of the primary wavelength. In afocal image space the values are direction angles	倍率色収差（OpticStudio の Lateral Color）: 正規化視野 0〜1 を points 点で刻み、各波長の実主光線の像高（視野の向きの成分）の主波長からの差と、主波長の Airy 半径。アフォーカル像空間では向きの角度
+Lateral color (OpticStudio's Lateral Color): for points steps of the normalized field 0 to 1, the difference of the real chief ray image height (the component along the field direction on the image, which turns with an image turned about the axis) of each wavelength from the primary wavelength, with the Airy radius of the primary wavelength. In afocal image space the values are direction angles	倍率色収差（OpticStudio の Lateral Color）: 正規化視野 0〜1 を points 点で刻み、各波長の実主光線の像高（像の上の視野の向きの成分。像が光軸まわりに回れば向きも回る）の主波長からの差と、主波長の Airy 半径。アフォーカル像空間では向きの角度
 Chromatic focal shift versus wavelength (paraxial focus relative to the primary wavelength)	波長に対する色焦点シフト（主波長に対する近軸焦点）
 Chromatic focal shift (OpticStudio's Chromatic Focal Shift): for points wavelengths from min to max, the shift of the paraxial focus from the paraxial focus of the primary wavelength (the difference of the LONA zone 0 operand, as AXCL), with the diffraction-limited depth 4 n λ (F/#)² (n: the image space index). In afocal image space the shift is in diopters (the difference of the inverse distances of the paraxial focus from the image surface in meters) and the depth is 0, as in OpticStudio	色焦点シフト（OpticStudio の Chromatic Focal Shift）: min から max までの points 個の波長で、主波長の近軸焦点からの近軸焦点のずれ（帯 0 の LONA オペランドの差。AXCL と同じ）と、回折限界の焦点深度 4 n λ (F/#)²（n は像空間の屈折率）。アフォーカル像空間ではずれは視度（像面からの近軸焦点の距離 [m] の逆数の差）で、焦点深度は 0（OpticStudio と同じ）
 Grid distortion: real chief ray image points of a square grid of fields against the ideal grid	グリッド歪曲: 視野の正方形のグリッドの実主光線の像面の点と理想のグリッド
@@ -4008,6 +4010,8 @@ MTF	MTF
 Field curvature and distortion	像面湾曲と歪曲
 Stop surface	絞りの面
 Effective focal length	有効焦点距離
+Effective focal length (X-Z plane)	有効焦点距離（X-Z 面）
+surface {j} is turned about the axis against the x and y sections of the beam, and its power differs between its x and y directions; the paraxial trace keeps the two sections apart, so the values are for the surface not turned	面 {j} は、x と y で屈折力が違い、光束の x・y の断面に対して光軸まわりに回っています。近軸の追跡は 2 つの断面を別々に扱うので、値は回していない面のものです
 Back focal length	バックフォーカス
 Front focal length	フロントフォーカス
 Total track	全長

@@ -1,6 +1,7 @@
 //! 系の表: 基点（cardinal）
 
-use lensbench_core::report::{cardinal_span, Cardinal};
+use lensbench_core::report::{cardinal_section, differ, Cardinal};
+use lensbench_core::system::Section;
 use lensbench_core::{Error, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -64,6 +65,35 @@ pub struct CardinalOut {
     /// 最後の面の頂点から、軸上の物点の近軸像まで（物体から追う。無限遠の物体なら後側焦点）
     #[serde(deserialize_with = "crate::nan::f")]
     pub paraxial_image: f64,
+    /// XZ 面の値（円筒・トロイダル・バイコーニックなどで YZ 面と違うときだけ。上の値は YZ 面）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<CardinalX>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+/// XZ 面の基点（[`CardinalOut`] と同じ量）
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CardinalX {
+    /// 空気換算の焦点距離
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub efl: f64,
+    /// 媒質の中の焦点距離（物体空間は負）
+    pub focal_length: CardinalPair,
+    pub focal: CardinalPair,
+    pub principal: CardinalPair,
+    pub anti_principal: CardinalPair,
+    pub nodal: CardinalPair,
+    pub anti_nodal: CardinalPair,
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub ffl: f64,
+    #[serde(deserialize_with = "crate::nan::f")]
+    pub bfl: f64,
+}
+
+/// 断面で屈折力の違う面 j が z まわりに回っているときの注意（[`lensbench_core::System::turned_power`]）
+pub(super) fn turned_warning(j: usize) -> String {
+    format!("surface {j} is turned about the axis against the x and y sections of the beam, and its power differs between its x and y directions; the paraxial trace keeps the two sections apart, so the values are for the surface not turned")
 }
 
 pub(super) struct CardinalPoints;
@@ -75,7 +105,7 @@ impl Analysis for CardinalPoints {
         Meta {
             name: "cardinal",
             about: "Cardinal points: focal, principal, anti-principal, nodal and anti-nodal planes, and focal lengths",
-            help: "Cardinal points (OpticStudio's Cardinal Points) of the paraxial system from surface first to surface last (Y-Z plane): the focal lengths in the media (negative in object space) and in air (EFFL), and the focal, principal, anti-principal, nodal and anti-nodal planes. Object-space points are measured from the vertex of surface first and image-space points from the vertex of surface last, each along its local z in lens units (with an odd number of mirrors the image-space index and focal length are negative, as in OpticStudio). Infinite for an afocal system. paraxial_image is the paraxial image of the axial object point, traced from the object to surface last whatever first is (the rear focal point only when the object is at infinity)",
+            help: "Cardinal points (OpticStudio's Cardinal Points) of the paraxial system from surface first to surface last (Y-Z plane): the focal lengths in the media (negative in object space) and in air (EFFL), and the focal, principal, anti-principal, nodal and anti-nodal planes. Object-space points are measured from the vertex of surface first and image-space points from the vertex of surface last, each along its local z in lens units (with an odd number of mirrors the image-space index and focal length are negative, as in OpticStudio). Infinite for an afocal system. paraxial_image is the paraxial image of the axial object point, traced from the object to surface last whatever first is (the rear focal point only when the object is at infinity). When a surface has different powers in its x and y directions (cylinder, toroid, biconic), the values are those of the Y-Z plane and x holds the same values for the X-Z plane",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &CardinalParams) -> Result<CardinalOut> {
@@ -102,28 +132,31 @@ pub(super) fn cardinal_out(
         )));
     }
     // 最後の面が像面なら、その手前の無視しない面までの系で、像面の頂点から測る（cardinal と同じ）
-    let c: Cardinal = if last == img {
-        let lp = (first..img).rev().find(|&j| !s.surfaces[j].ignore);
-        let Some(lp) = lp else {
-            return Err(Error::Invalid(format!(
-                "no surface between {first} and the image surface"
-            )));
-        };
-        let mut c = cardinal_span(s, first, lp, w);
-        let t = s.surfaces[lp].t;
-        for v in [
-            &mut c.focal_image,
-            &mut c.principal_image,
-            &mut c.anti_principal_image,
-            &mut c.nodal_image,
-            &mut c.anti_nodal_image,
-        ] {
-            *v -= t;
-        }
-        c
-    } else {
-        cardinal_span(s, first, last, w)
+    let span = |sec: Section| -> Result<Cardinal> {
+        Ok(if last == img {
+            let lp = (first..img).rev().find(|&j| !s.surfaces[j].ignore);
+            let Some(lp) = lp else {
+                return Err(Error::Invalid(format!(
+                    "no surface between {first} and the image surface"
+                )));
+            };
+            let mut c = cardinal_section(s, sec, first, lp, w);
+            let t = s.surfaces[lp].t;
+            for v in [
+                &mut c.focal_image,
+                &mut c.principal_image,
+                &mut c.anti_principal_image,
+                &mut c.nodal_image,
+                &mut c.anti_nodal_image,
+            ] {
+                *v -= t;
+            }
+            c
+        } else {
+            cardinal_section(s, sec, first, last, w)
+        })
     };
+    let (c, cx) = (span(Section::Y)?, span(Section::X)?);
     let pair = |object: f64, image: f64| CardinalPair { object, image };
     let paraxial_image = lensbench_core::report::image_of_object(s, w, last);
     Ok(CardinalOut {
@@ -143,5 +176,18 @@ pub(super) fn cardinal_out(
         ffl: c.ffl,
         bfl: c.bfl,
         paraxial_image,
+        x: (differ(1.0 / cx.efl, 1.0 / c.efl) || differ(cx.bfl, c.bfl) || differ(cx.ffl, c.ffl))
+            .then(|| CardinalX {
+                efl: cx.efl,
+                focal_length: pair(cx.f_object, cx.f_image),
+                focal: pair(cx.focal_object, cx.focal_image),
+                principal: pair(cx.principal_object, cx.principal_image),
+                anti_principal: pair(cx.anti_principal_object, cx.anti_principal_image),
+                nodal: pair(cx.nodal_object, cx.nodal_image),
+                anti_nodal: pair(cx.anti_nodal_object, cx.anti_nodal_image),
+                ffl: cx.ffl,
+                bfl: cx.bfl,
+            }),
+        warnings: s.turned_power().map(turned_warning).into_iter().collect(),
     })
 }
