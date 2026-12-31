@@ -294,6 +294,8 @@ pub(crate) fn link(
             rx.pickups.extend(add.iter().copied());
             Ok(())
         })?;
+        // 値もピックアップの値そのものにする（丸めの差を残すと、保存して読み直した系の値と変わる）
+        s.resolve_links()?;
     }
     Ok(add)
 }
@@ -458,6 +460,9 @@ pub(crate) fn name_blocks(
         rx.block_gaps = block_gaps;
         Ok(())
     })?;
+    if !add.is_empty() {
+        s.resolve_links()?;
+    }
     Ok(add)
 }
 

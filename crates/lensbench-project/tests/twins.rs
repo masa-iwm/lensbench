@@ -823,3 +823,45 @@ fn an_air_moves_both_ways_with_or_without_an_id() {
     }
     assert!(moved >= 8 && linked >= 8, "{moved} {linked}");
 }
+
+/// 展開した系の値は、つないだピックアップの値そのもの（丸めだけ違う値を残すと、保存して読み直した系の光線が変わる）
+#[test]
+fn linked_values_are_what_the_pickups_give() {
+    let dir = root().join("examples/projects");
+    let txt = std::fs::read_to_string(dir.join("P16_twyman_green.json")).unwrap();
+    let mut linked = 0;
+    for path in ["TR", "RT"] {
+        for k in 0..60 {
+            let size = 15.0 + 0.1 * k as f64;
+            let mut v: Value = serde_json::from_str(&txt).unwrap();
+            v["path"] = json!(path);
+            v["blocks"][2]["size"] = json!(size);
+            let p = Project::from_json(&v.to_string()).unwrap();
+            let env = Env {
+                base: dir.clone(),
+                ..env()
+            };
+            let s = expand(&p, &env, &ExpandOpts::default()).unwrap().system;
+            linked += s.pickups.len();
+            let mut t = s.clone();
+            t.resolve_links().unwrap();
+            for (j, (a, b)) in s.surfaces.iter().zip(&t.surfaces).enumerate() {
+                assert_eq!(
+                    a.t.to_bits(),
+                    b.t.to_bits(),
+                    "{path} {size} S{j}: {} {}",
+                    a.t,
+                    b.t
+                );
+                assert_eq!(
+                    a.c.to_bits(),
+                    b.c.to_bits(),
+                    "{path} {size} S{j}: {} {}",
+                    a.c,
+                    b.c
+                );
+            }
+        }
+    }
+    assert!(linked > 0);
+}
