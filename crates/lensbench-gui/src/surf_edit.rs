@@ -504,7 +504,8 @@ pub(crate) fn bire_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
     (now != was).then(|| now.value())
 }
 
-/// 入力欄（Enter・フォーカスを外したときに、今の値と違えば新しい文字を返す。Esc で元の字に戻す）
+/// 入力欄（Enter・フォーカスを外したときに、今の値と違えば新しい文字を返す。Esc で元の字に戻す）。
+/// bufs に持つのは打ちかけの字だけ。打っていない欄はいつも今の値を見せ、ほかの欄で変えた値を古い字で書き戻さない
 fn text_field(
     ui: &mut Ui,
     bufs: &mut HashMap<String, String>,
@@ -512,18 +513,21 @@ fn text_field(
     name: &str,
     cur: String,
 ) -> Option<String> {
-    let buf = bufs.entry(key.to_string()).or_insert_with(|| cur.clone());
+    let typed = bufs.remove(key);
+    let mut buf = typed.clone().unwrap_or_else(|| cur.clone());
     let r = ui
-        .add(egui::TextEdit::singleline(buf).desired_width(f32::INFINITY))
+        .add(egui::TextEdit::singleline(&mut buf).desired_width(f32::INFINITY))
         .accessible_name(name);
-    if !r.lost_focus() || buf.trim() == cur.trim() {
-        return None;
+    let typed = typed.is_some() || r.changed();
+    if r.lost_focus() {
+        let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        return (typed && !esc && buf.trim() != cur.trim()).then_some(buf);
     }
-    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-        *buf = cur;
-        return None;
+    // 離れたことを見られずに残った字（節を畳んだなど）は捨てる
+    if typed && (r.has_focus() || r.changed()) {
+        bufs.insert(key.to_string(), buf);
     }
-    bufs.remove(key)
+    None
 }
 
 /// 面 j の設定の欄。read_only は変えられない理由（ロック・組合せの要素の設定で変える面など）
@@ -717,5 +721,67 @@ mod tests {
         write(&mut st, 6.0);
         st.set(4, ap(7.0), false);
         assert_eq!(shown(&st), Some(7.0));
+    }
+
+    /// 字の欄: 打っていない字は、ほかの欄で値が変わった後に離れても書き戻さない。打った字は離れたときに書き、Esc で戻す
+    #[test]
+    fn an_untouched_text_field_never_writes_an_old_value() {
+        use egui_kittest::kittest::{by, Queryable};
+        #[derive(Default)]
+        struct S {
+            cur: String,
+            bufs: HashMap<String, String>,
+            wrote: Vec<String>,
+        }
+        let _g = crate::serve_lock();
+        let mut h = egui_kittest::Harness::builder()
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(400.0, 100.0))
+            .build_ui_state(
+                |ui, s: &mut S| {
+                    let new = text_field(ui, &mut s.bufs, "k", "Terms", s.cur.clone());
+                    s.wrote.extend(new);
+                },
+                S {
+                    cur: "x2 1".into(),
+                    ..S::default()
+                },
+            );
+        type H<'a> = egui_kittest::Harness<'a, S>;
+        let focus = |h: &mut H| {
+            h.get(by().role(egui::accesskit::Role::TextInput)).focus();
+            h.run_steps(2);
+        };
+        let leave = |h: &mut H, k: egui::Key| {
+            h.key_press(k);
+            h.run_steps(2);
+        };
+        let write = |h: &mut H, t: &str| {
+            let at = h.get(by().role(egui::accesskit::Role::TextInput));
+            at.type_text(t);
+            h.run_steps(2);
+        };
+        h.run_steps(2);
+        h.state_mut().cur = "x2 5".into();
+        focus(&mut h);
+        leave(&mut h, egui::Key::Enter);
+        assert!(h.state().wrote.is_empty(), "{:?}", h.state().wrote);
+        // 見ている間に変わっても同じ
+        focus(&mut h);
+        h.state_mut().cur = "x2 6".into();
+        h.run_steps(2);
+        leave(&mut h, egui::Key::Enter);
+        assert!(h.state().wrote.is_empty(), "{:?}", h.state().wrote);
+        // 打った字は残り、離れたときに書く
+        focus(&mut h);
+        write(&mut h, "; y2 3");
+        assert!(h.state().wrote.is_empty());
+        leave(&mut h, egui::Key::Enter);
+        assert_eq!(h.state().wrote, ["x2 6; y2 3"]);
+        focus(&mut h);
+        write(&mut h, "9");
+        leave(&mut h, egui::Key::Escape);
+        assert_eq!(h.state().wrote.len(), 1);
+        assert!(h.state().bufs.is_empty());
     }
 }

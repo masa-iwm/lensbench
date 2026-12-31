@@ -112,10 +112,10 @@ impl App {
         }
         // 系の数値と面・視野・波長の数。左の状態の文に [`TEXT_W`] を残し、入らない分は大事でない方から出さない
         // （系のパネルと同じ名前にして長くなったので、狭い窓で重ならないように）
-        let mut parts: Vec<(String, String)> = Vec::new();
+        let mut parts: Vec<(String, String, &str)> = Vec::new();
         if let Some(i) = &self.c.d.sys.info {
             let v = lensbench_gui_model::key_numbers::status(i);
-            parts.extend(v.into_iter().map(|(k, v)| (k.to_string(), v)));
+            parts.extend(v.into_iter().map(|(k, v, hint)| (k.to_string(), v, hint)));
         }
         if let Some(s) = &self.c.d.sys.summary {
             parts.push((
@@ -125,6 +125,7 @@ impl App {
                     self.c.waves_um().len(),
                 ),
                 String::new(),
+                "",
             ));
         }
         let width = |ui: &Ui, t: &str, mono: bool| {
@@ -138,7 +139,7 @@ impl App {
         // 行の幅から、右に置いた版の欄（min_rect）と左の状態の文に残す分を引く
         let mut budget = row_w - ui.min_rect().width() - TEXT_W;
         let mut shown = 0;
-        for (k, v) in &parts {
+        for (k, v, _) in &parts {
             budget -=
                 width(ui, k, false) + width(ui, v, true) + 3.0 * ui.spacing().item_spacing.x + 6.0;
             if budget < 0.0 {
@@ -147,14 +148,18 @@ impl App {
             shown += 1;
         }
         // 右から左へ置くので、出すものを逆の順に（左から 焦点距離 … 面・視野・波長 の数）
-        for (k, v) in parts[..shown].iter().rev() {
+        for (k, v, hint) in parts[..shown].iter().rev() {
             if v.is_empty() {
                 ui.label(RichText::new(k).color(weak));
                 ui.separator();
                 continue;
             }
-            ui.label(RichText::new(v).monospace());
-            ui.label(RichText::new(k).color(weak));
+            for t in [RichText::new(v).monospace(), RichText::new(k).color(weak)] {
+                let r = ui.label(t);
+                if !hint.is_empty() {
+                    r.on_hover_text(*hint);
+                }
+            }
             ui.add_space(6.0);
         }
         ui.min_rect().width()

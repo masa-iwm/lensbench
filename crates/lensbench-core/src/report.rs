@@ -28,6 +28,15 @@ pub(crate) fn working_fnum(s: &System) -> f64 {
     1.0 / (2.0 * s.image_index(s.primary) * m.sqrt())
 }
 
+/// 主波長のエアリー半径 1.22 λ F/# [mm]（作動 F 値。アフォーカルと、光が集まらない系は NaN）
+pub fn airy_radius(s: &System) -> f64 {
+    let r = 1.22 * s.wave(s.primary).mm() * working_fnum(s);
+    if s.afocal || !r.is_finite() {
+        return f64::NAN;
+    }
+    r
+}
+
 #[derive(Debug, Clone)]
 pub struct SystemData {
     pub effl: f64,
@@ -41,7 +50,7 @@ pub struct SystemData {
     pub pimh: f64,
     pub pmag: f64,
     pub totr: f64,
-    /// 物体面から像面までの長さ（軸に沿った面の頂点の間。物体が無限遠なら None）
+    /// 物体面から像面までの、軸に沿った光路の長さ（光が進んだ間隔の和で、折り返しのある系でも正。物体が無限遠なら None）
     pub object_to_image: Option<f64>,
     pub obsn: f64,
     /// 像空間の NA: n′·sin θ′（θ′ は近軸マージナル光線の像空間での実際の角度、tan θ′ = u′、主波長、定めた共役で）。
@@ -90,8 +99,13 @@ pub fn system_data(s: &System) -> SystemData {
     }
     let totr =
         z.iter().cloned().fold(f64::MIN, f64::max) - z.iter().cloned().fold(f64::MAX, f64::min);
-    let object_to_image =
-        (!s.infinite()).then(|| s.surfaces[0].t + z.last().expect("starts with one entry"));
+    // ミラーの後の負の間隔も、光が進む分は足す
+    let object_to_image = (!s.infinite()).then(|| {
+        (0..s.image())
+            .filter(|&j| !s.surfaces[j].ignore)
+            .map(|j| s.light_after(j) * s.surfaces[j].t)
+            .sum()
+    });
     let n0 = s.n(0)[s.primary];
     let obsn = if s.infinite() {
         n0 * p.epd / 2.0 / ENPP_MAX

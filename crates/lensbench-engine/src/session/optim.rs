@@ -464,6 +464,7 @@ pub fn optimize(
         configs: lensbench_design::var_states::var_configs(&prob),
         applicable,
         applied,
+        spot_unit: lensbench_core::System::common_image_unit(&prob.configs),
         merit0: r.merit0,
         merit: r.merit,
         history: r.history.clone(),
@@ -770,9 +771,11 @@ pub fn swap(sess: &Session, r: &SwapReq) -> Result<lensbench_design::swap::SwapR
     let s = SwapSearch::new(&proj, &env, &cat, spec)?;
     let n = s.count();
     let slots = s.slots();
+    let spot_unit = s.spot_unit()?;
     if r.count_only {
         let r = SwapReply {
             count: n,
+            spot_unit,
             slots,
             ..Default::default()
         };
@@ -831,6 +834,7 @@ pub fn swap(sess: &Session, r: &SwapReq) -> Result<lensbench_design::swap::SwapR
         failed: Some(failed),
         cancelled: Some(cancelled),
         seconds: Some(t0.elapsed().as_secs_f64()),
+        spot_unit,
         slots,
         results: Some(rows),
     })

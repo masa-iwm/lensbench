@@ -129,6 +129,9 @@ pub struct SpotOut {
     /// 位置の単位（lens、アフォーカル像空間では角度の単位）
     pub unit: String,
     pub spot: Vec<SpotRow>,
+    /// 主波長のエアリー半径 1.22 λ F/#（像面に置いた系の作動 F 値。アフォーカル像空間と、光が集まらない系では無い）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub airy: Option<f64>,
     /// Position of the image surface with the smallest RMS spot (with best_focus)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub best_focus: Option<BestFocusOut>,
@@ -255,6 +258,7 @@ impl Analysis for Spot {
         Ok(SpotOut {
             unit: spot_unit(s),
             spot: v,
+            airy: Some(lensbench_core::report::airy_radius(s)).filter(|r| r.is_finite()),
             best_focus,
             pixel_um,
             warnings,

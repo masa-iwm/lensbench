@@ -141,6 +141,9 @@ pub struct SysDiff {
     pub aiming: Option<Aiming>,
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "some")]
     pub afocal: Option<Option<lensbench_core::system::AfocalUnit>>,
+    pub temperature_c: Option<f64>,
+    pub pressure_atm: Option<f64>,
+    pub adjust_index: Option<bool>,
 }
 
 /// 項目があれば（null でも）Some
@@ -157,6 +160,7 @@ fn d<T: PartialEq + Clone>(b: &T, s: &T) -> Option<T> {
 impl SysDiff {
     /// 基本の値 base と状態の値 s の差
     pub fn of(base: &SysSnap, s: &SysSnap) -> SysDiff {
+        let (e0, e) = (&base.environment, &s.environment);
         SysDiff {
             aperture: d(&base.aperture, &s.aperture),
             apodization: d(&base.apodization, &s.apodization),
@@ -169,6 +173,9 @@ impl SysDiff {
             telecentric: d(&base.telecentric, &s.telecentric),
             aiming: d(&base.aiming, &s.aiming),
             afocal: d(&base.afocal, &s.afocal),
+            temperature_c: d(&e0.temperature_c, &e.temperature_c),
+            pressure_atm: d(&e0.pressure_atm, &e.pressure_atm),
+            adjust_index: d(&e0.adjust_index, &e.adjust_index),
         }
     }
 
@@ -189,6 +196,11 @@ impl SysDiff {
             telecentric: self.telecentric.unwrap_or(base.telecentric),
             aiming: self.aiming.unwrap_or(base.aiming),
             afocal: self.afocal.unwrap_or(base.afocal),
+            environment: lensbench_project::Environment {
+                temperature_c: self.temperature_c.unwrap_or(base.environment.temperature_c),
+                pressure_atm: self.pressure_atm.unwrap_or(base.environment.pressure_atm),
+                adjust_index: self.adjust_index.unwrap_or(base.environment.adjust_index),
+            },
         }
     }
 

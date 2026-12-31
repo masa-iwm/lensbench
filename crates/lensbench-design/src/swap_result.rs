@@ -56,6 +56,9 @@ pub struct SwapReply {
     pub cancelled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
+    /// スポットの大きさの単位（ふつうは mm、アフォーカルは角度の単位。状態で違えば空）
+    #[serde(default)]
+    pub spot_unit: String,
     /// 所ごとの候補
     pub slots: Vec<Vec<SwapCand>>,
     /// 評価関数の順に上位の組
@@ -78,6 +81,26 @@ pub struct SwapCand {
 }
 
 impl SwapSearch<'_> {
+    /// 評価する状態でのスポットの大きさの単位（[`System::common_image_unit`] と同じ決まり。玉を替えても変わらない）
+    pub fn spot_unit(&self) -> lensbench_core::Result<String> {
+        let of = |p: &Project| {
+            if p.afocal {
+                p.afocal_unit.label()
+            } else {
+                "mm"
+            }
+        };
+        let mut units = Vec::new();
+        for n in &self.spec.states {
+            units.push(of(&self.base.with_state(n)?));
+        }
+        let first = *units.first().unwrap_or(&of(&self.base));
+        Ok(match units.iter().all(|u| *u == first) {
+            true => first.into(),
+            false => String::new(),
+        })
+    }
+
     /// 所ごとの候補（[`SwapReply::slots`]）
     pub fn slots(&self) -> Vec<Vec<SwapCand>> {
         self.picks

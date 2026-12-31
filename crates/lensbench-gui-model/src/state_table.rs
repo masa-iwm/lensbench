@@ -285,13 +285,20 @@ pub trait SysVal: Sized {
     fn all(c: &dyn McRead) -> Vec<Self>;
 }
 
+/// 温度の下限 [°C]
+pub(crate) const ABS_ZERO: f64 = -273.15;
+
 impl SysVal for SysQ {
     fn group(self) -> usize {
         match self {
             SysQ::Wave(_) | SysQ::WaveW(_) | SysQ::Primary => 0,
             SysQ::ApType | SysQ::ApValue => 1,
             SysQ::FieldType | SysQ::FieldX(_) | SysQ::FieldY(_) | SysQ::FieldW(_) => 2,
-            SysQ::ObjDist | SysQ::Telecentric => 3,
+            SysQ::ObjDist
+            | SysQ::Telecentric
+            | SysQ::Temperature
+            | SysQ::Pressure
+            | SysQ::AdjustIndex => 3,
         }
     }
 
@@ -320,6 +327,9 @@ impl SysVal for SysQ {
                 None => "inf".into(),
             }),
             SysQ::Telecentric => Val::Bool(s.telecentric),
+            SysQ::Temperature => Val::Num(s.environment.temperature_c),
+            SysQ::Pressure => Val::Num(s.environment.pressure_atm),
+            SysQ::AdjustIndex => Val::Bool(s.environment.adjust_index),
         })
     }
 
@@ -369,6 +379,9 @@ impl SysVal for SysQ {
                 }
             }
             (SysQ::Telecentric, Val::Bool(b)) => s.telecentric = *b,
+            (SysQ::Temperature, Val::Num(x)) if *x >= ABS_ZERO => s.environment.temperature_c = *x,
+            (SysQ::Pressure, Val::Num(x)) if *x >= 0.0 => s.environment.pressure_atm = *x,
+            (SysQ::AdjustIndex, Val::Bool(b)) => s.environment.adjust_index = *b,
             (SysQ::ObjDist, Val::Text(t)) => {
                 let t = t.trim();
                 if t.eq_ignore_ascii_case("inf") || t == "∞" || t.is_empty() {
@@ -426,6 +439,7 @@ impl SysVal for SysQ {
             out.extend([SysQ::FieldX(i), SysQ::FieldY(i), SysQ::FieldW(i)]);
         }
         out.extend([SysQ::ObjDist, SysQ::Telecentric]);
+        out.extend([SysQ::Temperature, SysQ::Pressure, SysQ::AdjustIndex]);
         out
     }
 }

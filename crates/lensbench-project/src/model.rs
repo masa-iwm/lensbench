@@ -1015,10 +1015,10 @@ pub struct Environment {
 }
 
 fn is_env_t(v: &f64) -> bool {
-    v.to_bits() == env_t().to_bits()
+    v.to_bits() == env_t().to_bits() && !crate::defaults::in_schema()
 }
 fn is_env_p(v: &f64) -> bool {
-    v.to_bits() == env_p().to_bits()
+    v.to_bits() == env_p().to_bits() && !crate::defaults::in_schema()
 }
 
 pub(crate) fn env_t() -> f64 {

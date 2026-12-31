@@ -428,6 +428,7 @@ pub(crate) fn snap_from(base: &crate::sysset::SysSnap, v: &Value) -> R<crate::sy
     };
     t.field_solve = crate::sys_doc::draft_of(p.fields.solve);
     t.set_afocal(p.afocal.then_some(p.afocal_unit));
+    t.sys_mut().environment = p.environment;
     Ok(t.snap())
 }
 

@@ -507,3 +507,52 @@ fn values_that_differ_between_states_are_varied_per_state() {
         );
     }
 }
+
+/// アフォーカルの系（状態で角度の単位を変える）を読んだ場
+fn afocal(unit: &str) -> Session {
+    let sv = Session::new();
+    let p = json!({
+        "wavelengths": [{ "um": 0.55 }],
+        "aperture": { "type": "na", "value": 0.05 },
+        "fields": { "type": "object_height", "points": [[0, 0]] },
+        "object_distance": 49,
+        "afocal": true,
+        "afocal_unit": unit,
+        "blocks": [
+            { "type": "stop", "semi": 5 },
+            { "type": "air", "id": "gap", "t": 2 },
+            { "type": "surfaces", "id": "L", "surfaces": [{ "action": { "paraxial": { "f": 50 } } }] },
+            { "type": "air", "t": 50 }
+        ],
+        "states": [{ "name": "same" }, { "name": "mm", "system": { "afocal": false } }]
+    });
+    call(&sv, "doc_set", json!({ "project": p }));
+    sv
+}
+
+/// アフォーカルの最適化・公差の結果に、スポットの角度の単位が付き、値がその単位の値になっている。
+/// 単位の違う状態を並べた評価関数の値には単位を付けない
+#[test]
+fn afocal_results_carry_the_angle_unit() {
+    let p = json!({ "vars": ["gap.t=0.5:3"], "merit": "spot" });
+    let run = |u: &str| call(&afocal(u), "optimize", p.clone());
+    let (mrad, min) = (run("milliradians"), run("arc_minutes"));
+    assert_eq!(mrad["spot_unit"], "mrad");
+    assert_eq!(min["spot_unit"], "arcmin");
+    let ratio = min["merit0"].as_f64().unwrap() / mrad["merit0"].as_f64().unwrap();
+    let want = 1e-3 * 10_800.0 / std::f64::consts::PI;
+    assert!((ratio / want - 1.0).abs() < 1e-9, "{ratio} {want}");
+
+    let sv = afocal("milliradians");
+    let units = |configs: Value| {
+        let mut p = p.clone();
+        p["configs"] = configs;
+        call(&sv, "optimize", p)["spot_unit"].clone()
+    };
+    assert_eq!(units(json!(["same"])), "mrad");
+    assert_eq!(units(json!(["mm"])), "mm");
+    assert_eq!(units(json!(["same", "mm"])), "");
+
+    let t = json!({ "trials": 2, "merit": "spot", "tols": [{ "param": "gap.t", "pm": 0.1 }] });
+    assert_eq!(call(&sv, "tolerance", t)["spot_unit"], "mrad");
+}

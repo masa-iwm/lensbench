@@ -17,6 +17,9 @@ pub struct ToleranceReport {
     /// 途中で止めた（終えた試行だけの結果）
     pub cancelled: bool,
     pub seed: u64,
+    /// スポットの大きさの単位（ふつうは mm、アフォーカルは角度の単位。状態で違えば空）
+    #[serde(default)]
+    pub spot_unit: String,
     pub tolerances: Vec<TolInfo>,
     /// 評価関数の統計と、有限の値を小さい順に並べたもの
     pub merit: StatsInfo,

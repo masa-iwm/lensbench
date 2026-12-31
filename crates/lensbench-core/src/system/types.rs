@@ -231,6 +231,14 @@ pub enum AfocalUnit {
 }
 
 impl AfocalUnit {
+    const ALL: [AfocalUnit; 6] = [
+        AfocalUnit::Microradians,
+        AfocalUnit::Milliradians,
+        AfocalUnit::Radians,
+        AfocalUnit::ArcSeconds,
+        AfocalUnit::ArcMinutes,
+        AfocalUnit::Degrees,
+    ];
     /// 1 単位あたりのラジアン
     pub fn radians(self) -> f64 {
         match self {
@@ -241,6 +249,10 @@ impl AfocalUnit {
             AfocalUnit::ArcMinutes => std::f64::consts::PI / 10_800.0,
             AfocalUnit::Degrees => std::f64::consts::PI / 180.0,
         }
+    }
+    /// 名前 [`Self::label`] から
+    pub fn from_label(c: &str) -> Option<AfocalUnit> {
+        AfocalUnit::ALL.into_iter().find(|u| u.label() == c)
     }
     /// .zmx の UNIT 行の記号（UR・MR・RR・AS・AM・DG）
     pub fn code(self) -> &'static str {
@@ -254,16 +266,7 @@ impl AfocalUnit {
         }
     }
     pub fn from_code(c: &str) -> Option<AfocalUnit> {
-        [
-            AfocalUnit::Microradians,
-            AfocalUnit::Milliradians,
-            AfocalUnit::Radians,
-            AfocalUnit::ArcSeconds,
-            AfocalUnit::ArcMinutes,
-            AfocalUnit::Degrees,
-        ]
-        .into_iter()
-        .find(|u| u.code().eq_ignore_ascii_case(c))
+        (AfocalUnit::ALL.into_iter()).find(|u| u.code().eq_ignore_ascii_case(c))
     }
     /// 表示の名前（urad・mrad・rad・arcsec・arcmin・deg）
     pub fn label(self) -> &'static str {

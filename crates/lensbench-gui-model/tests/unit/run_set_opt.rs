@@ -71,20 +71,32 @@ fn bound_fields() {
     );
 }
 
+/// アフォーカルのスポットは角度の単位のままで、1000 倍しない。状態で単位が違えば単位なし
+#[test]
+fn an_afocal_spot_keeps_its_angle_unit() {
+    let p = OptSet::default();
+    for u in ["urad", "mrad", "rad", "arcsec", "arcmin", "deg"] {
+        assert_eq!(merit_unit(&p, u), (1.0, u));
+        assert_eq!(image_unit("spot", u), (1.0, u));
+        assert_eq!(image_unit("wavefront", u), (1.0, tr("waves")));
+    }
+    assert_eq!(merit_unit(&p, ""), (1.0, ""));
+}
+
 /// 評価関数の単位は項が同じ単位のときだけ（スポットは µm、波面は波、混ざると無し）
 #[test]
 fn gux20_merit_unit() {
     let mut p = OptSet::default();
-    assert_eq!(merit_unit(&p), (1000.0, "µm"));
+    assert_eq!(merit_unit(&p, "mm"), (1000.0, "µm"));
     p.terms.push(TermRow::new("centroid"));
-    assert_eq!(merit_unit(&p).1, "µm");
+    assert_eq!(merit_unit(&p, "mm").1, "µm");
     p.terms.push(TermRow::new("wavefront"));
-    assert_eq!(merit_unit(&p).1, "");
+    assert_eq!(merit_unit(&p, "mm").1, "");
     put(&mut p, &[("merit", "none")]);
     p.terms.retain(|t| t.ty == "wavefront");
-    assert_eq!(merit_unit(&p).1, tr("waves"));
+    assert_eq!(merit_unit(&p, "mm").1, tr("waves"));
     p.terms.clear();
-    assert_eq!(merit_unit(&p).1, "");
+    assert_eq!(merit_unit(&p, "mm").1, "");
 }
 
 #[test]

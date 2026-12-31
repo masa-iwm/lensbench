@@ -200,7 +200,7 @@ pub(crate) fn optimize(a: OptimizeArgs) -> Result<(bool, Value), AppError> {
         .map(|(i, v)| json!({ "term": v, "value0": tv0[n_default + i].value(), "value": tv[n_default + i].value(), "value_kind": tv[n_default + i].kind_name() }))
         .collect();
     let mut out_v = json!({
-        "merit": merit.as_str(), "merit0": r.merit0, "merit_final": r.merit, "iterations": r.iterations,
+        "merit": merit.as_str(), "spot_unit": lensbench_core::System::common_image_unit(&p.configs), "merit0": r.merit0, "merit_final": r.merit, "iterations": r.iterations,
         "evals": r.evals, "stop": stop, "note": r.note, "vars": vs, "terms": ts, "history": r.history,
         "notes": notes,
     });

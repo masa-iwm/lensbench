@@ -62,6 +62,8 @@ Entrance pupil diameter [mm]	入射瞳径 [mm]
 All fields	全視野
 Total track	全長
 Object to image	物体〜像
+Extent along z from surface 1 to the image. In a folded system this differs from the length of the light path	面 1 から像面までの z 方向の広がり。折り返しのあるシステムでは、光路の長さと違う
+Length of the light path along the axis from the object to the image, also in a folded system	物体から像までの、軸に沿った光路の長さ（折り返しのあるシステムでも）
 Not applied yet: the system still has the values from before this run	まだ適用していません。システムは実行前の値のままです
 Apply this result	この結果を適用
 Variable {} moves the same value ({}). Remove one of the two	変数 {} が同じ値を動かします（{}）。どちらかを消してください
@@ -1011,7 +1013,7 @@ Changing it makes a path for state {} only	変えると状態 {} だけの経路
 Use values for state {} only	状態 {} だけの値にする
 Drop the path changed in state {}	状態 {} で変えた経路を破棄
 State {} uses the base values too	状態 {} も基本の値を使う
-Change the aperture, fields, wavelengths, object distance, telecentricity, aiming and afocal mode for this state only (stop position and glass catalogs are shared by all states)	開口・視野・波長・物体距離・テレセントリック・エイミング・アフォーカルを、この状態だけ変える（絞りの位置・ガラスカタログは全部の状態で共通）
+Change the aperture, fields, wavelengths, object distance, telecentricity, aiming, afocal mode, temperature and pressure for this state only (stop position and glass catalogs are shared by all states)	開口・視野・波長・物体距離・テレセントリック・エイミング・アフォーカル・温度・気圧を、この状態だけ変える（絞りの位置・ガラスカタログは全部の状態で共通）
 One row per line: [incidence angle deg, wavelength µm, Rs, Rp, Ts, Tp] (e.g. a vendor table)	1 行に [入射角 deg, 波長 µm, Rs, Rp, Ts, Tp]（メーカーの表など）
 ND	ND
 {}°	{}°
@@ -1868,6 +1870,7 @@ Empty last row	最後の空の行
 Type or pick a value in its first cell to add a row	左端のセルに値を打つか選ぶと行を足す
 {} must be from {} to {}	{} は {} から {} まで
 {} must be 0 or more	{} は 0 以上
+{} must be {} or more	{} は {} 以上
 {} must be more than 0	{} は 0 より大きく
 {} must be a whole number 0 or more	{} は 0 以上の整数
 Replay stopped at operation {} of {}: it undoes changes made before the recording started	{} / {} 番目の操作で流し直しを止めた: 記録を始める前の変更を元に戻す操作
@@ -2636,7 +2639,7 @@ Along a zoom or focus motion	ズーム・フォーカスの動きに沿って
 Evaluates positions over the whole motion of the project at once (the states are not used). The other tolerances shift every position by the same amount	プロジェクトの動きの全域の位置をまとめて評価します（状態は使いません）。ほかの公差は、どの位置にも同じずれを与えます
 Zoom, or the first motion	ズーム、無ければ最初の動き
 Cam error ± [mm]	カムの誤差 ± [mm]
-Error of each moved group shift or gap, drawn separately at each position. One number for all of them, or {"G2.shift": 0.02, "G3.shift": 0.01}	動く群の移動と間隔の誤差。位置ごとに別に引きます。全部に同じなら数 1 つ、量ごとなら {"G2.shift": 0.02, "G3.shift": 0.01}
+Error of each moved group shift or gap, drawn separately at each position. One number for all of them (such as 0.02), or {"G2.shift": 0.02, "G3.shift": 0.01}. Empty: no cam error	動く群の移動と間隔の誤差。位置ごとに別に引きます。全部に同じなら数 1 つ（0.02 など）、量ごとなら {"G2.shift": 0.02, "G3.shift": 0.01}。空なら誤差なし
 Focus adjustment	ピントの合わせ方
 Once for all positions	全部の位置で 1 回だけ
 At each position	位置ごと

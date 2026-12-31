@@ -18,6 +18,9 @@ pub enum SysQ {
     FieldW(usize),
     ObjDist,
     Telecentric,
+    Temperature,
+    Pressure,
+    AdjustIndex,
 }
 
 impl SysQ {
@@ -35,6 +38,9 @@ impl SysQ {
             SysQ::FieldW(i) => trf("Field {} weight", &[&(i + 1)]),
             SysQ::ObjDist => tr("Object distance").into(),
             SysQ::Telecentric => tr("Object space telecentric").into(),
+            SysQ::Temperature => format!("{} [°C]", tr("Temperature")),
+            SysQ::Pressure => format!("{} [atm]", tr("Pressure")),
+            SysQ::AdjustIndex => tr("Adjust refractive index").into(),
         }
     }
 }

@@ -524,3 +524,14 @@ fn vendor_tolerances_round_trip_and_rules_apply() {
     }];
     assert!(to_json(&bad).is_err());
 }
+
+/// カムの誤差の空の欄は「なし」と見せる（数の見本は、入っている値に見える）
+#[test]
+fn an_empty_cam_error_reads_as_none() {
+    let of = |k: &str| {
+        lensbench_gui_model::run_set::tol::FIELDS
+            .iter()
+            .find(|f| f.name == k)
+    };
+    assert_eq!(of("along.cam").unwrap().hint, Some("None"));
+}

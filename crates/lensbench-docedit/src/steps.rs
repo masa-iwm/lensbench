@@ -1068,6 +1068,10 @@ fn sys_field(path: &[String]) -> String {
         ["object_distance"] => SysQ::ObjDist.label(),
         ["glrs"] => tr("Global reference surface").into(),
         ["telecentric"] => SysQ::Telecentric.label(),
+        ["environment", "temperature_c"] => SysQ::Temperature.label(),
+        ["environment", "pressure_atm"] => SysQ::Pressure.label(),
+        ["environment", "adjust_index"] => SysQ::AdjustIndex.label(),
+        ["environment"] => tr("Environment").into(),
         _ => join(path),
     }
 }

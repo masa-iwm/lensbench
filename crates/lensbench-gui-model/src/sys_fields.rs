@@ -15,6 +15,7 @@ mod sheets;
 use lensbench_core::projection::Projection;
 use lensbench_core::pupil::Apodization;
 use lensbench_core::system::{AfocalUnit, Aiming, ApertureKind, FieldKind, FieldNorm, VigInterp};
+use lensbench_docedit::names::SysQ;
 use lensbench_docedit::sys_parts::{RowFrom, SysHead, SysParts};
 use lensbench_docedit::sysset::{
     field_kind_label, ApertureField, Choice, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS,
@@ -378,37 +379,40 @@ pub fn use_preset(f: &mut SysForm, set: &[f64]) {
 
 // ---- 環境・ガラスカタログ ----
 
-/// 温度・気圧と、屈折率をそれに合わせるか
-pub fn env_rows() -> Vec<Row<SysForm>> {
+/// 温度・気圧と、屈折率をそれに合わせるか（状態ごとに変える値の行も）
+pub fn env_rows() -> Vec<(SysQ, Row<SysForm>)> {
     let num = |r: Row<SysForm>, max| {
         r.with(|n| {
             n.max = max;
             n.decimals = None;
         })
     };
+    let temp = num(
+        Row::num(
+            (tr("Temperature"), "°C", -273.15),
+            |f: &SysForm, _| f.env.temperature_c,
+            |f, _, x| f.env.temperature_c = x,
+        ),
+        1e4,
+    );
+    let pres = num(
+        Row::num(
+            (tr("Pressure"), "atm", 0.0),
+            |f: &SysForm, _| f.env.pressure_atm,
+            |f, _, x| f.env.pressure_atm = x,
+        ),
+        1e3,
+    );
+    let adjust = Row::check(
+        tr("Adjust refractive index"),
+        |f: &SysForm, _| f.env.adjust_index,
+        |f, _, on| f.env.adjust_index = on,
+    )
+    .hint(tr("Adjust index to temperature and pressure"));
     vec![
-        num(
-            Row::num(
-                (tr("Temperature"), "°C", -273.15),
-                |f: &SysForm, _| f.env.temperature_c,
-                |f, _, x| f.env.temperature_c = x,
-            ),
-            1e4,
-        ),
-        num(
-            Row::num(
-                (tr("Pressure"), "atm", 0.0),
-                |f: &SysForm, _| f.env.pressure_atm,
-                |f, _, x| f.env.pressure_atm = x,
-            ),
-            1e3,
-        ),
-        Row::check(
-            tr("Adjust refractive index"),
-            |f: &SysForm, _| f.env.adjust_index,
-            |f, _, on| f.env.adjust_index = on,
-        )
-        .hint(tr("Adjust index to temperature and pressure")),
+        (SysQ::Temperature, temp),
+        (SysQ::Pressure, pres),
+        (SysQ::AdjustIndex, adjust),
     ]
 }
 

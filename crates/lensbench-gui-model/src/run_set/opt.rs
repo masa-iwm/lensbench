@@ -13,7 +13,7 @@ pub mod sheets;
 pub use fields::{DESC, FIELDS, SECTIONS};
 pub use keys::{keys, TERM_TYPES};
 use kinds::defaults;
-pub use kinds::{image_unit, image_unit_of, merit_unit, swap_unit, type_hint};
+pub use kinds::{image_unit, image_unit_of, merit_unit, spot_scale, swap_unit, type_hint};
 
 /// 変数を足す欄に薄く出す例。combo は文書のブロックの名前で指す表（候補の一覧と同じ書き方にする）
 pub fn var_example(combo: bool) -> &'static str {

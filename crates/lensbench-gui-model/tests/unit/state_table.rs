@@ -393,6 +393,38 @@ fn stop_tele_rows() {
     assert!(d.read().sys_at(Some("A")).telecentric && !d.read().sys_at(None).telecentric);
 }
 
+/// 状態の温度・気圧は表の行になり、既定の値のまま省かれた値もピックアップで写せる
+#[test]
+fn environment_rows() {
+    let mut d = Doc::new(vec![plate("P"), air("Pa", 10.0)], &["A", "B"]);
+    let (t, p) = (Item::Sys(SysQ::Temperature), Item::Sys(SysQ::Pressure));
+    let adjust = Item::Sys(SysQ::AdjustIndex);
+    d.set(&t, Some("A"), Val::Num(60.0));
+    assert_eq!(
+        d.state("A").system["environment"],
+        json!({"temperature_c": 60.0})
+    );
+    let rows = items(&d.read(), false, &[]);
+    assert!(rows.contains(&t) && !rows.contains(&p) && !rows.contains(&adjust));
+    assert!(t.own_in(&d, "A") && !p.own_in(&d, "A"));
+    // 真空は 0、温度は絶対零度まで
+    d.set(&p, Some("A"), Val::Num(0.0));
+    d.set(&t, Some("A"), Val::Num(-300.0));
+    let e = d.read().sys_at(Some("A")).environment;
+    assert_eq!((e.temperature_c, e.pressure_atm), (60.0, 0.0));
+    d.pick(&t, "B", picks::Src::conf("A"), 1.0, 5.0);
+    d.pick(&adjust, "B", picks::Src::conf(""), 1.0, 0.0);
+    let e = d.read().sys_at(Some("B")).environment;
+    assert_eq!((e.temperature_c, e.adjust_index), (65.0, true));
+    // 基本の既定の値（ファイルでは省く）から写しても、計算に使う系は画面の値と同じ
+    d.pick(&t, "B", picks::Src::conf(""), 1.0, 5.0);
+    d.pick(&p, "B", picks::Src::conf(""), 1.0, -0.5);
+    let e = d.read().sys_at(Some("B")).environment;
+    assert_eq!((e.temperature_c, e.pressure_atm), (25.0, 0.5));
+    assert_eq!(d.p.with_state("B").unwrap().environment, e);
+    assert_eq!(t.zmx_op(&|_, _, _| None).as_deref(), Some("TEMP"));
+}
+
 /// ピックアップ: 状態 B の値を A の値 × 倍率 ＋ オフセットに保ち、状態の名前を変える・消すと付いていく
 #[test]
 fn config_pickups() {

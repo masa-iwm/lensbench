@@ -37,8 +37,8 @@ pub const FIELDS: &[Field] = &[
     Field::new("along.points", "Positions"),
     Field::new("along.cam", "Cam error ± [mm]")
         .ty("json")
-        .example("0.02")
-        .tip("Error of each moved group shift or gap, drawn separately at each position. One number for all of them, or {\"G2.shift\": 0.02, \"G3.shift\": 0.01}"),
+        .hint("None")
+        .tip("Error of each moved group shift or gap, drawn separately at each position. One number for all of them (such as 0.02), or {\"G2.shift\": 0.02, \"G3.shift\": 0.01}. Empty: no cam error"),
     Field::new("along.focus", "Focus adjustment")
         .labels(&["Once for all positions", "At each position"])
         .tip("Once: the compensators move by the same amount at every position (adjusted at assembly and kept while zooming). At each position: re-adjusted at every position"),

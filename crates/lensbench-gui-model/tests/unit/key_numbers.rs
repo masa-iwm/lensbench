@@ -76,13 +76,18 @@ fn object_to_image_is_shown_for_a_finite_object() {
     let of = |x: Value| {
         status(&json!({"effl": 50.12345, "wfno": 4.0, "total_track": 60.0, "object_to_image": x}))
     };
-    let names = |v: &[(&'static str, String)]| v.iter().map(|x| x.0).collect::<Vec<_>>();
+    let names =
+        |v: &[(&'static str, String, &'static str)]| v.iter().map(|x| x.0).collect::<Vec<_>>();
     let (far, near) = (of(Value::Null), of(json!(260.004)));
-    assert_eq!(far[0], ("Focal length", "50.123 mm".to_string()));
+    assert_eq!(far[0], ("Focal length", "50.123 mm".to_string(), ""));
     assert_eq!(far[2].1, "—");
     assert!(!names(&far).contains(&"Object to image"));
-    assert_eq!(near[3], ("Total track", "60 mm".to_string()));
-    assert_eq!(near[4], ("Object to image", "260 mm".to_string()));
+    assert_eq!((near[3].0, near[3].1.as_str()), ("Total track", "60 mm"));
+    assert!(near[3].2.contains("folded"));
+    assert_eq!(
+        (near[4].0, near[4].1.as_str()),
+        ("Object to image", "260 mm")
+    );
 }
 
 /// 図の上の RMS: mm の結果は µm で、差は変更前から。同じ値・変更前に無い視野・単位の違う結果には差を出さない

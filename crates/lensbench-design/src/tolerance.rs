@@ -1312,6 +1312,7 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
         errors,
         cancelled: r.cancelled,
         seed: spec.seed,
+        spot_unit: System::common_image_unit(&spec.problem.configs),
         tolerances,
         merit: stats_info(&merits, pc),
         cdf: sorted(merits),

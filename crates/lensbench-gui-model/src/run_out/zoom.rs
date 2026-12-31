@@ -35,7 +35,7 @@ pub fn parts(r: &ZoomView) -> Vec<Part> {
     .map(str::to_string)
     .to_vec();
     head.extend(r.vars.iter().cloned());
-    let (scale, unit) = image_unit(&r.merit_kind);
+    let (scale, unit) = image_unit(&r.merit_kind, &r.spot_unit);
     head.push(with_unit(tr("Image merit"), unit));
     let row = |pt: &ZoomPoint| {
         let mut v = vec![

@@ -49,7 +49,10 @@ pub fn parts(r: &SwapReply, params: &Value, used: Option<usize>, changed: bool) 
     let nvars = vars.map_or(0, Vec::len);
     let mut hs = vec![tr("Rank").to_string(), String::new()];
     hs.push(tr("Lens").into());
-    let ((merit_k, merit_u), (image_k, image_u)) = (swap_unit(params), image_unit_of(params));
+    let ((merit_k, merit_u), (image_k, image_u)) = (
+        swap_unit(params, &r.spot_unit),
+        image_unit_of(params, &r.spot_unit),
+    );
     hs.push(with_unit(tr("Merit function"), merit_u));
     // 足した項・目標・条件の分を含まない値（最適化の結果や、設定の違う探索と比べられる）
     hs.push(with_unit(tr("Image merit"), image_u));

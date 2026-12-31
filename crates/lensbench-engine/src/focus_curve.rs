@@ -683,6 +683,7 @@ pub fn focus_curve(
         moved: solver.names,
         zoom: zoom.map(|z| z.name),
         curves,
+        spot_unit: System::common_image_unit(&firsts),
         zoom_spread,
         notes,
         skipped,

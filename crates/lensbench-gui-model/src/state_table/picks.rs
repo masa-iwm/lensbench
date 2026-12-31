@@ -19,6 +19,9 @@ fn sys_key(q: SysQ) -> String {
         SysQ::FieldW(i) => format!("fwt:{i}"),
         SysQ::ObjDist => "objdist".into(),
         SysQ::Telecentric => "tele".into(),
+        SysQ::Temperature => "temp".into(),
+        SysQ::Pressure => "pres".into(),
+        SysQ::AdjustIndex => "adjidx".into(),
     }
 }
 
@@ -39,6 +42,9 @@ fn sys_of(k: &str) -> Option<SysQ> {
         ("fwt", Some(i)) => SysQ::FieldW(i),
         ("objdist", None) => SysQ::ObjDist,
         ("tele", None) => SysQ::Telecentric,
+        ("temp", None) => SysQ::Temperature,
+        ("pres", None) => SysQ::Pressure,
+        ("adjidx", None) => SysQ::AdjustIndex,
         _ => return None,
     })
 }
@@ -291,6 +297,9 @@ fn row_item_of(c: &dyn McRead, r: &ValueAt) -> Option<(Option<Id>, Item)> {
                 ["fields", "weights", i] => SysQ::FieldW(num(i)?),
                 ["object_distance"] => SysQ::ObjDist,
                 ["telecentric"] => SysQ::Telecentric,
+                ["environment", "temperature_c"] => SysQ::Temperature,
+                ["environment", "pressure_atm"] => SysQ::Pressure,
+                ["environment", "adjust_index"] => SysQ::AdjustIndex,
                 _ => return None,
             };
             (None, Item::Sys(q))

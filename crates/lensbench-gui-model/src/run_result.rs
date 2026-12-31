@@ -60,6 +60,18 @@ impl RunResult {
         })
     }
 
+    /// スポットの大きさの単位（結果に付いていない種類は空）
+    fn spot_unit(&self) -> &str {
+        match self {
+            RunResult::Optimize(r) => &r.spot_unit,
+            RunResult::Swap(r) => &r.spot_unit,
+            RunResult::Zoom(r) => &r.spot_unit,
+            RunResult::FocusCurve(r) => &r.spot_unit,
+            RunResult::Tolerance(r) => &r.spot_unit,
+            _ => "",
+        }
+    }
+
     pub fn json(&self) -> Value {
         match self {
             RunResult::Optimize(r) => serde_json::to_value(&**r),
@@ -130,13 +142,14 @@ impl Default for RunData {
     }
 }
 
-/// 回した設定 params の評価関数の単位
-fn unit_of(kind: RunKind, params: &Value) -> (f64, &'static str) {
+/// 回した設定 params と結果 r の評価関数の単位
+fn unit_of(kind: RunKind, params: &Value, r: &RunResult) -> (f64, &'static str) {
     let mut p = OptSet::new();
+    let spot = r.spot_unit();
     match kind {
-        RunKind::Optimize if p.set_params(params).is_ok() => merit_unit(&p),
-        RunKind::Swap => swap_unit(params),
-        RunKind::Zoom | RunKind::FocusCurve => image_unit_of(params),
+        RunKind::Optimize if p.set_params(params).is_ok() => merit_unit(&p, spot),
+        RunKind::Swap => swap_unit(params, spot),
+        RunKind::Zoom | RunKind::FocusCurve => image_unit_of(params, spot),
         _ => (1.0, ""),
     }
 }
@@ -145,7 +158,7 @@ impl RunData {
     /// 結果 r を入れる
     pub fn put(&mut self, kind: RunKind, params: &Value, r: RunResult) {
         static GEN: AtomicU64 = AtomicU64::new(1);
-        self.unit = unit_of(kind, params);
+        self.unit = unit_of(kind, params, &r);
         self.gen = GEN.fetch_add(1, Ordering::Relaxed);
         self.leaves = match &r {
             RunResult::Analysis(v) => leaves(v),

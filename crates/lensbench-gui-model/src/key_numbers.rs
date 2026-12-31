@@ -33,6 +33,18 @@ pub(crate) fn projection_of(info: &Value) -> Projection {
 /// 物体から像まで（物体が有限のときだけの値）
 const OBJECT_TO_IMAGE: &str = n_("Object to image");
 
+/// 面 1 から像面まで
+const TOTAL_TRACK: &str = n_("Total track");
+
+/// 値に重ねたときの説明（無ければ空）
+fn hint(name: &str) -> &'static str {
+    match name {
+        TOTAL_TRACK => tr("Extent along z from surface 1 to the image. In a folded system this differs from the length of the light path"),
+        OBJECT_TO_IMAGE => tr("Length of the light path along the axis from the object to the image, also in a folded system"),
+        _ => "",
+    }
+}
+
 /// 系の数の名前と値（単位つき。大事な順）。焦点を持たない系の焦点距離は ∞ と書き、出る光が平行なら像の側の値は出さない
 fn all(info: &Value) -> [(&'static str, Option<String>); 6] {
     let of = |k: &str, d: f64, unit: &str| {
@@ -52,7 +64,7 @@ fn all(info: &Value) -> [(&'static str, Option<String>); 6] {
         ),
         (n_("Working F/#"), image(of("wfno", 1e2, ""))),
         (n_("Image space NA"), image(of("image_na", 1e4, ""))),
-        (n_("Total track"), of("total_track", 1e2, " mm")),
+        (TOTAL_TRACK, of("total_track", 1e2, " mm")),
         (OBJECT_TO_IMAGE, of("object_to_image", 1e2, " mm")),
         (
             projection_of(info).image_height_name(),
@@ -82,12 +94,12 @@ pub fn defocus(info: &Value) -> Option<String> {
     })
 }
 
-/// 下の状態の行の数。値の無い物は「—」、出る光が平行で意味の無い物と、無限遠の物体から像までは出さない
-pub fn status(info: &Value) -> Vec<(&'static str, String)> {
+/// 下の状態の行の数（名前・値・重ねたときの説明）。値の無い物は「—」、出る光が平行で意味の無い物と、無限遠の物体から像までは出さない
+pub fn status(info: &Value) -> Vec<(&'static str, String, &'static str)> {
     let flat = collimated(info);
     (all(info).into_iter())
         .filter(|(k, v)| v.is_some() || !flat && *k != OBJECT_TO_IMAGE)
-        .map(|(k, v)| (tr(k), v.unwrap_or_else(|| "—".into())))
+        .map(|(k, v)| (tr(k), v.unwrap_or_else(|| "—".into()), hint(k)))
         .collect()
 }
 

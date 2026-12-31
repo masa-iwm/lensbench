@@ -55,6 +55,7 @@ pub fn zoom_systems(
     Ok(ZoomView {
         quantity: q.name().into(),
         merit_kind: a.merit.as_str().into(),
+        spot_unit: System::common_image_unit(cs),
         vars: vnames,
         path,
         warnings: r.warnings,

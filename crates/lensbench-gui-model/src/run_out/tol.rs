@@ -150,9 +150,9 @@ fn stats(r: &ToleranceReport, nom_merit: Option<f64>) -> Part {
     let mut rows: Vec<(String, Option<f64>, &StatsInfo)> =
         vec![(tr("Merit function").into(), nom_merit, &r.merit)];
     for t in &r.terms {
-        // 項の単位を名前に添える（spot・ray は mm、wavefront・opd は波）
+        // 項の単位を名前に添える（spot は mm かアフォーカルの角度、wavefront・opd は波）
         let label = t.label.clone();
-        let unit = term_unit(&label);
+        let unit = term_unit(&label, &r.spot_unit);
         rows.push((
             if unit.is_empty() {
                 label
@@ -513,11 +513,11 @@ fn item_name(label: &str) -> String {
     lensbench_core::i18n::tr_item(label)
 }
 
-/// 公差の項の名前（"spot #1"・"wavefront #2 (config 1)" など）から値の単位
-pub fn term_unit(label: &str) -> &'static str {
+/// 公差の項の名前（"spot #1"・"wavefront #2 (config 1)" など）から値の単位。spot_unit は結果の、スポットの大きさの単位
+pub fn term_unit<'a>(label: &str, spot_unit: &'a str) -> &'a str {
     // ray は量（x・y の mm か l・m・n の方向余弦）で単位が違い、名前からは決まらないので添えない
     match label.split([' ', '#']).next().unwrap_or_default() {
-        "spot" | "centroid" => "mm",
+        "spot" | "centroid" => spot_unit,
         "wavefront" | "opd" | "zernike" => tr("waves"),
         _ => "",
     }

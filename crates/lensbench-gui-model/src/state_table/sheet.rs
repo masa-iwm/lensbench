@@ -403,7 +403,10 @@ pub fn check(it: &Item, v: &Val, what: &str) -> Result<(), String> {
         (Item::Sys(SysQ::Wave(_)), Val::Num(x)) if !(0.1..=30.0).contains(x) => {
             Err(range(0.1, 30.0))
         }
-        (Item::Sys(SysQ::WaveW(_) | SysQ::FieldW(_)), Val::Num(x)) if *x < 0.0 => {
+        (Item::Sys(SysQ::Temperature), Val::Num(x)) if *x < super::ABS_ZERO => {
+            Err(trf("{} must be {} or more", &[&what, &super::ABS_ZERO]))
+        }
+        (Item::Sys(SysQ::WaveW(_) | SysQ::FieldW(_) | SysQ::Pressure), Val::Num(x)) if *x < 0.0 => {
             Err(trf("{} must be 0 or more", &[&what]))
         }
         (Item::Sys(SysQ::ApValue), Val::Num(x)) if *x <= 0.0 => {
@@ -858,7 +861,9 @@ impl Item {
                 SysQ::FieldY(i) => format!("YFIE {}", n1(i)),
                 SysQ::FieldW(i) => format!("FLWT {}", n1(i)),
                 SysQ::ObjDist => "THIC 0".into(),
-                SysQ::Telecentric => return None,
+                SysQ::Temperature => "TEMP".into(),
+                SysQ::Pressure => "PRES".into(),
+                SysQ::Telecentric | SysQ::AdjustIndex => return None,
             },
             Item::Stop => "STPS".into(),
             Item::Face(f) => {

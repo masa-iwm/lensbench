@@ -360,3 +360,35 @@ fn the_gap_after_the_stop_keeps_the_group_shift() {
     d.set_stop_gap(10.0).unwrap();
     assert_eq!(d.stop_gap(), 10.0);
 }
+
+/// 状態が持つ温度・気圧は、その状態の値として欄に見えて直せる。基本の気圧を変えると、状態で変えていない気圧だけが付いていく
+#[test]
+fn a_state_has_its_own_environment() {
+    use lensbench_docedit::doc::Doc;
+    let mut p = sample("P6_states_focus_group.json");
+    let n = p.states[0].name.clone();
+    let hot = serde_json::json!({"temperature_c": 60.0});
+    p.states[0].system.insert("environment".into(), hot);
+    let v = serde_json::to_value(&p).unwrap();
+    let gui = serde_json::json!({"view": {"state": n}});
+    let d = Doc::open(&v, std::path::Path::new("."), Some(&gui)).unwrap();
+    assert_eq!(d.sys_seen().sys().environment.temperature_c, 60.0);
+
+    let mut d = SysDoc::new(&p, Some(&n), &BTreeSet::new());
+    assert!(!d.has_state_more(&n));
+    let was = d.state_snap(&n).unwrap();
+    d.edit_state(&n, &was, |t| {
+        assert_eq!(t.sys().environment.temperature_c, 60.0);
+        t.sys_mut().environment.temperature_c = 45.0;
+    });
+    assert_eq!(d.sys().environment.temperature_c, 20.0);
+    let (before, projection) = (d.snap(), d.sys().projection.clone());
+    d.sys_mut().environment.pressure_atm = 0.5;
+    d.base_sys_changed(&before, &projection);
+    let e = d.state_snap(&n).unwrap().environment;
+    assert_eq!((e.temperature_c, e.pressure_atm), (45.0, 0.5));
+    // 基本の値に戻すと、状態の項目が消える
+    let base = d.snap();
+    d.set_state_snap(&n, &base);
+    assert!(!d.state_project(&n).contains_key("environment"));
+}

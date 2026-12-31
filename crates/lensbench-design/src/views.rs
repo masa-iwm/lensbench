@@ -75,6 +75,9 @@ pub struct OptimizeView {
     pub applicable: Vec<bool>,
     /// 読み込んだ系に当てたか
     pub applied: bool,
+    /// スポットの大きさの単位（ふつうは mm、アフォーカルは角度の単位。状態で違えば空）
+    #[serde(default)]
+    pub spot_unit: String,
     #[serde(deserialize_with = "nan_for_null_1")]
     pub merit0: f64,
     #[serde(deserialize_with = "nan_for_null_1")]
@@ -355,6 +358,9 @@ pub struct ZoomView {
     pub quantity: String,
     /// 像の評価関数（spot・wavefront）
     pub merit_kind: String,
+    /// スポットの大きさの単位（ふつうは mm、アフォーカルは角度の単位。状態で違えば空）
+    #[serde(default)]
+    pub spot_unit: String,
     /// 解いたパラメータの名前
     pub vars: Vec<String>,
     pub path: Vec<ZoomPoint>,
@@ -399,6 +405,9 @@ pub struct FocusView {
     pub zoom: Option<String>,
     /// ズームの位置ごとのカーブ（ズームの動きが無ければ 1 つ）
     pub curves: Vec<FocusCurve>,
+    /// スポットの大きさの単位（ふつうは mm、アフォーカルは角度の単位。状態で違えば空）
+    #[serde(default)]
+    pub spot_unit: String,
     /// 同じ物体距離での、群の移動のズームによる違いの最大 [mm]（量ごと。ズームの動きがあるときだけ）
     pub zoom_spread: BTreeMap<String, f64>,
     /// 解けないので表から外した物体距離の数

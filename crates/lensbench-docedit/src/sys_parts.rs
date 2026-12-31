@@ -79,6 +79,7 @@ pub trait SysParts {
             telecentric: self.sys().telecentric,
             aiming: self.sys().aiming,
             afocal: self.afocal(),
+            environment: self.sys().environment,
         }
     }
 
@@ -95,6 +96,7 @@ pub trait SysParts {
         self.sys_mut().telecentric = s.telecentric;
         self.sys_mut().aiming = s.aiming;
         self.set_afocal(s.afocal);
+        self.sys_mut().environment = s.environment;
     }
 
     /// 系の値を s にして f を回し、状態で変えられる値は元に戻す（ほかの値を f が変えたら残る）。f の後の値を返す。
@@ -508,7 +510,7 @@ pub trait SysParts {
         self.states().iter().any(|s| s.system.contains_key("path"))
     }
 
-    /// 状態 n が、欄の無い系の値（温度・気圧、GLRS、像面など）を持つか
+    /// 状態 n が、欄の無い系の値（GLRS、像面など）を持つか
     fn has_state_more(&self, n: &str) -> bool {
         self.state_ref(n).is_some_and(|s| {
             s.system

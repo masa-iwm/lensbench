@@ -161,6 +161,15 @@ P10_catalog_four Clear(Sys(ObjDist), "Config 2"): 1572bf6ee66dc69c
 P10_catalog_four Set(Sys(Telecentric), None, Bool(true)): 1572bf6ee66dc69c
 P10_catalog_four Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 1572bf6ee66dc69c
 P10_catalog_four Clear(Sys(Telecentric), "Config 2"): 1572bf6ee66dc69c
+P10_catalog_four Set(Sys(Temperature), None, Num(20.5)): 183f6dae59623cd2
+P10_catalog_four Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 0721d653f9d164b5
+P10_catalog_four Clear(Sys(Temperature), "Config 2"): 1572bf6ee66dc69c
+P10_catalog_four Set(Sys(Pressure), None, Num(1.5)): 268fab356e33135b
+P10_catalog_four Set(Sys(Pressure), Some("Config 1"), Num(1.5)): 4a4f66544ac6f91a
+P10_catalog_four Clear(Sys(Pressure), "Config 2"): 1572bf6ee66dc69c
+P10_catalog_four Set(Sys(AdjustIndex), None, Bool(false)): b566ce1bd0f5a3ea
+P10_catalog_four Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 4e5b0d223074c1ad
+P10_catalog_four Clear(Sys(AdjustIndex), "Config 2"): 1572bf6ee66dc69c
 P10_catalog_four Set(Stop, None, Stop(None)): 1572bf6ee66dc69c
 P10_catalog_four Set(Stop, Some("Config 1"), Stop(None)): 1572bf6ee66dc69c
 P10_catalog_four Clear(Stop, "Config 2"): 1572bf6ee66dc69c
@@ -275,6 +284,15 @@ P11_flat_double_pass Clear(Sys(ObjDist), "Config 2"): f8adc36f884e4ca5
 P11_flat_double_pass Set(Sys(Telecentric), None, Bool(true)): c6753878dd7bd223
 P11_flat_double_pass Set(Sys(Telecentric), Some("Config 1"), Bool(true)): a2294ddd99388bca
 P11_flat_double_pass Clear(Sys(Telecentric), "Config 2"): f8adc36f884e4ca5
+P11_flat_double_pass Set(Sys(Temperature), None, Num(20.5)): 51de6a57205b5801
+P11_flat_double_pass Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 3be9308801bf717c
+P11_flat_double_pass Clear(Sys(Temperature), "Config 2"): f8adc36f884e4ca5
+P11_flat_double_pass Set(Sys(Pressure), None, Num(1.5)): f5cc90e1e057c0c8
+P11_flat_double_pass Set(Sys(Pressure), Some("Config 1"), Num(1.5)): f03e316b55e7da0f
+P11_flat_double_pass Clear(Sys(Pressure), "Config 2"): f8adc36f884e4ca5
+P11_flat_double_pass Set(Sys(AdjustIndex), None, Bool(false)): f0e7cdc20ac601f9
+P11_flat_double_pass Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): efe9823f42054af4
+P11_flat_double_pass Clear(Sys(AdjustIndex), "Config 2"): f8adc36f884e4ca5
 P11_flat_double_pass Set(Stop, None, Stop(None)): b4a8a2e75eade522
 P11_flat_double_pass Set(Stop, Some("Config 1"), Stop(None)): f8adc36f884e4ca5
 P11_flat_double_pass Clear(Stop, "Config 2"): f8adc36f884e4ca5
@@ -386,6 +404,15 @@ P12_tilted_flat_double_pass Clear(Sys(ObjDist), "Config 2"): 198963b9022af4b6
 P12_tilted_flat_double_pass Set(Sys(Telecentric), None, Bool(true)): d217ef4efe8fb3c6
 P12_tilted_flat_double_pass Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 14392001565973a1
 P12_tilted_flat_double_pass Clear(Sys(Telecentric), "Config 2"): 198963b9022af4b6
+P12_tilted_flat_double_pass Set(Sys(Temperature), None, Num(20.5)): e6f2cc107db631f4
+P12_tilted_flat_double_pass Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 6f310f717e8a5d4b
+P12_tilted_flat_double_pass Clear(Sys(Temperature), "Config 2"): 198963b9022af4b6
+P12_tilted_flat_double_pass Set(Sys(Pressure), None, Num(1.5)): c93289cf1757319d
+P12_tilted_flat_double_pass Set(Sys(Pressure), Some("Config 1"), Num(1.5)): c268ac151db4edb8
+P12_tilted_flat_double_pass Clear(Sys(Pressure), "Config 2"): 198963b9022af4b6
+P12_tilted_flat_double_pass Set(Sys(AdjustIndex), None, Bool(false)): 35be980fde76bd4c
+P12_tilted_flat_double_pass Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 9912be6f019634d3
+P12_tilted_flat_double_pass Clear(Sys(AdjustIndex), "Config 2"): 198963b9022af4b6
 P12_tilted_flat_double_pass Set(Stop, None, Stop(None)): fb34d8b0911b9571
 P12_tilted_flat_double_pass Set(Stop, Some("Config 1"), Stop(None)): 198963b9022af4b6
 P12_tilted_flat_double_pass Clear(Stop, "Config 2"): 198963b9022af4b6
@@ -496,6 +523,15 @@ P13_spherical_fold Clear(Sys(ObjDist), "Config 2"): dce5b4b7d381cb99
 P13_spherical_fold Set(Sys(Telecentric), None, Bool(true)): dce5b4b7d381cb99
 P13_spherical_fold Set(Sys(Telecentric), Some("Config 1"), Bool(true)): dce5b4b7d381cb99
 P13_spherical_fold Clear(Sys(Telecentric), "Config 2"): dce5b4b7d381cb99
+P13_spherical_fold Set(Sys(Temperature), None, Num(20.5)): 7d52fba5f5644a95
+P13_spherical_fold Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 9b6c1d3af096d9c8
+P13_spherical_fold Clear(Sys(Temperature), "Config 2"): dce5b4b7d381cb99
+P13_spherical_fold Set(Sys(Pressure), None, Num(1.5)): 33657c86edd6287c
+P13_spherical_fold Set(Sys(Pressure), Some("Config 1"), Num(1.5)): e2d46284a7ad696b
+P13_spherical_fold Clear(Sys(Pressure), "Config 2"): dce5b4b7d381cb99
+P13_spherical_fold Set(Sys(AdjustIndex), None, Bool(false)): 2a4a1f4fec738b3d
+P13_spherical_fold Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): e050570d0f0e0d30
+P13_spherical_fold Clear(Sys(AdjustIndex), "Config 2"): dce5b4b7d381cb99
 P13_spherical_fold Set(Stop, None, Stop(Some(("M1", 0)))): a27644313b6dc135
 P13_spherical_fold Set(Stop, None, Stop(Some(("MEN-75", 0)))): 7acae5463e2dafcb
 P14_tilted_spherical_double_pass doc: 84c508bdac7bf1d9
@@ -604,6 +640,15 @@ P14_tilted_spherical_double_pass Clear(Sys(ObjDist), "Config 2"): 84c508bdac7bf1
 P14_tilted_spherical_double_pass Set(Sys(Telecentric), None, Bool(true)): dda6a5a4382a54bb
 P14_tilted_spherical_double_pass Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 341eccdaf60915d6
 P14_tilted_spherical_double_pass Clear(Sys(Telecentric), "Config 2"): 84c508bdac7bf1d9
+P14_tilted_spherical_double_pass Set(Sys(Temperature), None, Num(20.5)): 36ffc6ba7abe3855
+P14_tilted_spherical_double_pass Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 22dd5574bbd3bd08
+P14_tilted_spherical_double_pass Clear(Sys(Temperature), "Config 2"): 84c508bdac7bf1d9
+P14_tilted_spherical_double_pass Set(Sys(Pressure), None, Num(1.5)): bda755a77ec538bc
+P14_tilted_spherical_double_pass Set(Sys(Pressure), Some("Config 1"), Num(1.5)): dd0b4458dd41d72b
+P14_tilted_spherical_double_pass Clear(Sys(Pressure), "Config 2"): 84c508bdac7bf1d9
+P14_tilted_spherical_double_pass Set(Sys(AdjustIndex), None, Bool(false)): 15f1d17935d213fd
+P14_tilted_spherical_double_pass Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 7739952c56664f70
+P14_tilted_spherical_double_pass Clear(Sys(AdjustIndex), "Config 2"): 84c508bdac7bf1d9
 P14_tilted_spherical_double_pass Set(Stop, None, Stop(None)): 53ae13e6051d2990
 P14_tilted_spherical_double_pass Set(Stop, Some("Config 1"), Stop(None)): 84c508bdac7bf1d9
 P14_tilted_spherical_double_pass Clear(Stop, "Config 2"): 84c508bdac7bf1d9
@@ -725,6 +770,15 @@ P16_twyman_green Clear(Sys(ObjDist), "reference arm"): 4e5ce2a2f4fdc539
 P16_twyman_green Set(Sys(Telecentric), None, Bool(true)): 04475ca68e7dc52d
 P16_twyman_green Set(Sys(Telecentric), Some("test arm"), Bool(true)): dc541bca55951d12
 P16_twyman_green Clear(Sys(Telecentric), "reference arm"): 4e5ce2a2f4fdc539
+P16_twyman_green Set(Sys(Temperature), None, Num(20.5)): 73f753b519d13275
+P16_twyman_green Set(Sys(Temperature), Some("test arm"), Num(20.5)): 118ec7a243ad8cc8
+P16_twyman_green Clear(Sys(Temperature), "reference arm"): 4e5ce2a2f4fdc539
+P16_twyman_green Set(Sys(Pressure), None, Num(1.5)): f6521d6710de08dc
+P16_twyman_green Set(Sys(Pressure), Some("test arm"), Num(1.5)): 7148aae750a86377
+P16_twyman_green Clear(Sys(Pressure), "reference arm"): 4e5ce2a2f4fdc539
+P16_twyman_green Set(Sys(AdjustIndex), None, Bool(false)): 01d945666d1fa31d
+P16_twyman_green Set(Sys(AdjustIndex), Some("test arm"), Bool(false)): 435d7ca0febd20a0
+P16_twyman_green Clear(Sys(AdjustIndex), "reference arm"): 4e5ce2a2f4fdc539
 P16_twyman_green Set(Path, None, Text("RT")): d8745a6715fce115
 P16_twyman_green Set(Path, Some("test arm"), Text("RT")): eb57a667ec559dd9
 P16_twyman_green Clear(Path, "reference arm"): 733a5ddda57c31b5
@@ -856,6 +910,15 @@ P17_zoom_three_groups Clear(Sys(ObjDist), "tele"): 93f86031af672f64
 P17_zoom_three_groups Set(Sys(Telecentric), None, Bool(true)): 93f86031af672f64
 P17_zoom_three_groups Set(Sys(Telecentric), Some("wide"), Bool(true)): 93f86031af672f64
 P17_zoom_three_groups Clear(Sys(Telecentric), "tele"): 93f86031af672f64
+P17_zoom_three_groups Set(Sys(Temperature), None, Num(20.5)): 671f64d9988cb02a
+P17_zoom_three_groups Set(Sys(Temperature), Some("wide"), Num(20.5)): 96dd649680121551
+P17_zoom_three_groups Clear(Sys(Temperature), "tele"): 93f86031af672f64
+P17_zoom_three_groups Set(Sys(Pressure), None, Num(1.5)): a66845c13ab6d393
+P17_zoom_three_groups Set(Sys(Pressure), Some("wide"), Num(1.5)): c18db711c24241fe
+P17_zoom_three_groups Clear(Sys(Pressure), "tele"): 93f86031af672f64
+P17_zoom_three_groups Set(Sys(AdjustIndex), None, Bool(false)): d7fa3b6cf79fd312
+P17_zoom_three_groups Set(Sys(AdjustIndex), Some("wide"), Bool(false)): 8cfa630165032819
+P17_zoom_three_groups Clear(Sys(AdjustIndex), "tele"): 93f86031af672f64
 P17_zoom_three_groups Set(Stop, None, Stop(None)): 93f86031af672f64
 P17_zoom_three_groups Set(Stop, Some("wide"), Stop(None)): 93f86031af672f64
 P17_zoom_three_groups Clear(Stop, "tele"): 93f86031af672f64
@@ -974,6 +1037,15 @@ P18_swap_two Clear(Sys(ObjDist), "Config 2"): af4afc1f7883481e
 P18_swap_two Set(Sys(Telecentric), None, Bool(true)): af4afc1f7883481e
 P18_swap_two Set(Sys(Telecentric), Some("Config 1"), Bool(true)): af4afc1f7883481e
 P18_swap_two Clear(Sys(Telecentric), "Config 2"): af4afc1f7883481e
+P18_swap_two Set(Sys(Temperature), None, Num(20.5)): c0ef638ee1eb60ac
+P18_swap_two Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 36c0c1de75b59643
+P18_swap_two Clear(Sys(Temperature), "Config 2"): af4afc1f7883481e
+P18_swap_two Set(Sys(Pressure), None, Num(1.5)): 75ccf8c021a3f3f5
+P18_swap_two Set(Sys(Pressure), Some("Config 1"), Num(1.5)): b5bec1dd6b6fbed0
+P18_swap_two Clear(Sys(Pressure), "Config 2"): af4afc1f7883481e
+P18_swap_two Set(Sys(AdjustIndex), None, Bool(false)): e168fb46d1cc01b4
+P18_swap_two Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): eb0bb5f27ed79bfb
+P18_swap_two Clear(Sys(AdjustIndex), "Config 2"): af4afc1f7883481e
 P18_swap_two Set(Stop, None, Stop(Some(("A", 0)))): f38f138ac532278c
 P18_swap_two Set(Stop, None, Stop(Some(("B", 0)))): a651e0fb4a72da1c
 P19_tube_cage doc: bef49e6d93598d78
@@ -1067,6 +1139,15 @@ P19_tube_cage Clear(Sys(ObjDist), "Config 2"): bef49e6d93598d78
 P19_tube_cage Set(Sys(Telecentric), None, Bool(true)): bef49e6d93598d78
 P19_tube_cage Set(Sys(Telecentric), Some("Config 1"), Bool(true)): bef49e6d93598d78
 P19_tube_cage Clear(Sys(Telecentric), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(Temperature), None, Num(20.5)): 78fc05ca14c0c3ee
+P19_tube_cage Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 67953ee44c3453cf
+P19_tube_cage Clear(Sys(Temperature), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(Pressure), None, Num(1.5)): 340b080626e65727
+P19_tube_cage Set(Sys(Pressure), Some("Config 1"), Num(1.5)): 6f14898b3ab1e002
+P19_tube_cage Clear(Sys(Pressure), "Config 2"): bef49e6d93598d78
+P19_tube_cage Set(Sys(AdjustIndex), None, Bool(false)): 792eaf7a7b4181a6
+P19_tube_cage Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 4f92ce59f3f28087
+P19_tube_cage Clear(Sys(AdjustIndex), "Config 2"): bef49e6d93598d78
 P19_tube_cage Set(Stop, None, Stop(None)): bef49e6d93598d78
 P19_tube_cage Set(Stop, Some("Config 1"), Stop(None)): bef49e6d93598d78
 P19_tube_cage Clear(Stop, "Config 2"): bef49e6d93598d78
@@ -1160,6 +1241,15 @@ P1_tilted Clear(Sys(ObjDist), "Config 2"): de0b1a0ebcc2341d
 P1_tilted Set(Sys(Telecentric), None, Bool(true)): de0b1a0ebcc2341d
 P1_tilted Set(Sys(Telecentric), Some("Config 1"), Bool(true)): de0b1a0ebcc2341d
 P1_tilted Clear(Sys(Telecentric), "Config 2"): de0b1a0ebcc2341d
+P1_tilted Set(Sys(Temperature), None, Num(20.5)): fc2f81e7bf254c89
+P1_tilted Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 4860ad10084a0ca4
+P1_tilted Clear(Sys(Temperature), "Config 2"): de0b1a0ebcc2341d
+P1_tilted Set(Sys(Pressure), None, Num(1.5)): 4489655a20b290f0
+P1_tilted Set(Sys(Pressure), Some("Config 1"), Num(1.5)): 3f26f9c18aab14b7
+P1_tilted Clear(Sys(Pressure), "Config 2"): de0b1a0ebcc2341d
+P1_tilted Set(Sys(AdjustIndex), None, Bool(false)): bdcee1620b3c95f1
+P1_tilted Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): e83a5c38bc7bc6cc
+P1_tilted Clear(Sys(AdjustIndex), "Config 2"): de0b1a0ebcc2341d
 P1_tilted Set(Stop, None, Stop(Some(("L", 0)))): dd5bf340df3649df
 P20_mach_zehnder doc: 1151175dcf7c4123
 P20_mach_zehnder AddState { name: "copy", from: Some("Config 1"), after: Some("Config 1") }: 59354406d1ccb7bf
@@ -1278,6 +1368,15 @@ P20_mach_zehnder Clear(Sys(ObjDist), "Config 2"): 1151175dcf7c4123
 P20_mach_zehnder Set(Sys(Telecentric), None, Bool(true)): 1151175dcf7c4123
 P20_mach_zehnder Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 1151175dcf7c4123
 P20_mach_zehnder Clear(Sys(Telecentric), "Config 2"): 1151175dcf7c4123
+P20_mach_zehnder Set(Sys(Temperature), None, Num(20.5)): 209674790b5788af
+P20_mach_zehnder Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 18782278168fa06c
+P20_mach_zehnder Clear(Sys(Temperature), "Config 2"): 1151175dcf7c4123
+P20_mach_zehnder Set(Sys(Pressure), None, Num(1.5)): 8e45d56cdbf9a796
+P20_mach_zehnder Set(Sys(Pressure), Some("Config 1"), Num(1.5)): 87e7fb03671bf4e1
+P20_mach_zehnder Clear(Sys(Pressure), "Config 2"): 1151175dcf7c4123
+P20_mach_zehnder Set(Sys(AdjustIndex), None, Bool(false)): 8528971b8594b107
+P20_mach_zehnder Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 9bc4e07688ae6c04
+P20_mach_zehnder Clear(Sys(AdjustIndex), "Config 2"): 1151175dcf7c4123
 P20_mach_zehnder Set(Stop, None, Stop(Some(("M1", 0)))): 342938e402673889
 P20_mach_zehnder Set(Stop, None, Stop(Some(("M2", 0)))): b24d9a0353093331
 P21_dispersion_balance doc: 5b3ee330f26a83d4
@@ -1448,6 +1547,15 @@ P21_dispersion_balance Clear(Sys(ObjDist), "Config 2"): 5b3ee330f26a83d4
 P21_dispersion_balance Set(Sys(Telecentric), None, Bool(true)): 5b3ee330f26a83d4
 P21_dispersion_balance Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 5b3ee330f26a83d4
 P21_dispersion_balance Clear(Sys(Telecentric), "Config 2"): 5b3ee330f26a83d4
+P21_dispersion_balance Set(Sys(Temperature), None, Num(20.5)): c6d4873f205058da
+P21_dispersion_balance Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 449f159f433e6f6b
+P21_dispersion_balance Clear(Sys(Temperature), "Config 2"): 5b3ee330f26a83d4
+P21_dispersion_balance Set(Sys(Pressure), None, Num(1.5)): 72268989fff671c3
+P21_dispersion_balance Set(Sys(Pressure), Some("Config 1"), Num(1.5)): 045d38c48220dcee
+P21_dispersion_balance Clear(Sys(Pressure), "Config 2"): 5b3ee330f26a83d4
+P21_dispersion_balance Set(Sys(AdjustIndex), None, Bool(false)): b39637e97eb4d942
+P21_dispersion_balance Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 32143b4ab7deecf3
+P21_dispersion_balance Clear(Sys(AdjustIndex), "Config 2"): 5b3ee330f26a83d4
 P21_dispersion_balance Set(Stop, None, Stop(Some(("LENS", 0)))): 2d11d061835ca2d2
 P21_dispersion_balance Set(Stop, None, Stop(Some(("M1", 0)))): 0bc00984499e9400
 P21_dispersion_balance Set(Stop, None, Stop(Some(("P1", 0)))): 0b91d8c7a950ec50
@@ -1541,6 +1649,15 @@ P22_swap_ideal_pair Clear(Sys(ObjDist), "Config 2"): 1f6cec6c2ba7a361
 P22_swap_ideal_pair Set(Sys(Telecentric), None, Bool(true)): 1f6cec6c2ba7a361
 P22_swap_ideal_pair Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 1f6cec6c2ba7a361
 P22_swap_ideal_pair Clear(Sys(Telecentric), "Config 2"): 1f6cec6c2ba7a361
+P22_swap_ideal_pair Set(Sys(Temperature), None, Num(20.5)): f4f080d491a645ed
+P22_swap_ideal_pair Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 5934fb8400d94780
+P22_swap_ideal_pair Clear(Sys(Temperature), "Config 2"): 1f6cec6c2ba7a361
+P22_swap_ideal_pair Set(Sys(Pressure), None, Num(1.5)): 5d692137dbfdd5d4
+P22_swap_ideal_pair Set(Sys(Pressure), Some("Config 1"), Num(1.5)): 8340e3620e152563
+P22_swap_ideal_pair Clear(Sys(Pressure), "Config 2"): 1f6cec6c2ba7a361
+P22_swap_ideal_pair Set(Sys(AdjustIndex), None, Bool(false)): a8be8513972ab505
+P22_swap_ideal_pair Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): de4100f1cfa2ac78
+P22_swap_ideal_pair Clear(Sys(AdjustIndex), "Config 2"): 1f6cec6c2ba7a361
 P22_swap_ideal_pair Set(Stop, None, Stop(Some(("L", 0)))): 465dbea7abe3ac37
 P23_stage_ranges doc: a584f2c3f40bf79a
 P23_stage_ranges AddState { name: "copy", from: Some("home"), after: Some("home") }: f21f59adf4159852
@@ -1633,6 +1750,15 @@ P23_stage_ranges Clear(Sys(ObjDist), "pushed"): a584f2c3f40bf79a
 P23_stage_ranges Set(Sys(Telecentric), None, Bool(true)): a584f2c3f40bf79a
 P23_stage_ranges Set(Sys(Telecentric), Some("home"), Bool(true)): a584f2c3f40bf79a
 P23_stage_ranges Clear(Sys(Telecentric), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(Temperature), None, Num(20.5)): 46690435835c6638
+P23_stage_ranges Set(Sys(Temperature), Some("home"), Num(20.5)): 9ec12f00450690d5
+P23_stage_ranges Clear(Sys(Temperature), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(Pressure), None, Num(1.5)): f459235094262c11
+P23_stage_ranges Set(Sys(Pressure), Some("home"), Num(1.5)): 89e661a4e1ead4b0
+P23_stage_ranges Clear(Sys(Pressure), "pushed"): a584f2c3f40bf79a
+P23_stage_ranges Set(Sys(AdjustIndex), None, Bool(false)): 319dcaa3e4c311f0
+P23_stage_ranges Set(Sys(AdjustIndex), Some("home"), Bool(false)): 884ffe5429934b5d
+P23_stage_ranges Clear(Sys(AdjustIndex), "pushed"): a584f2c3f40bf79a
 P23_stage_ranges Set(Stop, None, Stop(None)): a584f2c3f40bf79a
 P23_stage_ranges Set(Stop, Some("home"), Stop(None)): a584f2c3f40bf79a
 P23_stage_ranges Clear(Stop, "pushed"): a584f2c3f40bf79a
@@ -1758,6 +1884,15 @@ P24_tube_spacer Clear(Sys(ObjDist), "Config 2"): f3afb8fb519660db
 P24_tube_spacer Set(Sys(Telecentric), None, Bool(true)): f3afb8fb519660db
 P24_tube_spacer Set(Sys(Telecentric), Some("Config 1"), Bool(true)): f3afb8fb519660db
 P24_tube_spacer Clear(Sys(Telecentric), "Config 2"): f3afb8fb519660db
+P24_tube_spacer Set(Sys(Temperature), None, Num(20.5)): fc75f90fcfe622b7
+P24_tube_spacer Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 30aa79acf8f97fb4
+P24_tube_spacer Clear(Sys(Temperature), "Config 2"): f3afb8fb519660db
+P24_tube_spacer Set(Sys(Pressure), None, Num(1.5)): 5a425112a0d11a3e
+P24_tube_spacer Set(Sys(Pressure), Some("Config 1"), Num(1.5)): c10b5763fe15f819
+P24_tube_spacer Clear(Sys(Pressure), "Config 2"): f3afb8fb519660db
+P24_tube_spacer Set(Sys(AdjustIndex), None, Bool(false)): 1567cb4ff319419f
+P24_tube_spacer Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 3e0db364d2077f9c
+P24_tube_spacer Clear(Sys(AdjustIndex), "Config 2"): f3afb8fb519660db
 P24_tube_spacer Set(Stop, None, Stop(Some(("L1", 0)))): 7e1ff33157927a41
 P24_tube_spacer Set(Stop, None, Stop(Some(("L2", 0)))): 764041fbadc824a3
 P25_delay_line doc: 3275ff51ff7de518
@@ -1867,6 +2002,15 @@ P25_delay_line Clear(Sys(ObjDist), "far"): 3275ff51ff7de518
 P25_delay_line Set(Sys(Telecentric), None, Bool(true)): 3275ff51ff7de518
 P25_delay_line Set(Sys(Telecentric), Some("home"), Bool(true)): 3275ff51ff7de518
 P25_delay_line Clear(Sys(Telecentric), "far"): 3275ff51ff7de518
+P25_delay_line Set(Sys(Temperature), None, Num(20.5)): 189a5982aacce1ce
+P25_delay_line Set(Sys(Temperature), Some("home"), Num(20.5)): 6144d1623b22340f
+P25_delay_line Clear(Sys(Temperature), "far"): 3275ff51ff7de518
+P25_delay_line Set(Sys(Pressure), None, Num(1.5)): d65b51acd73c3807
+P25_delay_line Set(Sys(Pressure), Some("home"), Num(1.5)): c0d4deb9a3207b62
+P25_delay_line Clear(Sys(Pressure), "far"): 3275ff51ff7de518
+P25_delay_line Set(Sys(AdjustIndex), None, Bool(false)): f0f4f8e48fed5e86
+P25_delay_line Set(Sys(AdjustIndex), Some("home"), Bool(false)): afef7f6ffd0da4a7
+P25_delay_line Clear(Sys(AdjustIndex), "far"): 3275ff51ff7de518
 P25_delay_line Set(Stop, None, Stop(None)): 3275ff51ff7de518
 P25_delay_line Set(Stop, Some("home"), Stop(None)): 3275ff51ff7de518
 P25_delay_line Clear(Stop, "far"): 3275ff51ff7de518
@@ -2016,6 +2160,15 @@ P26_arm_stops Clear(Sys(ObjDist), "reference arm"): 46390d5cb121d31f
 P26_arm_stops Set(Sys(Telecentric), None, Bool(true)): c797583b813357ef
 P26_arm_stops Set(Sys(Telecentric), Some("test arm"), Bool(true)): 6c708cc645dec050
 P26_arm_stops Clear(Sys(Telecentric), "reference arm"): 46390d5cb121d31f
+P26_arm_stops Set(Sys(Temperature), None, Num(20.5)): baa61f0d08cc946b
+P26_arm_stops Set(Sys(Temperature), Some("test arm"), Num(20.5)): 0168440bfd9fa482
+P26_arm_stops Clear(Sys(Temperature), "reference arm"): 46390d5cb121d31f
+P26_arm_stops Set(Sys(Pressure), None, Num(1.5)): 1a941d8272bcdf42
+P26_arm_stops Set(Sys(Pressure), Some("test arm"), Num(1.5)): a1623e9f7d47ff61
+P26_arm_stops Clear(Sys(Pressure), "reference arm"): 46390d5cb121d31f
+P26_arm_stops Set(Sys(AdjustIndex), None, Bool(false)): e965b182bc927bf3
+P26_arm_stops Set(Sys(AdjustIndex), Some("test arm"), Bool(false)): 27fc5faa3890e25a
+P26_arm_stops Clear(Sys(AdjustIndex), "reference arm"): 46390d5cb121d31f
 P26_arm_stops Set(Stop, None, Stop(None)): 46390d5cb121d31f
 P26_arm_stops Set(Stop, Some("test arm"), Stop(None)): 46390d5cb121d31f
 P26_arm_stops Clear(Stop, "reference arm"): 46390d5cb121d31f
@@ -2117,6 +2270,15 @@ P27_power_budget Clear(Sys(ObjDist), "Config 2"): 7f4e4d19b957ab40
 P27_power_budget Set(Sys(Telecentric), None, Bool(true)): cf3c6b4fa93d9220
 P27_power_budget Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 258a024593d2baaf
 P27_power_budget Clear(Sys(Telecentric), "Config 2"): 7f4e4d19b957ab40
+P27_power_budget Set(Sys(Temperature), None, Num(20.5)): 483a3bc34ba8d586
+P27_power_budget Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 26c39d4b5a286841
+P27_power_budget Clear(Sys(Temperature), "Config 2"): 7f4e4d19b957ab40
+P27_power_budget Set(Sys(Pressure), None, Num(1.5)): dc65b91de6164cff
+P27_power_budget Set(Sys(Pressure), Some("Config 1"), Num(1.5)): fc169fd26f2153a2
+P27_power_budget Clear(Sys(Pressure), "Config 2"): 7f4e4d19b957ab40
+P27_power_budget Set(Sys(AdjustIndex), None, Bool(false)): b68a8c1032596ace
+P27_power_budget Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 82e4a5e9e5dd9109
+P27_power_budget Clear(Sys(AdjustIndex), "Config 2"): 7f4e4d19b957ab40
 P27_power_budget Set(Stop, None, Stop(Some(("ND", 0)))): 4d2a0b277b377407
 P27_power_budget Set(Stop, None, Stop(Some(("L", 0)))): e267655983e6049d
 P2_off_air doc: 8250b86c861798e4
@@ -2224,6 +2386,15 @@ P2_off_air Clear(Sys(ObjDist), "Config 2"): 8250b86c861798e4
 P2_off_air Set(Sys(Telecentric), None, Bool(true)): 8250b86c861798e4
 P2_off_air Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 8250b86c861798e4
 P2_off_air Clear(Sys(Telecentric), "Config 2"): 8250b86c861798e4
+P2_off_air Set(Sys(Temperature), None, Num(20.5)): a05976c562fabcaa
+P2_off_air Set(Sys(Temperature), Some("Config 1"), Num(20.5)): a0f44beed406c94d
+P2_off_air Clear(Sys(Temperature), "Config 2"): 8250b86c861798e4
+P2_off_air Set(Sys(Pressure), None, Num(1.5)): f0c1a71008968c13
+P2_off_air Set(Sys(Pressure), Some("Config 1"), Num(1.5)): 7ff99c9c697991d2
+P2_off_air Clear(Sys(Pressure), "Config 2"): 8250b86c861798e4
+P2_off_air Set(Sys(AdjustIndex), None, Bool(false)): 11344d58c20ddf92
+P2_off_air Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 0afc4dd1035bf4d5
+P2_off_air Clear(Sys(AdjustIndex), "Config 2"): 8250b86c861798e4
 P2_off_air Set(Stop, None, Stop(Some(("L", 0)))): 07b2fa9e6ad115f8
 P2_off_air Set(Stop, None, Stop(Some(("L2", 0)))): e27695f90eee14fc
 P3_fold doc: f7746005c9f37ebc
@@ -2331,6 +2502,15 @@ P3_fold Clear(Sys(ObjDist), "Config 2"): f7746005c9f37ebc
 P3_fold Set(Sys(Telecentric), None, Bool(true)): f7746005c9f37ebc
 P3_fold Set(Sys(Telecentric), Some("Config 1"), Bool(true)): f7746005c9f37ebc
 P3_fold Clear(Sys(Telecentric), "Config 2"): f7746005c9f37ebc
+P3_fold Set(Sys(Temperature), None, Num(20.5)): 7a7c19a91d31e7b2
+P3_fold Set(Sys(Temperature), Some("Config 1"), Num(20.5)): a76ff73663416315
+P3_fold Clear(Sys(Temperature), "Config 2"): f7746005c9f37ebc
+P3_fold Set(Sys(Pressure), None, Num(1.5)): 639662587317f63b
+P3_fold Set(Sys(Pressure), Some("Config 1"), Num(1.5)): fddeac531f2cbd7a
+P3_fold Clear(Sys(Pressure), "Config 2"): f7746005c9f37ebc
+P3_fold Set(Sys(AdjustIndex), None, Bool(false)): 45f85bb7e8531dca
+P3_fold Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): f6207c0bf0fef20d
+P3_fold Clear(Sys(AdjustIndex), "Config 2"): f7746005c9f37ebc
 P3_fold Set(Stop, None, Stop(Some(("M1", 0)))): 38ad1515cdd939ce
 P3_fold Set(Stop, None, Stop(Some(("L", 0)))): ef5f3d0eb67a17a8
 P4_double_pass doc: 62351dce16e62993
@@ -2429,6 +2609,15 @@ P4_double_pass Clear(Sys(ObjDist), "Config 2"): 62351dce16e62993
 P4_double_pass Set(Sys(Telecentric), None, Bool(true)): c54c662e9960c573
 P4_double_pass Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 7c8dd955bb18c040
 P4_double_pass Clear(Sys(Telecentric), "Config 2"): 62351dce16e62993
+P4_double_pass Set(Sys(Temperature), None, Num(20.5)): a856617f755ed45f
+P4_double_pass Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 14d8967342a10c96
+P4_double_pass Clear(Sys(Temperature), "Config 2"): 62351dce16e62993
+P4_double_pass Set(Sys(Pressure), None, Num(1.5)): 4e5ed62b9abcc746
+P4_double_pass Set(Sys(Pressure), Some("Config 1"), Num(1.5)): ca33edb1e63c5391
+P4_double_pass Clear(Sys(Pressure), "Config 2"): 62351dce16e62993
+P4_double_pass Set(Sys(AdjustIndex), None, Bool(false)): f6e8018e67bceab7
+P4_double_pass Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 03043ab70159da5e
+P4_double_pass Clear(Sys(AdjustIndex), "Config 2"): 62351dce16e62993
 P4_double_pass Set(Stop, None, Stop(Some(("L", 0)))): 90ab545f73924ce9
 P4_double_pass Set(Stop, None, Stop(Some(("M1", 0)))): b530dc29dd44fee7
 P5_triplet_blocks doc: 6bf8b97d2303474a
@@ -2577,6 +2766,15 @@ P5_triplet_blocks Clear(Sys(ObjDist), "Config 2"): 6bf8b97d2303474a
 P5_triplet_blocks Set(Sys(Telecentric), None, Bool(true)): 6bf8b97d2303474a
 P5_triplet_blocks Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 6bf8b97d2303474a
 P5_triplet_blocks Clear(Sys(Telecentric), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(Temperature), None, Num(20.5)): e0bfb2c2f6473c28
+P5_triplet_blocks Set(Sys(Temperature), Some("Config 1"), Num(20.5)): f65778fed9c3ce27
+P5_triplet_blocks Clear(Sys(Temperature), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(Pressure), None, Num(1.5)): 1b31fb538e0f1c81
+P5_triplet_blocks Set(Sys(Pressure), Some("Config 1"), Num(1.5)): 520fbf792e180934
+P5_triplet_blocks Clear(Sys(Pressure), "Config 2"): 6bf8b97d2303474a
+P5_triplet_blocks Set(Sys(AdjustIndex), None, Bool(false)): 85cdf51b100dd8e0
+P5_triplet_blocks Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): 875e2180442e05ef
+P5_triplet_blocks Clear(Sys(AdjustIndex), "Config 2"): 6bf8b97d2303474a
 P5_triplet_blocks Set(Stop, None, Stop(None)): 6bf8b97d2303474a
 P5_triplet_blocks Set(Stop, Some("Config 1"), Stop(None)): 6bf8b97d2303474a
 P5_triplet_blocks Clear(Stop, "Config 2"): 6bf8b97d2303474a
@@ -2730,6 +2928,15 @@ P6_states_focus_group Clear(Sys(ObjDist), "no L3"): 7a203c1e7d862271
 P6_states_focus_group Set(Sys(Telecentric), None, Bool(true)): 34683e99913cb3d7
 P6_states_focus_group Set(Sys(Telecentric), Some("far"), Bool(true)): 6aff45dd6c179f0d
 P6_states_focus_group Clear(Sys(Telecentric), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(Temperature), None, Num(20.5)): 234df98ab357effd
+P6_states_focus_group Set(Sys(Temperature), Some("far"), Num(20.5)): 603047dc3a75666b
+P6_states_focus_group Clear(Sys(Temperature), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(Pressure), None, Num(1.5)): fe1931b99a80b5e4
+P6_states_focus_group Set(Sys(Pressure), Some("far"), Num(1.5)): 8e1c2efd8d6a464a
+P6_states_focus_group Clear(Sys(Pressure), "no L3"): 7a203c1e7d862271
+P6_states_focus_group Set(Sys(AdjustIndex), None, Bool(false)): fe09d07faf26a215
+P6_states_focus_group Set(Sys(AdjustIndex), Some("far"), Bool(false)): 222f1b1bb157d133
+P6_states_focus_group Clear(Sys(AdjustIndex), "no L3"): 7a203c1e7d862271
 P6_states_focus_group Set(Stop, None, Stop(None)): 7a203c1e7d862271
 P6_states_focus_group Set(Stop, Some("far"), Stop(None)): 7a203c1e7d862271
 P6_states_focus_group Clear(Stop, "no L3"): 7a203c1e7d862271
@@ -2838,6 +3045,15 @@ P7_zmx_groups Clear(Sys(ObjDist), "g2 tilted"): f7d0be1d8b8cb2c4
 P7_zmx_groups Set(Sys(Telecentric), None, Bool(true)): f7d0be1d8b8cb2c4
 P7_zmx_groups Set(Sys(Telecentric), Some("g2 forward"), Bool(true)): f7d0be1d8b8cb2c4
 P7_zmx_groups Clear(Sys(Telecentric), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(Temperature), None, Num(20.5)): c3900131e2bf204a
+P7_zmx_groups Set(Sys(Temperature), Some("g2 forward"), Num(20.5)): 67d1bd2f5eec4eff
+P7_zmx_groups Clear(Sys(Temperature), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(Pressure), None, Num(1.5)): f766411e59da85b3
+P7_zmx_groups Set(Sys(Pressure), Some("g2 forward"), Num(1.5)): 05e2f6169bca5646
+P7_zmx_groups Clear(Sys(Pressure), "g2 tilted"): f7d0be1d8b8cb2c4
+P7_zmx_groups Set(Sys(AdjustIndex), None, Bool(false)): 771734e4806a5432
+P7_zmx_groups Set(Sys(AdjustIndex), Some("g2 forward"), Bool(false)): 1c58bc896d25fa07
+P7_zmx_groups Clear(Sys(AdjustIndex), "g2 tilted"): f7d0be1d8b8cb2c4
 P7_zmx_groups Set(Stop, None, Stop(None)): d8486c43c30e67bf
 P7_zmx_groups Set(Stop, Some("g2 forward"), Stop(None)): f7d0be1d8b8cb2c4
 P7_zmx_groups Clear(Stop, "g2 tilted"): f7d0be1d8b8cb2c4
@@ -2965,6 +3181,15 @@ P8_catalog_two Clear(Sys(ObjDist), "Config 2"): 4a7bd4ff04d0b508
 P8_catalog_two Set(Sys(Telecentric), None, Bool(true)): 4a7bd4ff04d0b508
 P8_catalog_two Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 4a7bd4ff04d0b508
 P8_catalog_two Clear(Sys(Telecentric), "Config 2"): 4a7bd4ff04d0b508
+P8_catalog_two Set(Sys(Temperature), None, Num(20.5)): 653f3e7d2de2af3e
+P8_catalog_two Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 35031d3c59a9f409
+P8_catalog_two Clear(Sys(Temperature), "Config 2"): 4a7bd4ff04d0b508
+P8_catalog_two Set(Sys(Pressure), None, Num(1.5)): 359b96a6dc410077
+P8_catalog_two Set(Sys(Pressure), Some("Config 1"), Num(1.5)): 159826df16b0e88e
+P8_catalog_two Clear(Sys(Pressure), "Config 2"): 4a7bd4ff04d0b508
+P8_catalog_two Set(Sys(AdjustIndex), None, Bool(false)): 94d4d3107e518bb6
+P8_catalog_two Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): e18158bda10c5a31
+P8_catalog_two Clear(Sys(AdjustIndex), "Config 2"): 4a7bd4ff04d0b508
 P8_catalog_two Set(Stop, None, Stop(Some(("PCX-100", 0)))): a3b8c00260e69286
 P8_catalog_two Set(Stop, None, Stop(Some(("ACH-45", 0)))): 7dbaf0030128c4cc
 P9_catalog_three doc: 04d827919839763f
@@ -3113,6 +3338,15 @@ P9_catalog_three Clear(Sys(ObjDist), "Config 2"): 04d827919839763f
 P9_catalog_three Set(Sys(Telecentric), None, Bool(true)): 9ccc4fa6f9e997ed
 P9_catalog_three Set(Sys(Telecentric), Some("Config 1"), Bool(true)): 44a108af74e37d84
 P9_catalog_three Clear(Sys(Telecentric), "Config 2"): 04d827919839763f
+P9_catalog_three Set(Sys(Temperature), None, Num(20.5)): b3f5172029eeebcb
+P9_catalog_three Set(Sys(Temperature), Some("Config 1"), Num(20.5)): 7c9e0357ced6ddaa
+P9_catalog_three Clear(Sys(Temperature), "Config 2"): 04d827919839763f
+P9_catalog_three Set(Sys(Pressure), None, Num(1.5)): 14288f3fae232ea2
+P9_catalog_three Set(Sys(Pressure), Some("Config 1"), Num(1.5)): e22214cc5758fd45
+P9_catalog_three Clear(Sys(Pressure), "Config 2"): 04d827919839763f
+P9_catalog_three Set(Sys(AdjustIndex), None, Bool(false)): ea80ae1dc4d5ef53
+P9_catalog_three Set(Sys(AdjustIndex), Some("Config 1"), Bool(false)): b07393fda91ff172
+P9_catalog_three Clear(Sys(AdjustIndex), "Config 2"): 04d827919839763f
 P9_catalog_three Set(Stop, None, Stop(None)): 04d827919839763f
 P9_catalog_three Set(Stop, Some("Config 1"), Stop(None)): 04d827919839763f
 P9_catalog_three Clear(Stop, "Config 2"): 04d827919839763f

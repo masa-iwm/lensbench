@@ -134,7 +134,10 @@ fn every_field_reads_back_what_it_writes() {
     pick(&mut f, afocal(), 0);
     assert!(f.afocal.is_none());
     let rows = [telecentric(), vig_interp()].into_iter();
-    for r in rows.chain(clips()).chain(env_rows()) {
+    for r in rows
+        .chain(clips())
+        .chain(env_rows().into_iter().map(|x| x.1))
+    {
         match r.kind {
             Kind::Num(n) => {
                 (n.set)(&mut f, r.i, 0.5);

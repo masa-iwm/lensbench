@@ -17,7 +17,6 @@ use lensbench_gui_model::key_numbers;
 pub(crate) struct SysInfo<'a> {
     pub waves_um: &'a [f64],
     pub primary: usize,
-    pub wfno: Option<f64>,
 }
 
 fn spot_rms(v: &SpotOut, field: usize) -> Option<f64> {
@@ -128,8 +127,6 @@ pub(crate) fn spot(
     let (rays, (fields, centers, rmax)) = (&made.0, &made.1);
     let rmax = *rmax;
     let (k, unit) = result.map_or((1e3, "µm"), spot_unit);
-    // Airy 円は長さなので、角度の図（アフォーカル）には描かない
-    let is_len = unit == "µm";
     crate::figure_view::set_head(
         ui,
         key.0,
@@ -143,14 +140,8 @@ pub(crate) fn spot(
         ui.weak(tr("Tracing rays…"));
         return;
     }
-    let airy_um = sys.wfno.filter(|_| is_len).map(|f| {
-        1.22 * sys
-            .waves_um
-            .get(sys.primary.saturating_sub(1))
-            .copied()
-            .unwrap_or(0.55)
-            * f
-    });
+    // 途中の面で見ているときの F 値は系全体と違うので、結果の値を使う（角度の図には無い）
+    let airy_um = result.and_then(|r| r.airy).map(|r| r * 1e3);
     // 枠の幅（µm）は OpticStudio の Scale と同じ: 指定（spot_bar）があればその長さ、無ければ点と Airy 円が入る
     // きりのよい長さ（1・2・5×10^n）。枠の下の縮尺は倍率 1 のとき枠の幅
     let fit_um = (rmax * 1e3).max(airy_um.unwrap_or(0.0)).max(1e-3) * 2.3;
@@ -337,7 +328,7 @@ pub(crate) fn spot(
                         lensbench_draw::scale::auto_length(s as f64, cell - 8.0)
                     };
                     if let Some(len) = len {
-                        let label = if is_len {
+                        let label = if unit == "µm" {
                             lensbench_gui_base::text::length(len * 1e-3)
                         } else {
                             format!("{} {unit}", fmt_sig(len, 3))
@@ -446,7 +437,9 @@ mod tests {
                 })
             };
             let all: Vec<_> = (1..=n).map(one).collect();
-            serde_json::from_value(serde_json::json!({ "unit": unit, "spot": all })).unwrap()
+            serde_json::from_value(serde_json::json!({ "unit": unit, "spot": all,
+                "airy": (unit == "mm").then_some(2.87e-3) }))
+            .unwrap()
         };
         fn texts(s: &egui::Shape, l: &mut Vec<(String, usize, egui::Rect)>) {
             match s {
@@ -461,7 +454,6 @@ mod tests {
         let sys = SysInfo {
             waves_um: &[0.486133, 0.587562, 0.656273],
             primary: 2,
-            wfno: Some(4.0),
         };
         let ctx = egui::Context::default();
         let mut bad = Vec::new();

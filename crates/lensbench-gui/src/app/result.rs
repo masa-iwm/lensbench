@@ -256,7 +256,6 @@ impl Core {
                     let sys = SysInfo {
                         waves_um: &waves,
                         primary: self.primary(),
-                        wfno: self.info_num("wfno"),
                     };
                     plots::spot(
                         ui,

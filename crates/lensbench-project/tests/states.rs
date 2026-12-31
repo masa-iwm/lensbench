@@ -1370,3 +1370,29 @@ fn picks_reach_system_values_at_their_default() {
     let at = |n: &str| p.with_state(n).map(|q| (q.telecentric, q.ropd)).unwrap();
     assert_eq!((at("B"), at("C")), ((true, 1), (false, 2)));
 }
+
+/// 温度・気圧・補正のピックアップは、元か先の値が既定（20 °C・1 気圧・補正する）で省かれていても読み書きできる
+#[test]
+fn environment_picks_read_the_default_values() {
+    let pick = |k: &str, from: &str, offset: f64| serde_json::json!({ "to": { "system": format!("environment/{k}") }, "from": from, "offset": offset });
+    let p: Project = serde_json::from_value(serde_json::json!({
+        "wavelengths": [{ "um": 0.55 }],
+        "aperture": { "type": "epd", "value": 4 },
+        "blocks": [],
+        "states": [
+            { "name": "base", "picks": [
+                pick("temperature_c", "", 5.0), pick("pressure_atm", "", -0.5), pick("adjust_index", "", 0.0)
+            ] },
+            { "name": "hot", "system": { "environment": { "temperature_c": 60 } } },
+            { "name": "near", "picks": [pick("temperature_c", "hot", 1.0)] }
+        ]
+    }))
+    .unwrap();
+    let of = |n: &str| p.with_state(n).unwrap().environment;
+    let e = of("base");
+    assert_eq!(
+        (e.temperature_c, e.pressure_atm, e.adjust_index),
+        (25.0, 0.5, true)
+    );
+    assert_eq!(of("near").temperature_c, 61.0);
+}

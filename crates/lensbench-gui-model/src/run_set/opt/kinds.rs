@@ -1,6 +1,7 @@
 //! 項の種類の説明（ツールチップ）と、足したときの値
 
 use super::OptSet;
+use lensbench_core::system::AfocalUnit;
 use lensbench_gui_base::i18n::tr;
 use serde_json::Value;
 
@@ -81,21 +82,31 @@ pub(super) fn defaults(ty: &str) -> Vec<(&'static str, &'static str)> {
     }
 }
 
-/// 評価関数の値の倍率と単位。項がスポット（と重心）だけなら µm、波面・OPD・Zernike だけなら波、ほかは単位なし
-pub fn merit_unit(p: &OptSet) -> (f64, &'static str) {
+/// 評価関数の値の倍率と単位。spot_unit は計算の結果の、スポットの大きさの単位（[`spot_scale`]）。項がスポット（と重心）だけなら
+/// その単位、波面・OPD・Zernike だけなら波、ほかは単位なし
+pub fn merit_unit(p: &OptSet, spot_unit: &str) -> (f64, &'static str) {
     let merit = p.merit();
     let mut kinds: Vec<&str> = p.terms.iter().map(|t| t.ty.as_str()).collect();
     if merit != "none" {
         kinds.push(merit.as_str());
     }
-    unit_of_kinds(&kinds)
+    unit_of_kinds(&kinds, spot_unit)
+}
+
+/// 計算の結果に付いているスポットの大きさの単位 unit から、画面に出す倍率と単位。mm は µm にし、アフォーカルの角度の単位は
+/// そのまま。状態で単位が違う（空）なら単位なし
+pub fn spot_scale(unit: &str) -> (f64, &'static str) {
+    match unit {
+        "mm" => (1000.0, "µm"),
+        u => (1.0, AfocalUnit::from_label(u).map_or("", AfocalUnit::label)),
+    }
 }
 
 /// 項の種類 kinds だけの評価関数の値の倍率と単位
-fn unit_of_kinds(kinds: &[&str]) -> (f64, &'static str) {
+fn unit_of_kinds(kinds: &[&str], spot_unit: &str) -> (f64, &'static str) {
     let all = |set: &[&str]| !kinds.is_empty() && kinds.iter().all(|k| set.contains(k));
     if all(&["spot", "centroid"]) {
-        (1000.0, "µm")
+        spot_scale(spot_unit)
     } else if all(&["wavefront", "opd", "zernike"]) {
         (1.0, tr("waves"))
     } else {
@@ -104,25 +115,25 @@ fn unit_of_kinds(kinds: &[&str]) -> (f64, &'static str) {
 }
 
 /// 像の項（スポットか波面の RMS）merit だけの評価関数の値の倍率と単位
-pub fn image_unit(merit: &str) -> (f64, &'static str) {
-    unit_of_kinds(&[merit])
+pub fn image_unit(merit: &str, spot_unit: &str) -> (f64, &'static str) {
+    unit_of_kinds(&[merit], spot_unit)
 }
 
 /// 差し替え探索・ズームの設定 p（計算に渡す JSON）の像の項の倍率と単位（既定はスポット）
-pub fn image_unit_of(p: &Value) -> (f64, &'static str) {
-    image_unit(p["merit"].as_str().unwrap_or("spot"))
+pub fn image_unit_of(p: &Value, spot_unit: &str) -> (f64, &'static str) {
+    image_unit(p["merit"].as_str().unwrap_or("spot"), spot_unit)
 }
 
 /// 差し替え探索の設定 p の評価関数の倍率と単位。焦点距離の目標との差と有効径の条件の罰金はレンズ単位（mm）で、分母には入らない。
-/// スポットの項とは同じ単位。波面の項とは違うので、差が残るのがふつうの焦点距離の目標があれば単位なし（有効径の条件は、
+/// mm のスポットの項とは同じ単位。波面の項・角度のスポット（アフォーカル）とは違うので、差が残るのがふつうの焦点距離の目標があれば単位なし（有効径の条件は、
 /// 満たした組では 0 なので単位を付ける）
-pub fn swap_unit(p: &Value) -> (f64, &'static str) {
+pub fn swap_unit(p: &Value, spot_unit: &str) -> (f64, &'static str) {
     let merit = p["merit"].as_str().unwrap_or("spot");
-    if merit != "spot" && !p["efl"].is_null() {
+    if (merit != "spot" || spot_unit != "mm") && !p["efl"].is_null() {
         return (1.0, "");
     }
     let mut kinds = vec![merit];
     let terms = p["terms"].as_array();
     kinds.extend((terms.into_iter().flatten()).map(|t| t["type"].as_str().unwrap_or_default()));
-    unit_of_kinds(&kinds)
+    unit_of_kinds(&kinds, spot_unit)
 }

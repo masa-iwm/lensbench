@@ -232,7 +232,7 @@ pub(crate) fn ui(
     let r = ui
         .checkbox(&mut own, trf("Use values for state {} only", &[&n]))
         .on_hover_text(tr(
-            "Change the aperture, fields, wavelengths, object distance, telecentricity, aiming and afocal mode for this state only (stop position and glass catalogs are shared by all states)",
+            "Change the aperture, fields, wavelengths, object distance, telecentricity, aiming, afocal mode, temperature and pressure for this state only (stop position and glass catalogs are shared by all states)",
         ));
     if r.changed() {
         c.set_state_has_sys(&n, own);

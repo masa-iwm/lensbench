@@ -234,6 +234,8 @@ pub struct SysSnap {
     pub telecentric: bool,
     pub aiming: Aiming,
     pub afocal: Option<lensbench_core::system::AfocalUnit>,
+    /// 温度・気圧と、屈折率をそれに合わせるか
+    pub environment: lensbench_project::Environment,
 }
 
 impl Default for SysSnap {

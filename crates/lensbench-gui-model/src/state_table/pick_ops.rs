@@ -428,6 +428,9 @@ fn doc_row(d: &McDoc, t: &Project, it: &Item, air: Option<&str>) -> Option<Value
             SysQ::FieldW(i) => format!("fields/weights/{i}"),
             SysQ::ObjDist => "object_distance".into(),
             SysQ::Telecentric => "telecentric".into(),
+            SysQ::Temperature => "environment/temperature_c".into(),
+            SysQ::Pressure => "environment/pressure_atm".into(),
+            SysQ::AdjustIndex => "environment/adjust_index".into(),
         }),
         Item::Path => sys("path".into()),
         Item::Face(f) if !f.field.starts_with(lensbench_docedit::face_items::CB_FIELD) => {

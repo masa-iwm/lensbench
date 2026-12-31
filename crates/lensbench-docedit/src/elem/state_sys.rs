@@ -6,7 +6,7 @@ use crate::sysset::SysSnap;
 use serde_json::{json, Map, Value};
 
 /// 状態ごとに変えられる系の値の項目（[`SysSnap`] が読み書きするもの。書く順もこの順）
-pub const SNAP_KEYS: [&str; 10] = [
+pub const SNAP_KEYS: [&str; 11] = [
     "wavelengths",
     "primary",
     "aperture",
@@ -17,6 +17,7 @@ pub const SNAP_KEYS: [&str; 10] = [
     "aiming",
     "afocal",
     "afocal_unit",
+    "environment",
 ];
 
 impl SysSnap {
@@ -37,13 +38,14 @@ impl SysSnap {
         SNAP_KEYS
             .iter()
             .map(|&k| {
-                // 書かない項目は既定（一様な瞳・無限遠・テレセントリックなし・エイミングなし・アフォーカルなし）
+                // 書かない項目は既定（一様な瞳・無限遠・テレセントリックなし・エイミングなし・アフォーカルなし・20 °C と 1 気圧）
                 let x = v.get(k).cloned().unwrap_or(match k {
                     "telecentric" => json!(false),
                     "apodization" => json!("uniform"),
                     "aiming" => json!("off"),
                     "afocal" => json!(false),
                     "afocal_unit" => json!(lensbench_core::system::AfocalUnit::default()),
+                    "environment" => json!({}),
                     _ => Value::Null,
                 });
                 (k.to_string(), x)

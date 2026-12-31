@@ -319,3 +319,31 @@ fn the_flags_give_the_same_settings() {
     assert_eq!(run(&["cardinal", "--image-at", "4"]).status.code(), Some(2));
     assert_eq!(run(&["spot", "--image-offset", "4"]).status.code(), Some(2));
 }
+
+/// スポットの結果のエアリー半径は、像面を置いた所の光の F 値で決まる（系全体の F 値ではない）
+#[test]
+fn the_airy_radius_is_of_the_light_at_the_image_plane() {
+    // f = 50 mm の理想レンズの後 25 mm に f = 50 mm のレンズ: 後の焦点は 1 / (1/25 + 1/50) = 50/3 mm 先
+    let ideal = |id: &str| json!({ "type": "surfaces", "id": id, "surfaces": [{ "action": { "paraxial": { "f": 50 } } }] });
+    let p = json!({
+        "wavelengths": [{ "um": 0.5 }],
+        "aperture": { "type": "epd", "value": 5 },
+        "fields": { "type": "angle", "points": [[0, 0]] },
+        "blocks": [
+            { "type": "stop", "semi": 2.5 }, { "type": "air", "t": 0 },
+            ideal("A"), { "type": "air", "t": 25 }, ideal("B"), { "type": "air", "t": 50.0 / 3.0 }
+        ]
+    });
+    let sv = Session::default();
+    call(&sv, "doc_set", json!({ "project": p })).unwrap();
+    let airy = |at: Value| {
+        let r = analyze(&sv, "spot", &json!({}), at).unwrap();
+        r["airy"].as_f64()
+    };
+    // 作動 F 値は 1 / (2 sin θ)
+    let want = |tan: f64| 1.22 * 0.5e-3 / (2.0 * tan.atan().sin());
+    let close = |a: Option<f64>, b: f64| assert!((a.unwrap() / b - 1.0).abs() < 1e-9, "{a:?} {b}");
+    close(airy(Value::Null), want(1.25 / (50.0 / 3.0)));
+    close(airy(json!({ "surface": 2, "offset": "focus" })), want(0.05));
+    assert_eq!(airy(json!({ "surface": 2, "afocal": true })), None);
+}

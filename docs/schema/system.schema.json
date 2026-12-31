@@ -1170,6 +1170,7 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
+          "default": 1.0,
           "description": "気圧 [atm]"
         },
         "temperature_c": {
@@ -1182,6 +1183,7 @@
               "$ref": "#/$defs/NonFinite"
             }
           ],
+          "default": 20.0,
           "description": "温度 [°C]"
         }
       },

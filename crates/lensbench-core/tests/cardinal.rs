@@ -1,6 +1,6 @@
 //! 基点（report::cardinal）を厚肉レンズ・像空間がガラス・鏡の式と比べる
 
-use lensbench_core::report::{cardinal, cardinal_span};
+use lensbench_core::report::{cardinal, cardinal_span, system_data};
 use lensbench_core::system::System;
 use lensbench_formats::zmx;
 
@@ -409,4 +409,36 @@ SURF 7\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
     let far = axis_points(&flat, 0);
     let f = far.iter().find(|q| q.kind == PointKind::Focal).unwrap();
     assert!(f.value.is_infinite() && f.at.is_none());
+}
+
+/// 物体から像までは、折り返した系でも光が進んだ間隔の和（正の値）。全長は z の広がりのまま。座標ブレークで裏返して
+/// 正の間隔で続ける書き方と、光が進む向きに戻る間隔も同じ決まり
+#[test]
+fn object_to_image_follows_the_light() {
+    let data = |body: &str| {
+        let head = HEAD.replace("INFINITY", "100");
+        let raw = zmx::parse_text(&format!("{head}{body}")).unwrap();
+        system_data(&zmx::build(&raw, &Default::default(), &[], None).unwrap())
+    };
+    let plane = |j: usize, t: f64| format!("SURF {j}\n  TYPE STANDARD\n  CURV 0.0\n  DISZ {t}\n");
+    let mirror = |t: f64| {
+        format!("SURF 2\n  TYPE STANDARD\n  CURV -0.01\n  DISZ {t}\n  GLAS MIRROR 0 0 1.5 40 0 0 0 0 0 0\n")
+    };
+    let stop = "SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 20\n";
+    // ミラーで戻る: 100 + 20 + 150
+    let d = data(&format!("{stop}{}{}", mirror(-150.0), plane(3, 0.0)));
+    close(d.object_to_image.unwrap(), 270.0, "folded");
+    close(d.totr, 150.0, "z の広がり");
+    // ミラーの後で 180° 回し、正の間隔で続ける
+    let turn = "SURF 3\n  TYPE COORDBRK\n  CURV 0.0\n  PARM 3 180\n  DISZ 150\n";
+    let d = data(&format!("{stop}{}{turn}{}", mirror(0.0), plane(4, 0.0)));
+    close(d.object_to_image.unwrap(), 270.0, "turned");
+    // まっすぐな系の、手前へ戻る間隔は引く
+    let d = data(&format!(
+        "{stop}{}{}{}",
+        plane(2, 30.0),
+        plane(3, -5.0),
+        plane(4, 0.0)
+    ));
+    close(d.object_to_image.unwrap(), 145.0, "straight");
 }

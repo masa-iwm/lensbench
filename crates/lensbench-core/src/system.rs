@@ -506,6 +506,17 @@ impl Prescription {
 }
 
 impl System {
+    /// 系 all のどれでも同じ [`Prescription::image_unit`]（違うものがあるか、系が無ければ空）。いくつもの系から作った値に添える
+    pub fn common_image_unit<'a>(all: impl IntoIterator<Item = &'a System>) -> String {
+        let mut units = all.into_iter().map(|s| s.image_unit());
+        let first = units.next().unwrap_or_default();
+        if units.all(|u| u == first) {
+            first.into()
+        } else {
+            String::new()
+        }
+    }
+
     /// 確かめずに作る（読み込みの途中・確かめた系の写しから）
     pub(crate) fn from_rx(rx: Prescription) -> Result<System> {
         let media = Arc::new(crate::media::resolve(&rx)?);

@@ -589,18 +589,13 @@ impl Analysis for LateralColor {
                 .collect();
             out.push(LatWave { wave: w + 1, d });
         }
-        let airy = if s.afocal {
-            f64::NAN
-        } else {
-            1.22 * s.wave(s.primary).mm() * lensbench_core::report::system_data(s).wfno
-        };
         Ok(LatOut {
             unit: spot_unit(s),
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
             field_unit: field_unit(s),
             h,
             waves: out,
-            airy,
+            airy: lensbench_core::report::airy_radius(s),
             warnings,
         })
     }

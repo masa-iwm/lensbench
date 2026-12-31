@@ -192,11 +192,13 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
         ex.after_waves(ui);
     });
     section(ui, Sec::Env, |ui| {
-        for r in sf::env_rows() {
+        for (q, r) in sf::env_rows() {
             if matches!(r.kind, Kind::Num(_)) {
-                fields::row(ui, &r.name, |ui, lbl| num(ui, f, &r, lbl, &mut busy, true));
+                line(ui, &r.name, Some(q), |ui, lbl| {
+                    num(ui, f, &r, lbl, &mut busy, true)
+                });
             } else {
-                tick(ui, f, &r, None);
+                tick(ui, f, &r, Some(q));
             }
         }
     });
