@@ -490,14 +490,17 @@ impl Core {
         use lensbench_project::Block;
         let truth = self.d.doc.truth();
         let on = self.d.doc.gui_view().on_path(&truth).into_owned();
-        let rs = lensbench_project::rows::rows(&on);
-        let Some(last) = rs.last() else {
+        // 状態で外した物は経路を変えることがあるので、行は状態を当てた見え方から
+        let v = self.d.doc.view();
+        let Some(last) = v.rows.last() else {
             return Ok(());
         };
-        if matches!(
-            last.block,
-            Block::Mirror { back: true, .. } | Block::Join { .. }
-        ) {
+        if last.on()
+            && matches!(
+                last.block,
+                Block::Mirror { back: true, .. } | Block::Join { .. }
+            )
+        {
             // BS の口の先の中の鏡の後は像面までの間隔ではない（前の当て方と同じく何もしない）。群の中の鏡は群の後の空気
             if last
                 .node
@@ -526,8 +529,13 @@ impl Core {
                 };
             return self.apply_doc_ops(&ops);
         }
-        let k = rs.len() - 1;
-        let m = self.face_map(&[]);
+        let k =
+            (v.image_row()).ok_or_else(|| tr("This value cannot be changed here").to_string())?;
+        let mut m = self.face_map(&[]);
+        // 外した要素は面との対応に入らない（id が空）が、後ろの空気は像面までの間隔に入る
+        if let (Some(id), Some(r)) = (m.ids.get_mut(k), v.rows.get(k)) {
+            id.clone_from(&r.id);
+        }
         let w = lensbench_docedit::face_edit::FaceWrite::Gap { k, t };
         let writes = self.row_to_air(&m, m.rows.len().saturating_sub(2), vec![w])?;
         self.apply_writes(&truth, &m, writes)

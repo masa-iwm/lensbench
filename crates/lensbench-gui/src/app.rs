@@ -1029,7 +1029,7 @@ impl Core {
                 let was = self.d.doc.gap_was.take();
                 let was = match how {
                     Refocus::Added => was,
-                    _ => image_gap(&self.d.doc.view()),
+                    _ => image_gap(&self.d.sys.ld_rows),
                 };
                 if let Err(e) = self.set_image_gap(p.gap) {
                     return self.fail(e);

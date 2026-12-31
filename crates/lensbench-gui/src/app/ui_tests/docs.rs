@@ -669,6 +669,95 @@ fn focus_moves_the_image_to_the_paraxial_focus() {
     assert!(t.abs() < 1e-6, "{t}");
 }
 
+/// 並びの最後の要素か群が OFF の状態でも、像面は近軸の焦点へ動く。外した物の後の空気を状態の値で変え、ほかの状態と
+/// 外した物の置き場所は変わらない（詰めても空気で残しても、群の中の空気ごと詰めて外しても）
+#[test]
+fn focus_moves_the_image_when_the_last_element_is_off() {
+    let _g = serial();
+    let thin = |id: &str, t: f64| json!({"type": "surfaces", "id": id, "surfaces": [{"action": {"paraxial": {"f": 50.0}}, "t": t}]});
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let group =
+        |off: &str, v: Vec<Value>| json!({"type": "group", "id": "G", "off": off, "blocks": v});
+    let elem = |off: &str| {
+        let mut e = thin("L2", 3.0);
+        e["off"] = off.into();
+        e
+    };
+    let tails = [
+        ("L2", vec![elem("collapse"), air(30.0)]),
+        ("L2", vec![elem("air"), air(30.0)]),
+        (
+            "G",
+            vec![group("collapse", vec![thin("L2", 3.0)]), air(30.0)],
+        ),
+        ("G", vec![group("air", vec![thin("L2", 3.0)]), air(30.0)]),
+        (
+            "G",
+            vec![group("collapse", vec![thin("L2", 3.0), air(30.0)])],
+        ),
+        // 光が戻るミラーを外すと、光はまっすぐ像面へ抜ける（ミラーの後には空気を置けない）
+        (
+            "M",
+            vec![json!({"type": "mirror", "id": "M", "back": true})],
+        ),
+    ];
+    for (k, (off, tail)) in tails.into_iter().enumerate() {
+        let mut blocks = vec![
+            json!({"type": "stop", "semi": 5.0}),
+            thin("L1", 0.0),
+            air(5.0),
+        ];
+        blocks.extend(tail);
+        let p = json!({
+            "format": "lensbench-project", "format_version": 2,
+            "wavelengths": [{"um": 0.5876}], "primary": 1,
+            "aperture": {"type": "epd", "value": 4.0},
+            "fields": {"type": "angle", "points": [[0.0, 0.0]]},
+            "blocks": blocks,
+            "states": [{"name": "in"}, {"name": "out", "set": {off: {"on": false}}}]
+        });
+        let f = std::env::temp_dir().join(format!("lb_off_focus_{}_{k}.json", std::process::id()));
+        std::fs::write(&f, p.to_string()).unwrap();
+        let mut h = harness(Args {
+            open: Some(f),
+            ..Args::default()
+        });
+        settle(&mut h);
+        let c = &mut h.state_mut().c;
+        c.s.auto_update = false;
+        c.apply_fig(crate::combo::FigAct::State(Some("out".into())));
+        settle(&mut h);
+        let before = h.state().c.d.doc.truth_ref().with_state("in").unwrap();
+        // 面の表の、L1 から像面まで
+        let gap = |h: &Harness<App>| -> f64 {
+            let rows = &h.state().c.d.sys.ld_rows;
+            rows[2..rows.len() - 1].iter().map(|r| r.t).sum()
+        };
+        let was = gap(&h);
+        h.state_mut().c.msgs.push(Msg::FocusImage(Refocus::Asked));
+        settle(&mut h);
+        let c = &h.state().c;
+        assert!(!c.d.status.error, "{k}: {}", c.d.status.text);
+        // 知らせの 2 つの値は、動かす前と後の面の表の間隔
+        let note = format!("(last air 50 mm, was {was} mm)");
+        assert!(
+            c.d.status.text.ends_with(&note),
+            "{k}: {} {note}",
+            c.d.status.text
+        );
+        let t = gap(&h);
+        assert!((t - 50.0).abs() < 1e-9, "{k}: {t}");
+        let after = c.d.doc.truth_ref().with_state("in").unwrap();
+        let gaps = |p: &lensbench_project::Project| -> Vec<f64> {
+            lensbench_project::rows::rows(p)
+                .iter()
+                .map(|r| r.after)
+                .collect()
+        };
+        assert_eq!(gaps(&after), gaps(&before), "{k}");
+    }
+}
+
 /// 有限の物体では、像面は無限遠の焦点でなく物点の像へ動く。1:1 の物体距離（2f）なら像も 2f の近くで、軸上の細い光束の
 /// スポットがほぼ 0 になる
 #[test]

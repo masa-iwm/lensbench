@@ -506,7 +506,7 @@ impl Core {
     /// カタログのパネルの編集を当てる（[`lensbench_gui_model::catalog::Target::ops`] の操作を 1 回で、元に戻すの段も 1 つ）。
     /// 足した要素は id で選ぶ
     pub(super) fn apply_cat(&mut self, e: lensbench_gui_model::catalog::CatEdit) {
-        use lensbench_gui_model::{catalog::CatEdit, refocus::image_gap};
+        use lensbench_gui_model::{catalog::CatEdit, refocus::last_gap};
         // 足した・差し替えた機構部品
         let new_mech = match &e {
             CatEdit::Mech(_, name) => Some(name.clone()),
@@ -516,7 +516,7 @@ impl Core {
         let was = match waits {
             // 続けて足したときは、最初に足す前の間隔
             true => self.d.doc.gap_was,
-            false => image_gap(&self.d.doc.view()),
+            false => last_gap(&self.d.doc.view()),
         };
         let r = self.d.doc.target().ops(&e).and_then(|(ops, sel, locks)| {
             let v = self.d.doc.gui_view().locking(&locks);

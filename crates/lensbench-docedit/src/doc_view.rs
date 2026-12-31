@@ -392,6 +392,24 @@ impl DocView {
         }
     }
 
+    /// 像面までの間隔を変えるときに動かす、後ろの空気を持つ行: 像面にいちばん近い行（外した要素も。外した要素の置き場所を
+    /// 変えない）。後ろの空気が詰めて外した群の中にあって系に無い行と、外したミラー・合流で後ろに空気を置けない行は飛ばす。
+    /// ON の行より前へは戻らない
+    pub fn image_row(&self) -> Option<usize> {
+        let last_on = self.rows.iter().rposition(Row::on).unwrap_or(0);
+        (last_on..self.rows.len()).rev().find(|&k| {
+            let r = &self.rows[k];
+            let here = |a: &rows::Air| {
+                (r.after_parts.iter()).any(|p| matches!(&p.what, PartOf::Air(at) if *at == a.node))
+            };
+            let ends = matches!(
+                r.block,
+                Block::Mirror { back: true, .. } | Block::Join { .. }
+            );
+            r.air.as_ref().map_or(!ends, here)
+        })
+    }
+
     /// 前の絞りから最初の要素までの間隔（前の絞りが無ければ None）
     pub fn stop_gap(&self) -> Option<f64> {
         if !self.lead_stop {

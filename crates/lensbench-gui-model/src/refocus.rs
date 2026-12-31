@@ -1,5 +1,6 @@
 //! 像面を近軸の焦点（軸上の物点の近軸像）か、RMS スポットが最小の位置へ動かすところの決まり
 
+use crate::lens_data::Row;
 use lensbench_core::text::fmt_num;
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::fig_edit::END_GAP;
@@ -127,9 +128,18 @@ pub struct FocusPoint {
     efl: Option<f64>,
 }
 
-/// 並び v の、最後の要素から像面までの間隔（[`Refocus::moved`] の was）
-pub fn image_gap(v: &DocView) -> Option<f64> {
+/// 並び v の最後の要素（外した要素も）の後の間隔。最後に足した要素の前になる間隔で、[`Refocus::Added`] の was に使う
+pub fn last_gap(v: &DocView) -> Option<f64> {
     v.rows.last().map(|r| r.after)
+}
+
+/// 組んだ系の面の表 rows の、像面の前の面から像面までの間隔（光の進む向きに正）。選んで像面を動かすときの
+/// [`Refocus::moved`] の was に使う。外した要素の後の空気や、空気で残した長さも入る
+pub fn image_gap(rows: &[Row]) -> Option<f64> {
+    let last = rows.len().checked_sub(2)?;
+    let mirrors = (rows[..=last].iter()).filter(|r| r.material.eq_ignore_ascii_case("MIRROR"));
+    let t = rows[last].t;
+    Some(if mirrors.count() % 2 == 1 { -t } else { t })
 }
 
 /// 要素を足した続きで像面を動かす距離の上限（焦点距離の倍数。物体が焦点のすぐ近くにあると、像ははるか遠くになる）
