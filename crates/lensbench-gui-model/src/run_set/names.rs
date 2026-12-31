@@ -17,6 +17,8 @@ pub struct Sys {
     pub surfs: Vec<(String, String, bool)>,
     /// 面ごとの非球面の係数の数（XY 多項式の面はその項の数。候補は、決まった数と、それより多い分）。短ければ無いとみる
     pub terms: Vec<usize>,
+    /// 面の誤差のある面と、その大きさの変数の名前（`errsize` か `errscale`）
+    pub errs: std::collections::BTreeMap<usize, &'static str>,
     /// モデルガラス（nd・νd で書いた材料）の面
     pub models: BTreeSet<usize>,
     /// 玉・群の名前
@@ -220,6 +222,15 @@ pub fn param_desc(name: &str) -> String {
         "dn" => tr("index offset").into(),
         "disp" => tr("dispersion change").into(),
         "irr" => tr("Irregularity (µm)").into(),
+        "errsize" => tr("Size of the figure error").into(),
+        "errscale" => tr("Scale of the figure error").into(),
+        "errangle" => tr("Angle of the figure error").into(),
+        z if z
+            .strip_prefix("errz")
+            .is_some_and(|n| n.parse::<u16>().is_ok()) =>
+        {
+            trf("Added figure error Z{}", &[&&z[4..]])
+        }
         "semi" => tr("Semi-diameter").into(),
         "ignore" => tr("Ignore this surface").into(),
         "apmax" => tr("Aperture maximum radius").into(),
@@ -359,6 +370,9 @@ pub fn surf_kinds(sys: &Sys, j: usize, set: Set) -> Vec<String> {
     };
     if !cb {
         v.extend(coef_kinds(typ, sys.terms.get(j).copied().unwrap_or(0)));
+    }
+    if let (Some(size), Set::Any | Set::Var { combo: false }) = (sys.errs.get(&j), set) {
+        v.extend(strs(&[size, "errangle"]));
     }
     if matches!(set, Set::Tol) {
         v.push("irr".into());

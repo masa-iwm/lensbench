@@ -313,3 +313,183 @@ fn diffraction_values_overlay_the_surface_data() {
     );
     assert!(phase_nums(&json!({"typ": "Standard"})).is_empty());
 }
+
+/// 面のデータ d に、欄の変更 m を重ねた物
+fn figure_put(d: &Value, m: Map<String, Value>) -> Value {
+    let mut d = d.clone();
+    for (k, v) in &m {
+        overlay(&mut d, k, v);
+    }
+    d
+}
+
+/// 面の誤差の欄: 足した誤差は core が読める形で、大きさの決め方・単位・項の順を替えても矢高は変わらない
+#[test]
+fn figure_error_fields_keep_the_shape() {
+    use figure::{Basis, Item};
+    use lensbench_core::figure::{FigureError, SizeUnit};
+    let sag = |d: &Value| {
+        let e: FigureError = serde_json::from_value(d[figure::KEY].clone()).unwrap();
+        [[3.0, 1.0], [-2.0, 6.0]].map(|[x, y]| e.eval(x, y).0)
+    };
+    // 欄の値は 10 桁に丸める
+    let same =
+        |a: [f64; 2], b: [f64; 2]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-9 * b.abs());
+    let d = json!({"typ": "EvenAsph", "semi": 10.0, "figure_error": null});
+    assert!(figure::takes(&d) && figure::figure(&d).is_none());
+    assert!(!figure::takes(&json!({"typ": "CoordBrk"})));
+    let d = figure_put(&d, figure::with_terms(&d));
+    let f = figure::figure(&d).unwrap();
+    assert_eq!((f.on, f.basis, f.value), (true, Basis::Scale, 1.0));
+    assert_eq!((f.terms, f.fringe), (Some(16), true));
+    // 平らな誤差の大きさは決められない
+    assert!(figure::with_basis(&d, Basis::Pv).is_err());
+
+    let c = zern_with(&d["figure_error"]["zernike"], 4, 2e-4);
+    let d = figure_put(&d, figure::with_term(&d, "zern_coef", c));
+    let d = figure_put(&d, f.with_num(Item::Value, 1.5));
+    let at = sag(&d);
+    assert!(at[0].abs() > 1e-6, "{at:?}");
+    let pv = figure_put(&d, figure::with_basis(&d, Basis::Pv).unwrap());
+    let f = figure::figure(&pv).unwrap();
+    // Fringe の Z5（ρ² cos 2θ）の PV は係数の 2 倍
+    assert!((f.value - 0.6).abs() < 1e-3, "{f:?}");
+    assert!(same(sag(&pv), at), "{:?} {at:?}", sag(&pv));
+    let fringe = figure_put(&pv, figure::with_unit(&pv, SizeUnit::Fringe).unwrap());
+    let f = figure::figure(&fringe).unwrap();
+    assert!((f.value - 0.6 / 0.3164).abs() < 1e-2, "{f:?}");
+    assert!(same(sag(&fringe), at));
+    let order = figure_put(&fringe, figure::with_order(&fringe, false).unwrap());
+    assert!(same(sag(&order), at));
+    assert!(!figure::figure(&order).unwrap().fringe);
+    let back = figure_put(&order, figure::with_basis(&order, Basis::Scale).unwrap());
+    assert!(same(sag(&back), at));
+    assert!(back["figure_error"].get("size").is_none_or(Value::is_null));
+
+    // 項のほかに何も無ければ、項を外すと誤差ごと消える
+    let gone = figure_put(&back, figure::without(&back, "zernike"));
+    assert!(gone["figure_error"].is_null());
+    let bad = figure::with_basis(
+        &figure_put(
+            &back,
+            figure::figure(&back).unwrap().with_num(Item::Value, -1.0),
+        ),
+        Basis::Rms,
+    );
+    assert!(bad.is_err());
+}
+
+/// 測ったデータ（.DAT）を読む。項のある誤差には足し、読めないファイルは名前と理由
+#[test]
+fn measured_data_goes_into_the_figure_error() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/freeform");
+    let p = dir.join("lb_grid_nod_cubic.dat");
+    let d = json!({"typ": "Standard", "semi": 10.0, "figure_error": null});
+    let a = figure_put(&d, figure::read_grid(&d, &p).unwrap());
+    let f = figure::figure(&a).unwrap();
+    assert!(f.terms.is_none(), "{f:?}");
+    let t = f.grid.unwrap();
+    assert!(
+        t.starts_with("lb_grid_nod_cubic.dat (") && t.contains("points"),
+        "{t}"
+    );
+    let b = figure_put(&d, figure::with_terms(&d));
+    let b = figure_put(&b, figure::read_grid(&b, &p).unwrap());
+    let f = figure::figure(&b).unwrap();
+    assert!(f.terms.is_some() && f.grid.is_some());
+    let b = figure_put(&b, figure::without(&b, "grid"));
+    assert!(figure::figure(&b).is_some_and(|f| f.grid.is_none()));
+    let e = figure::read_grid(&d, &dir.join("no such.dat")).unwrap_err();
+    assert!(e.starts_with("no such.dat: "), "{e}");
+}
+
+/// 続けて来た誤差の変更は、後の変更が前の項目を全部書き直すときだけ前を捨てる（別の項目の変更は両方残る）
+#[test]
+fn only_the_same_part_of_a_figure_error_replaces() {
+    let act = |v: Value| Act::Data {
+        j: 1,
+        data: Map::from_iter([(figure::KEY.to_string(), v)]),
+    };
+    let angle = act(json!({"angle": 1.0}));
+    assert!(angle.replaced_by(&act(json!({"angle": 2.0}))));
+    assert!(angle.replaced_by(&act(Value::Null)));
+    assert!(!angle.replaced_by(&act(json!({"on": false}))));
+    let size = act(json!({"size": {"value": 1.0}}));
+    assert!(!size.replaced_by(&act(json!({"size": {"radius": 3.0}}))));
+    assert!(!act(Value::Null).replaced_by(&angle));
+}
+
+/// 選んだ何行かに広げる誤差の変更は、その値のある面だけに当てる（足すのは、誤差を足せる種類の面全部）
+#[test]
+fn figure_errors_spread_to_the_faces_that_take_them() {
+    use lensbench_gui_model::lens_data::{fan_out, FigureNums, Row};
+    let row = |typ: &str, err: Option<FigureNums>| Row {
+        typ: typ.into(),
+        err,
+        ..Row::default()
+    };
+    let nums = |size: Option<f64>| FigureNums {
+        on: true,
+        size,
+        scale: size.is_none().then_some(1.0),
+        angle: 0.0,
+    };
+    let rows = [
+        row("STANDARD", Some(nums(Some(1.0)))),
+        row("STANDARD", Some(nums(None))),
+        row("EVENASPH", None),
+        row("COORDBRK", None),
+    ];
+    let at = |data: Map<String, Value>| {
+        let out = fan_out(
+            vec![Act::Data { j: 0, data }],
+            0,
+            &[0, 1, 2, 3],
+            &|_, _| None,
+            &rows,
+        );
+        let v = match out.into_iter().next() {
+            Some(Act::Batch(v)) => v,
+            a => a.into_iter().collect(),
+        };
+        v.iter()
+            .map(|a| match a {
+                Act::Data { j, .. } => *j,
+                a => panic!("{a:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    let d = json!({"typ": "Standard", "semi": 5.0, "figure_error": null});
+    assert_eq!(at(figure::with_terms(&d)), [0, 1, 2]);
+    assert_eq!(at(figure::with_on(false)), [0, 1]);
+    assert_eq!(at(figure::removed()), [0, 1]);
+    let size = json!({"size": {"value": 2.0}});
+    assert_eq!(at(Map::from_iter([(figure::KEY.into(), size)])), [0]);
+}
+
+/// 大きさの決め方・単位の変更は、ほかの面には数を書かずに広げる（数は面ごとに違う）。数だけの変更はそのまま
+#[test]
+fn recasting_spreads_without_the_number_of_this_face() {
+    use figure::{Basis, SizeUnit};
+    let d = json!({ "figure_error": {
+        "zernike": {"fringe": true, "norm": 5.0, "coef": [0.0, 0.0, 0.0, 1e-3], "extrapolate": true, "dx": 0.0, "dy": 0.0},
+        "size": {"measure": "pv", "value": 1.0, "unit": "um", "radius": 4.0},
+    }});
+    let other = |m: Map<String, Value>| figure::for_others(&m)[figure::KEY].clone();
+    let unit = figure::with_unit(&d, SizeUnit::Wave).unwrap();
+    assert!(unit[figure::KEY]["size"]["value"].is_number());
+    assert_eq!(
+        other(unit),
+        json!({"size": {"unit": "wave", "wavelength": 0.6328}})
+    );
+    let rms = other(figure::with_basis(&d, Basis::Rms).unwrap());
+    assert_eq!(
+        rms,
+        json!({"size": {"measure": "rms", "unit": "um", "wavelength": null}})
+    );
+    let scale = other(figure::with_basis(&d, Basis::Scale).unwrap());
+    assert_eq!(scale, json!({"size": null}));
+    for v in [json!({"size": {"value": 2.0}}), json!({"scale": 2.0})] {
+        assert_eq!(other(Map::from_iter([(figure::KEY.into(), v.clone())])), v);
+    }
+}

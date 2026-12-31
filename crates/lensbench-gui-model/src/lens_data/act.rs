@@ -3,6 +3,8 @@
 use lensbench_docedit::elem::MODEL_NUMS;
 use serde_json::{json, Map, Value};
 
+use crate::surf_fields::figure;
+
 use super::{
     glass_name, mat_nums, par_fields, par_value, type_off, with_mat_num, Col, GlassChoice, MatKind,
     Row,
@@ -23,7 +25,11 @@ impl Act {
     pub fn replaced_by(&self, b: &Act) -> bool {
         match (self, b) {
             (Act::Data { j, data }, Act::Data { j: k, data: new }) => {
-                j == k && data.keys().eq(new.keys())
+                let same = |(k, x): (&String, &Value)| match k.as_str() {
+                    figure::KEY => new.get(k).is_some_and(|y| figure::covers(y, x)),
+                    _ => new.contains_key(k),
+                };
+                j == k && data.len() == new.len() && data.iter().all(same)
             }
             (Act::Batch(a), Act::Batch(b)) => {
                 a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.replaced_by(y))
@@ -291,12 +297,13 @@ pub fn material_acts(
 }
 
 /// 今の行 j の面の値の変更を、選んだ行 sel（j を含む 2 行以上のとき）の全部に広げて 1 つの操作に。変えられない
-/// 行（ro が理由を返す行。Fields・Data は曲率半径の列で見る）は飛ばす。ほかの操作はそのまま
+/// 行（ro が理由を返す行。Fields・Data は曲率半径の列で見る）と、面の誤差の値の合わない行は飛ばす。ほかの操作はそのまま
 pub fn fan_out(
     acts: Vec<Act>,
     j: usize,
     sel: &[usize],
     ro: &dyn Fn(usize, Col) -> Option<String>,
+    rows: &[Row],
 ) -> Vec<Act> {
     if sel.len() < 2 || !sel.contains(&j) {
         return acts;
@@ -324,12 +331,14 @@ pub fn fan_out(
                 }));
             }
             Act::Data { j: aj, data } if aj == j => {
+                let others = figure::for_others(&data);
                 out.extend(
                     sel.iter()
                         .filter(|&&k| ro(k, Col::R).is_none())
+                        .filter(|&&k| k == j || rows.get(k).is_none_or(|r| figure::fits(r, &data)))
                         .map(|&k| Act::Data {
                             j: k,
-                            data: data.clone(),
+                            data: if k == j { &data } else { &others }.clone(),
                         }),
                 );
             }

@@ -775,3 +775,55 @@ fn biconic_goes_to_the_rows() {
             .all(|k| !more.contains_key(*k)));
     }
 }
+
+/// 面の誤差は、自作の玉なら面の行に、品なら上書きに書く。どちらも一部だけの変更を今の誤差に重ね、反転した玉でも同じ系になる。
+/// 上書きは、ファイルでは 1 つの面に 1 つの `figure_error` にまとまる（大きさだけの上書きは、系を組むとき読めない）
+#[test]
+fn figure_errors_take_partial_changes() {
+    let mut turned = lens();
+    turned.set_reversed(true);
+    let whole = json!({
+        "zernike": {"fringe": true, "norm": 10.0, "coef": [0.0, 1e-3, 0.0, 2e-3], "extrapolate": true,
+            "dx": 0.5, "dy": 0.0},
+        "grid": null, "added": null, "size": null, "scale": 1.0, "angle": 0.0, "on": true
+    });
+    let coef = json!([0.0, 1e-3, 0.0, 3e-3]);
+    let parts = [
+        whole,
+        json!({"size": {"measure": "pv", "value": 0.5, "unit": "um"}, "scale": null}),
+        json!({"size": {"value": 0.25}}),
+        json!({"angle": 30.0}),
+        json!({"zernike": {"coef": coef}}),
+        json!({"on": false}),
+        json!({"on": true}),
+    ];
+    for (base, row) in [(lens(), 0), (turned, 1)] {
+        let (mut a, mut b) = (base.clone(), base.clone());
+        for v in &parts {
+            a.write_face(0, "figure_error", v.clone()).unwrap();
+            b.set_edit(0, "figure_error", v.clone());
+            assert_eq!(built(&a), built(&b), "{row} {v}");
+        }
+        assert!(built(&a).contains("FigureError"), "{}", built(&a));
+        assert!(a.edits().is_empty(), "{:?}", a.edits());
+        let e = &a.lens_rows()[row].more["figure_error"];
+        assert_eq!(e["size"]["value"], 0.25, "{e}");
+        assert!(e.get("scale").is_none(), "{e}");
+        let file = serde_json::to_value(&b).unwrap();
+        let l = file["surface_edits"].as_array().unwrap();
+        assert_eq!(l.len(), 1, "{file}");
+        let set = l[0]["set"].as_object().unwrap();
+        assert_eq!(set.keys().collect::<Vec<_>>(), ["figure_error"], "{file}");
+        // 倍率に替えると大きさは消え、外すと何も残らない
+        for p in [&mut a, &mut b] {
+            let v = json!({"size": null, "scale": 2.0});
+            p.write_face(0, "figure_error", v).unwrap();
+        }
+        assert_eq!(built(&a), built(&b), "{row}");
+        a.write_face(0, "figure_error", Value::Null).unwrap();
+        assert!(!a.lens_rows()[row].more.contains_key("figure_error"));
+        assert_eq!(built(&a), built(&base));
+        b.set_edit(0, "figure_error", Value::Null);
+        assert_eq!(built(&b), built(&base));
+    }
+}

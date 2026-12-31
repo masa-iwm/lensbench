@@ -61,6 +61,12 @@ pub fn doc_sys(
                 _ => r.asph.len(),
             })
             .collect(),
+        errs: (rows.iter().enumerate())
+            .filter_map(|(j, r)| {
+                let sized = r.err.as_ref()?.size.is_some();
+                Some((j, if sized { "errsize" } else { "errscale" }))
+            })
+            .collect(),
         models: (rows.iter().enumerate())
             .filter(|(_, r)| MatKind::of(&r.material) == MatKind::Model)
             .map(|(j, _)| j)

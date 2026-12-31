@@ -127,6 +127,9 @@ impl SysFaces {
         if model && MatKind::of(&rows.get(j)?.material) != MatKind::Model {
             return Some(tr("Only a material written as nd and νd has this value").into());
         }
+        if field.starts_with("err_") && face_value(rows.get(j)?, field).is_none() {
+            return Some(tr("This surface has no such figure error value (add the error in the properties of the surface)").into());
+        }
         if let (Item::Face(f), true) = (it, model || matches!(field, "t" | "material")) {
             if self.turned.contains(&f.id) {
                 return Some(tr("The thickness and material of this lens can't be changed while the beam turns back inside it (change the lens itself)").into());

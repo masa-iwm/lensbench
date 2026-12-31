@@ -12,6 +12,18 @@ fn same(a: Option<&Value>, b: Option<&Value>) -> bool {
     }
 }
 
+/// 値から null の項目を除き、数を小数にそろえたもの（面の誤差は、書いていない項目と null が同じ）
+fn plain(v: &Value) -> Value {
+    match v {
+        Value::Number(n) => serde_json::json!(n.as_f64()),
+        Value::Array(a) => a.iter().map(plain).collect(),
+        Value::Object(o) => (o.iter().filter(|(_, x)| !x.is_null()))
+            .map(|(k, x)| (k.clone(), plain(x)))
+            .collect(),
+        v => v.clone(),
+    }
+}
+
 /// ブロックの形の面の上書きの並びを、要素の上書き（面・名前・値）に開く
 fn items_of(list: &Value) -> Vec<SurfEdit> {
     list.as_array()
@@ -65,7 +77,11 @@ pub(crate) fn owns_face(
     own.is_some() && {
         let b = lensbench_project::doc_ops::find_block(&p.blocks, id);
         let base = b.map(|b| b.edits()).unwrap_or_default();
-        !same(own, find(&base, surface, field))
+        let base = find(&base, surface, field);
+        match field == crate::face_items::FIGURE {
+            true => own.map(plain) != base.map(plain),
+            false => !same(own, base),
+        }
     }
 }
 
@@ -88,6 +104,10 @@ pub fn state_changes_shape(
         "k" | "conic" => owns("k") || owns("conic") || owns("shape"),
         "t" => owns("t"),
         "nd" | "vd" | "dpgf" => owns(kind) || owns("material"),
+        "errsize" => owns("err_size") || owns("figure_error"),
+        "errscale" => owns("err_scale") || owns("figure_error"),
+        "errangle" => owns("err_angle") || owns("figure_error"),
+        k if k.starts_with("errz") => owns("figure_error"),
         _ => (["asph", "shape", "toroid"].into_iter())
             .chain(ZERN_FIELDS)
             .chain(["bic_free", "bic_cx", "bic_kx", "xy_norm", "xy_coef"])
@@ -117,17 +137,39 @@ pub(crate) fn drop_kind_ops(
     surface: impl Fn(&lensbench_project::State) -> usize,
     ty: &Value,
 ) -> Vec<lensbench_project::doc_ops::DocOp> {
+    drop_ops(p, id, surface, "type", |f| {
+        super::write_face::dropped_by_type(ty, f)
+    })
+}
+
+/// 要素 id の面の基本の面の誤差に、上書き v（書いた項目だけ）を書くとき、状態の並びから、要らなくなった値を外す操作
+/// （[`drop_kind_ops`] と同じ。自分の誤差を持つ状態はそのまま）
+pub(crate) fn drop_figure_ops(
+    p: &lensbench_project::Project,
+    id: &str,
+    surface: impl Fn(&lensbench_project::State) -> usize,
+    v: &Value,
+) -> Vec<lensbench_project::doc_ops::DocOp> {
+    use crate::face_items::FIGURE;
+    let gone = |f: &str| super::write_face::replaced_by(FIGURE, v, f);
+    drop_ops(p, id, surface, FIGURE, gone)
+}
+
+/// 要素 id の面の値を、状態の並びから外す操作: 値 own を自分で持つ状態のほかで、gone の値（own を除く）
+fn drop_ops(
+    p: &lensbench_project::Project,
+    id: &str,
+    surface: impl Fn(&lensbench_project::State) -> usize,
+    own: &str,
+    gone: impl Fn(&str) -> bool,
+) -> Vec<lensbench_project::doc_ops::DocOp> {
     (p.states.iter())
         .filter_map(|s| {
             let surface = surface(s);
-            if owns_face(p, &s.name, id, surface, "type") {
+            if owns_face(p, &s.name, id, surface, own) {
                 return None;
             }
-            let old = |e: &SurfEdit| {
-                e.surface == surface
-                    && e.field != "type"
-                    && super::write_face::dropped_by_type(ty, &e.field)
-            };
+            let old = |e: &SurfEdit| e.surface == surface && e.field != own && gone(&e.field);
             let mut list = items_of(s.set.get(id)?.get("surface_edits")?);
             let n = list.len();
             list.retain(|e| !old(e));
@@ -166,19 +208,11 @@ pub fn state_face_ops(
         (None, None) => return Some(Vec::new()),
     };
     // 基本の値に戻すときは、その欄だけを戻す
-    let gone = |old: &str| match &value {
-        Some(v) => super::write_face::replaced_by(field, v, old),
-        None => old == field,
-    };
-    list.retain(|e| !(e.surface == surface && gone(&e.field)));
     match value {
-        Some(value) => list.push(SurfEdit {
-            surface,
-            field: field.into(),
-            value,
-        }),
+        Some(value) => super::write_face::put_item(&mut list, surface, field, value),
         // 材料を戻すときは、基本がモデルガラスの数だけを変えていればその数も
         None => {
+            list.retain(|e| !(e.surface == surface && e.field == field));
             let back = |e: &&SurfEdit| {
                 e.surface == surface && super::write_face::replaced(field, &e.field)
             };

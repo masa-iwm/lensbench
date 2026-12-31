@@ -216,6 +216,11 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::solves::solve_kind_parse", "決まり"),
     ("lensbench_core::solves::SOLVE_KINDS", "決まり"),
     ("lensbench_core::freeform::ZernSag", "型"),
+    // 面の誤差の欄: 大きさの決め方・単位を替えたときの換算と、測ったデータのファイルの読み込み
+    ("lensbench_core::figure::FigureError", "型"),
+    ("lensbench_core::figure::Measure", "型"),
+    ("lensbench_core::figure::SizeUnit", "型"),
+    ("lensbench_core::freeform::GridSag", "型"),
     ("lensbench_core::biconic::XyPoly", "型"),
     ("lensbench_core::biconic::MAX_TERMS", "決まり"),
     ("lensbench_core::biconic::term_index", "決まり"),

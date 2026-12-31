@@ -775,3 +775,408 @@ fn a_surface_with_a_phase_changes_to_a_shape() {
         assert_eq!(name(&faces(&q, None)[1]), to);
     }
 }
+
+/// 面の誤差の、状態が自分の値を持つ項目はその状態に、ほかの項目は基本に書く（同じ `figure_error` の中でも項目ごと）。状態が持つ
+/// 誤差を基本で外しても、系は組める
+#[test]
+fn parts_of_a_figure_error_go_where_they_are_owned() {
+    let e = json!({
+        "zernike": {"fringe": true, "norm": 9.0, "coef": [0.0, 0.0, 0.0, 1e-3], "extrapolate": true,
+            "dx": 0.0, "dy": 0.0},
+        "grid": null, "added": null, "size": null, "scale": 1.0, "angle": 0.0, "on": true
+    });
+    let p = write(&doc(false, json!({})), None, 1, "figure_error", e);
+    let ops = state_face_ops(&p, "fwd", "K", 1, "err_on", Some(json!(false))).unwrap();
+    let p = doc_ops::apply(&p, &ops).unwrap();
+    let on = |p: &Project, st, i: usize| {
+        let f = faces(p, st)[i].figure_error.clone();
+        f.map(|e| (e.on(), e.scale(), e.angle()))
+    };
+    assert_eq!(on(&p, None, 1), Some((true, 1.0, 0.0)));
+    assert_eq!(on(&p, Some("fwd"), 1), Some((false, 1.0, 0.0)));
+    // 一度に来た項目も分けて書く
+    let q = write(
+        &p,
+        Some("fwd"),
+        1,
+        "figure_error",
+        json!({"on": true, "scale": 3.0, "angle": 20.0}),
+    );
+    assert_eq!(on(&q, Some("fwd"), 1), Some((true, 3.0, 20.0)));
+    assert_eq!(on(&q, None, 1), Some((true, 3.0, 20.0)));
+    let q = write(&p, None, 1, "figure_error", json!({"scale": 2.0}));
+    assert_eq!(on(&q, Some("fwd"), 1), Some((false, 2.0, 0.0)));
+    let q = write(&p, None, 1, "figure_error", Value::Null);
+    assert_eq!((on(&q, None, 1), on(&q, Some("fwd"), 1)), (None, None));
+}
+
+/// 状態だけにある面の誤差（上書き）の一部を変えても、ほかの項目は残る
+#[test]
+fn a_figure_error_of_a_state_keeps_its_other_parts() {
+    let e = json!({ "zernike": {"fringe": true, "norm": 9.0, "coef": [0.0, 0.0, 0.0, 1e-3],
+        "extrapolate": true, "dx": 0.0, "dy": 0.0} });
+    let mut v = serde_json::to_value(doc(false, json!({}))).unwrap();
+    v["states"][0]["set"] =
+        json!({ "K": { "surface_edits": [{ "surface": 1, "set": { "figure_error": e } }] } });
+    let mut p = Project::from_json(&v.to_string()).unwrap();
+    for part in [
+        json!({"zernike": {"dx": 0.5}}),
+        json!({"size": {"measure": "rms", "value": 2.0, "unit": "um"}}),
+        json!({"size": {"unit": "wave", "wavelength": 0.5}}),
+    ] {
+        p = write(&p, Some("fwd"), 1, "figure_error", part);
+    }
+    assert!(faces(&p, None)[1].figure_error.is_none());
+    let e = faces(&p, Some("fwd"))[1].figure_error.clone().unwrap();
+    let z = e.zern().unwrap();
+    assert_eq!((z.coef[3], z.dx), (1e-3, 0.5));
+    let s = e.size().unwrap();
+    // 数を書かずに単位だけを替えると、大きさは 2 µm のまま
+    assert_eq!((s.value, s.wavelength), (4.0, Some(0.5)));
+}
+
+/// 品や読んだファイルの面の誤差は上書きに持ち、状態の並びは基本の写しから始まる。状態で変えた項目だけが残り、ほかは基本に付いて行く。
+/// 基本で誤差を外せば、状態からも消える（大きさの無い読めない誤差が残っていた）
+#[test]
+fn states_follow_the_other_parts_of_an_overridden_figure_error() {
+    let e = json!({
+        "zernike": {"fringe": true, "norm": 9.0, "coef": [0.0, 0.0, 0.0, 1e-3], "extrapolate": true,
+            "dx": 0.0, "dy": 0.0},
+        "grid": null, "added": null, "angle": 0.0, "on": true, "scale": null,
+        "size": {"measure": "pv", "value": 1.0, "unit": "um", "wavelength": null, "radius": null}
+    });
+    let edits = json!([{ "surface": 1, "set": { "figure_error": e } }]);
+    let p = doc(false, json!({ "surface_edits": edits }));
+    let ops = state_face_ops(&p, "fwd", "K", 1, "err_on", Some(json!(false))).unwrap();
+    let p = doc_ops::apply(&p, &ops).unwrap();
+    let at = |p: &Project, st| faces(p, st)[1].figure_error.clone();
+    let set = |v: Value| write(&p, None, 1, "figure_error", v);
+
+    let q = set(json!({"size": {"value": 3.0}, "angle": 10.0, "zernike": {"dx": 0.5}}));
+    let (a, b) = (at(&q, None).unwrap(), at(&q, Some("fwd")).unwrap());
+    assert!(a.on() && !b.on());
+    assert_eq!((b.size(), b.angle()), (a.size(), 10.0));
+    assert_eq!(b.zern(), a.zern());
+    // 大きさから倍率へ
+    let q = set(json!({"size": null, "scale": 2.0}));
+    let b = at(&q, Some("fwd")).unwrap();
+    assert!(!b.on() && b.size().is_none() && b.scale() == 2.0);
+
+    let q = set(Value::Null);
+    assert!(at(&q, None).is_none() && at(&q, Some("fwd")).is_none());
+    let v = serde_json::to_value(&q).unwrap();
+    assert!(!v["states"].to_string().contains("figure_error"), "{v}");
+}
+
+/// 面 1 に PV 1.0 µm の誤差があり、状態 at が own（面の誤差の値の名前と値）を持つ文書。over なら誤差は上書きに
+fn sized(over: bool, at: &str, own: (&str, Value)) -> Project {
+    let e = json!({
+        "zernike": {"fringe": true, "norm": 9.0, "coef": [0.0, 0.0, 0.0, 1e-3], "extrapolate": true,
+            "dx": 0.0, "dy": 0.0},
+        "size": {"measure": "pv", "value": 1.0, "unit": "um"}
+    });
+    let p = match over {
+        true => {
+            let edits = json!([{ "surface": 1, "set": { "figure_error": e } }]);
+            doc(false, json!({ "surface_edits": edits }))
+        }
+        false => write(&doc(false, json!({})), None, 1, "figure_error", e),
+    };
+    let ops = state_face_ops(&p, at, "K", 1, own.0, Some(own.1)).unwrap();
+    doc_ops::apply(&p, &ops).unwrap()
+}
+
+/// 基本と 2 つの状態の、面 1 の誤差の中身に掛ける数
+fn gains(p: &Project) -> Vec<f64> {
+    [None, Some("fwd"), Some("back")]
+        .map(|st| faces(p, st)[1].figure_error.as_ref().unwrap().gain())
+        .to_vec()
+}
+
+fn assert_close(a: &[f64], b: &[f64], what: &str) {
+    let near = |(a, b): (&f64, &f64)| (a - b).abs() <= 1e-8 * b.abs();
+    assert!(a.iter().zip(b).all(near), "{what}: {a:?} {b:?}");
+}
+
+/// 大きさの決め方・単位を替えても、基本・状態の誤差の大きさは変わらない。誤差が面の行にあっても上書きにあっても、状態が大きさを
+/// 持っても倍率を持っても、どの状態を見ながらでも、数を書いても書かなくても
+#[test]
+fn recasting_a_figure_error_keeps_its_size_in_every_state() {
+    let steps = [
+        json!({"unit": "wave", "wavelength": 0.5}),
+        json!({"measure": "rms"}),
+        json!({"measure": "pv", "unit": "fringe", "wavelength": 0.6328}),
+        Value::Null,
+        json!({"measure": "rms", "unit": "um"}),
+        Value::Null,
+        json!({"measure": "pv", "unit": "um"}),
+    ];
+    // 0.5 µm は波長 0.5 µm の波にすると 1.0 で、基本の前の数と同じになる。最後は、状態が自分の項を持つ
+    let owns = [
+        ("err_size", json!(0.5)),
+        ("err_size", json!(2.0)),
+        ("err_size", json!(0.0)),
+        ("err_scale", json!(0.2)),
+        (
+            "figure_error",
+            json!({"zernike": {"coef": [0.0, 0.0, 0.0, 0.0, 2e-3]}}),
+        ),
+    ];
+    for i in 0..owns.len() * 2 * 2 * 3 * 2 {
+        let (own, i) = (&owns[i % owns.len()], i / owns.len());
+        let (over, i) = (i % 2 == 0, i / 2);
+        let (at, i) = (["fwd", "back"][i % 2], i / 2);
+        let (seen, numbers) = ([None, Some("fwd"), Some("back")][i % 3], i / 3 == 0);
+        let mut p = sized(over, at, own.clone());
+        let was = gains(&p);
+        for size in &steps {
+            let e = faces(&p, seen)[1].figure_error.clone().unwrap();
+            // 倍率の誤差には単位の欄が無い
+            if e.size().is_none() && size.get("measure").is_none() {
+                continue;
+            }
+            let mut v = json!({ "size": size });
+            if numbers {
+                // GUI は、見ている面の大きさを新しい決め方で書く
+                let x = lensbench_docedit::face_error::number_in(&e, &full(&e, size)).unwrap();
+                match size.is_null() {
+                    true => v["scale"] = json!(x),
+                    false => v["size"]["value"] = json!(x),
+                }
+            }
+            p = write(&p, seen, 1, "figure_error", v);
+            let what = format!("{over} {at} {own:?} {seen:?} {numbers} {size}");
+            assert_close(&gains(&p), &was, &what);
+        }
+    }
+}
+
+/// 誤差 e の大きさの決め方に size を重ねた値
+fn full(e: &lensbench_core::figure::FigureError, size: &Value) -> Value {
+    let mut v = serde_json::to_value(e).unwrap();
+    match size.as_object() {
+        None => v["size"] = Value::Null,
+        Some(s) => {
+            for (k, x) in s {
+                v["size"][k] = x.clone();
+            }
+        }
+    }
+    v
+}
+
+/// 測った波長を替えると、波・縞で書いた数はそのままで、基本も状態も同じ比で変わる
+#[test]
+fn a_new_test_wavelength_keeps_the_numbers() {
+    for over in [false, true] {
+        let p = sized(over, "fwd", ("err_size", json!(0.5)));
+        let p = write(
+            &p,
+            None,
+            1,
+            "figure_error",
+            json!({"size": {"unit": "wave", "wavelength": 0.5}}),
+        );
+        let was = gains(&p);
+        let q = write(
+            &p,
+            None,
+            1,
+            "figure_error",
+            json!({"size": {"wavelength": 0.6}}),
+        );
+        let want: Vec<f64> = was.iter().map(|g| g * 1.2).collect();
+        assert_close(&gains(&q), &want, "wavelength");
+    }
+}
+
+/// 状態の大きさを換算できなければ、理由を出して断る
+#[test]
+fn a_size_of_a_state_that_cannot_be_converted_is_refused() {
+    let p = write(
+        &sized(false, "fwd", ("err_size", json!(0.5))),
+        None,
+        1,
+        "figure_error",
+        json!({"size": null}),
+    );
+    let ops = state_face_ops(&p, "fwd", "K", 1, "err_scale", Some(json!(-0.1))).unwrap();
+    let p = doc_ops::apply(&p, &ops).unwrap();
+    let w = FaceWrite::Face {
+        k: 0,
+        rel: 1,
+        key: "figure_error".into(),
+        value: json!({"size": {"measure": "pv", "unit": "um"}}),
+    };
+    let r = face_ops(&p, &["K".to_string()], None, &[w]).unwrap();
+    assert!(r.unwrap_err().contains("fwd"));
+}
+
+/// 回折格子・Binary 1 などの面に足した面の誤差は、どの向きの状態で見て書いても、中身のその面に付く（反対向きの状態では、y 軸の
+/// まわりに 180° 回した形）。種類を後から替えても残る
+#[test]
+fn a_figure_error_stays_on_a_diffractive_face_in_a_turned_state() {
+    let e = json!({
+        "zernike": {"fringe": true, "norm": 9.0, "coef": [0.0, 1e-3, 5e-4, 2e-3, 7e-4], "extrapolate": true,
+            "dx": 0.3, "dy": 0.0},
+        "size": {"measure": "pv", "value": 2.0, "unit": "um"}, "angle": 20.0
+    });
+    for i in 0..2 * 3 * N * 4 * 2 {
+        let (reversed, i) = (i % 2 == 1, i / 2);
+        let (seen, i) = ([None, Some("fwd"), Some("back")][i % 3], i / 3);
+        let (rel, i) = (i % N, i / N);
+        let to = ["DGRATING", "BINARY_1", "SZERNSAG", "EVENASPH"][i % 4];
+        let why = format!("reversed {reversed} {seen:?} 面 {rel} {to} {}", i / 4);
+        let mut steps = [("type", json!(to)), ("figure_error", e.clone())];
+        if i / 4 == 1 {
+            steps.reverse();
+        }
+        let mut p = doc(reversed, json!({}));
+        for (key, v) in steps {
+            p = write(&p, seen, rel, key, v);
+        }
+        let unit = json!({"size": {"measure": "rms", "unit": "wave", "wavelength": 0.5}});
+        let q = write(&p, seen, rel, "figure_error", unit);
+        for p in [&p, &q] {
+            let v = serde_json::to_value(p).unwrap();
+            assert!(v["blocks"][2].get("surface_edits").is_none(), "{why}");
+            let other = (seen != Some("back")).then_some("back");
+            let (a, b) = (faces(p, seen), faces(p, other));
+            for i in 0..N {
+                let (x, y) = (&a[i].figure_error, &b[N - 1 - i].figure_error);
+                assert_eq!(
+                    (x.is_some(), y.is_some()),
+                    (i == rel, i == rel),
+                    "{why}: {i}"
+                );
+                let (Some(x), Some(y)) = (x, y) else { continue };
+                let (u, v) = (x.eval(1.5, 2.0).0, y.eval(-1.5, 2.0).0);
+                assert!(u != 0.0 && (u + v).abs() < 1e-12, "{why}: {u} {v}");
+                assert!((x.angle() - 20.0).abs() < 1e-12, "{why}");
+            }
+        }
+        let at = |p: &Project| faces(p, seen)[rel].figure_error.clone().unwrap();
+        let (u, v) = (at(&p).eval(1.5, 2.0).0, at(&q).eval(1.5, 2.0).0);
+        assert!((u - v).abs() < 1e-9 * u.abs(), "{why}: {u} {v}");
+    }
+}
+
+/// 面・向き・誤差の持ち方・状態の値・見る状態・新しい決め方を乱数で選んで続けて替えても、基本と 2 つの状態の、誤差のある面・大きさ・
+/// 効くか・角度は変わらず、断られない（反対向きの状態を見て替えると、基本の別の面を見て基本の大きさが変わっていた）
+#[test]
+fn recasting_in_any_order_keeps_every_figure_error() {
+    use lensbench_docedit::face_error::number_in;
+    let mut s: u64 = 12345;
+    let mut rnd = |n: usize| {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        ((s >> 11) % n as u64) as usize
+    };
+    const SEEN: [Option<&str>; 3] = [None, Some("fwd"), Some("back")];
+    // 誤差のある面の番号と、その誤差
+    let at = |p: &Project, st| {
+        let f = faces(p, st);
+        let i = f.iter().position(|f| f.figure_error.is_some()).unwrap();
+        (i, f[i].figure_error.clone().unwrap())
+    };
+    for case in 0..200 {
+        let (reversed, over, sized, rel) = (rnd(2) == 1, rnd(2) == 1, rnd(2) == 1, rnd(N));
+        let mut e = json!({
+            "zernike": {"fringe": true, "norm": 9.0, "coef": [0.0, 2e-4, 0.0, 1e-3, 3e-4], "extrapolate": true,
+                "dx": 0.3, "dy": 0.0},
+            "angle": 10.0
+        });
+        let num = match sized {
+            true => {
+                e["size"] = json!({"measure": "pv", "value": 1.0, "unit": "um"});
+                "err_size"
+            }
+            false => {
+                e["scale"] = json!(0.7);
+                "err_scale"
+            }
+        };
+        let mut p = match over {
+            true => {
+                let edits = json!([{ "surface": rel, "set": { "figure_error": e } }]);
+                doc(reversed, json!({ "surface_edits": edits }))
+            }
+            false => write(&doc(reversed, json!({})), None, rel, "figure_error", e),
+        };
+        for st in ["fwd", "back"] {
+            let (f, v) = match rnd(4) {
+                0 => continue,
+                1 => ("err_on", json!(false)),
+                2 => (num, json!(0.5)),
+                _ => (num, json!(0.31)),
+            };
+            let ops = state_face_ops(&p, st, "K", at(&p, Some(st)).0, f, Some(v)).unwrap();
+            p = doc_ops::apply(&p, &ops).unwrap();
+        }
+        let all = |p: &Project| {
+            SEEN.map(|st| {
+                let (i, e) = at(p, st);
+                (i, e.on(), e.angle(), e.gain())
+            })
+        };
+        let was = all(&p);
+        let mut log = vec![format!("{case}: {reversed} {over} {sized} {rel}")];
+        for _ in 0..5 {
+            let seen = SEEN[rnd(3)];
+            let (i, e) = at(&p, seen);
+            let v = match rnd(4) {
+                0 => {
+                    let scale = json!({ "size": null });
+                    json!({ "size": null, "scale": number_in(&e, &scale).unwrap() })
+                }
+                k => {
+                    let m = if k == 1 { "rms" } else { "pv" };
+                    let unit = ["um", "wave", "fringe"][rnd(3)];
+                    let mut v = json!({ "size": { "measure": m, "unit": unit, "wavelength": 0.6328, "radius": null } });
+                    v["size"]["value"] = json!(number_in(&e, &v).unwrap());
+                    v
+                }
+            };
+            log.push(format!("{seen:?} {i} {v}"));
+            let w = FaceWrite::Face {
+                k: 0,
+                rel: i,
+                key: "figure_error".into(),
+                value: v,
+            };
+            let ops = face_ops(&p, &["K".to_string()], seen, &[w]).unwrap();
+            p = doc_ops::apply(&p, &ops.unwrap_or_else(|e| panic!("{e} {log:?}"))).unwrap();
+            for (a, b) in all(&p).iter().zip(&was) {
+                assert_eq!((a.0, a.1, a.2), (b.0, b.1, b.2), "{log:?}");
+                assert!((a.3 - b.3).abs() < 1e-7 * b.3.abs(), "{a:?} {b:?} {log:?}");
+            }
+        }
+    }
+}
+
+/// 反対向きの状態を見ながら、倍率から PV へ、PV から倍率へ替えても、基本の大きさは変わらない（誤差は面 0 の行）
+#[test]
+fn recasting_in_a_turned_state_reads_the_base_at_its_own_face() {
+    let e = json!({
+        "zernike": {"fringe": true, "norm": 9.0, "coef": [0.0, 0.0, 0.0, 1e-3], "extrapolate": true,
+            "dx": 0.0, "dy": 0.0},
+        "scale": 0.7
+    });
+    let p = write(&doc(false, json!({})), None, 0, "figure_error", e);
+    let ops = state_face_ops(&p, "back", "K", N - 1, "err_scale", Some(json!(0.31))).unwrap();
+    let mut p = doc_ops::apply(&p, &ops).unwrap();
+    for v in [
+        json!({"size": {"measure": "pv", "unit": "um"}}),
+        json!({"size": null}),
+    ] {
+        p = write(&p, Some("back"), N - 1, "figure_error", v.clone());
+        let gain = |st, i: usize| faces(&p, st)[i].figure_error.as_ref().unwrap().gain();
+        let got = [
+            gain(None, 0),
+            gain(Some("fwd"), 0),
+            gain(Some("back"), N - 1),
+        ];
+        assert_close(&got, &[0.7, 0.7, 0.31], &v.to_string());
+    }
+}

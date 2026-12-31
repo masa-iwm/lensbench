@@ -9,6 +9,37 @@ pub const PORTS: [&str; 3] = ["B", "C", "D"];
 /// surface_edits の coordbrk）
 pub const CB_FIELD: &str = "cb:";
 
+/// 面の誤差の値の名前。効くか・大きさ・倍率・角度は `err_` の名前の別の値で、これはその残り（項・格子・大きさの測り方）
+pub const FIGURE: &str = "figure_error";
+
+/// 値の名前 field が面の誤差のものか
+pub fn is_figure(field: &str) -> bool {
+    field == FIGURE || field.starts_with("err_")
+}
+
+/// 面の上書き edits の、同じ面の面の誤差の値を 1 つの [`FIGURE`] にまとめたもの（場所は最初の値の所）。大きさの値と測り方の
+/// ように、片方だけでは読めない組があるので、ファイルにも中身にもまとめて書く
+pub(crate) fn join_figure(edits: &[crate::elem::SurfEdit]) -> Vec<crate::elem::SurfEdit> {
+    use lensbench_project::surface_edit::{figure_joined, figure_value};
+    let mut out: Vec<crate::elem::SurfEdit> = Vec::new();
+    for e in edits {
+        let Some(new) = figure_value(&e.field, &e.value) else {
+            out.push(e.clone());
+            continue;
+        };
+        let same = |x: &&mut crate::elem::SurfEdit| x.surface == e.surface && x.field == FIGURE;
+        match out.iter_mut().find(same) {
+            Some(x) => x.value = figure_joined(&x.value, &new),
+            None => out.push(crate::elem::SurfEdit {
+                surface: e.surface,
+                field: FIGURE.into(),
+                value: new,
+            }),
+        }
+    }
+    out
+}
+
 /// プロジェクトの surface_edits の 1 つ e を、要素の上書き（面、名前、値）に。名前は系の面の値の名前で、座標ブレークなら
 /// 頭に [`CB_FIELD`]。半径（`semi`・`mech`）は数か "auto" のまま 1 つの名前
 pub fn edit_items(e: &Value) -> Result<Vec<(usize, String, Value)>, String> {
@@ -53,6 +84,11 @@ pub(crate) fn set_items(
         }
         let one: serde_json::Map<String, Value> = [(k.clone(), v.clone())].into_iter().collect();
         for (f, x) in lensbench_project::surface_edit::set_to_fields(&one, cb, 1.0, 1.0)? {
+            if f == FIGURE {
+                let parts = lensbench_project::surface_edit::figure_items(&x);
+                out.extend(parts.into_iter().map(|(f, x)| (i, name(f), x)));
+                continue;
+            }
             // 曲率（`c`。平面の `radius: null` もこの名前で返る）は曲率半径の名前にそろえる。1 つの値に名前が 2 つあると、
             // 両方を書いた読めない文書になる
             let (f, x) = match (f.as_str(), x.as_f64()) {
@@ -89,7 +125,7 @@ pub(crate) fn edit_set(
 /// [`Block::write_face`] が編集のときに断る）
 pub fn edits_json(edits: &[crate::elem::SurfEdit]) -> Value {
     Value::Array(
-        edits
+        join_figure(edits)
             .iter()
             .filter_map(|e| {
                 let (cb, set) = edit_set(e).ok()?;

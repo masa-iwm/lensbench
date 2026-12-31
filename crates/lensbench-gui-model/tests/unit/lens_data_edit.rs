@@ -285,7 +285,7 @@ fn fan_out_spreads_value_changes_over_the_selection() {
         col: Col::Semi,
         value: json!(4.5),
     };
-    let out = fan_out(vec![edit(2), Act::NeedGlasses], 2, &[1, 2, 3], &ro);
+    let out = fan_out(vec![edit(2), Act::NeedGlasses], 2, &[1, 2, 3], &ro, &[]);
     assert_eq!(
         out,
         vec![Act::Batch(vec![edit(1), edit(2)]), Act::NeedGlasses]
@@ -300,13 +300,14 @@ fn fan_out_spreads_value_changes_over_the_selection() {
         1,
         &[1, 2, 4],
         &ro,
+        &[],
     );
     let Act::Batch(v) = &out[0] else {
         panic!("{out:?}")
     };
     assert_eq!(v.len(), 3);
-    assert_eq!(fan_out(vec![edit(2)], 2, &[2], &ro), vec![edit(2)]);
-    assert_eq!(fan_out(vec![edit(5)], 5, &[1, 2], &ro), vec![edit(5)]);
+    assert_eq!(fan_out(vec![edit(2)], 2, &[2], &ro, &[]), vec![edit(2)]);
+    assert_eq!(fan_out(vec![edit(5)], 5, &[1, 2], &ro, &[]), vec![edit(5)]);
     // まとめるのは 2 つ以上のとき
     assert_eq!(batch(vec![edit(1)]), vec![edit(1)]);
     assert_eq!(

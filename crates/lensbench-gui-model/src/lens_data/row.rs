@@ -115,6 +115,17 @@ impl Phase {
     }
 }
 
+/// 面の誤差の数（大きさ `size` と倍率 `scale` は一方だけ）
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FigureNums {
+    pub on: bool,
+    /// 大きさ（単位は誤差の `size` のもの）
+    pub size: Option<f64>,
+    pub scale: Option<f64>,
+    /// 頂点のまわりの角度 [deg]
+    pub angle: f64,
+}
+
 fn y_curv(r: &Row) -> f64 {
     match r.r.is_finite() && r.r != 0.0 {
         true => 1.0 / r.r,
@@ -165,6 +176,8 @@ pub struct Row {
     pub bic: Option<Biconic>,
     /// 回折の値（回折格子・Binary 1・Binary 2 の面だけ）
     pub phase: Option<Phase>,
+    /// 面の誤差（誤差のある面だけ）
+    pub err: Option<FigureNums>,
     /// x の曲率（Toroidal）
     pub cx: f64,
     /// 座標ブレークの偏心 x y・傾き x y z と順序
@@ -354,6 +367,16 @@ impl Row {
                     _ => {}
                 }
             }
+            (k, x, _) if k.starts_with("err_") => {
+                let Some(e) = self.err.as_mut() else { return };
+                match (k, x) {
+                    ("err_on", _) => e.on = v == true,
+                    ("err_size", Some(_)) => e.size = x,
+                    ("err_scale", Some(_)) => e.scale = x,
+                    ("err_angle", Some(x)) => e.angle = x,
+                    _ => {}
+                }
+            }
             ("cb", ..) => nums(&mut self.cb),
             ("jones", ..) => nums(&mut self.jones),
             _ => {}
@@ -443,6 +466,12 @@ pub fn parse_view(r: SurfacesView) -> (Vec<Row>, Vec<Unit>) {
                 norm: f.binary1_norm.unwrap_or_default(),
                 coef: f.binary1_coef.unwrap_or_default(),
             }),
+            err: f.err_on.map(|on| FigureNums {
+                on,
+                size: f.err_size,
+                scale: f.err_scale,
+                angle: f.err_angle.unwrap_or_default(),
+            }),
             cx: f.cx,
             cb: f.cb,
             cb_order: f.cb_order,
@@ -485,6 +514,10 @@ pub fn face_value(r: &Row, field: &str) -> Option<Value> {
         f if f.starts_with("grating_") || f.starts_with("binary") => {
             json!(r.phase.as_ref()?.num(f))
         }
+        "err_on" => json!(r.err.as_ref()?.on),
+        "err_size" => json!(r.err.as_ref()?.size?),
+        "err_scale" => json!(r.err.as_ref()?.scale?),
+        "err_angle" => json!(r.err.as_ref()?.angle),
         "cb" => json!(r.cb),
         "aperture" => r.aperture.clone(),
         _ => return None,

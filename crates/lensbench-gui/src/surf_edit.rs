@@ -19,8 +19,8 @@ use crate::lens_data::Act;
 use crate::state_table::mark;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
-use lensbench_gui_kit::widgets::fields::{check, row, row_marked, section};
-use lensbench_gui_model::surf_fields::{self as sf, After, Bire, TextKind, Tilt};
+use lensbench_gui_kit::widgets::fields::{check, check_marked, note, row, row_marked, section};
+use lensbench_gui_model::surf_fields::{self as sf, figure, After, Bire, TextKind, Tilt};
 
 /// 面の設定の状態
 #[derive(Debug, Clone, Default)]
@@ -88,7 +88,12 @@ impl Inspector {
         };
         for (k, x) in vals {
             sf::overlay(&mut v["data"], k, x);
-            self.put.insert(k.clone(), x.clone());
+            // 誤差は変えた項目だけが来るので、続けて変えた物も残るよう、重ねた後の全部を持つ
+            let x = match k.as_str() {
+                figure::KEY => figure::whole(&v["data"]),
+                _ => x.clone(),
+            };
+            self.put.insert(k.clone(), x);
             self.old = true;
             self.all = None;
         }
@@ -328,6 +333,134 @@ fn biconic_ui(
     out
 }
 
+/// 測ったデータを選ぶボタン。選んだら読んで、面のデータ d の誤差の格子にする値を返す
+fn figure_file(
+    ui: &mut Ui,
+    dj: usize,
+    d: &Value,
+    err: &mut Option<String>,
+) -> Option<Map<String, Value>> {
+    let go = ui
+        .button(figure::load_label())
+        .on_hover_text(figure::load_hint())
+        .clicked();
+    let p = crate::files::open(&format!("figure-error-{dj}"), go, || {
+        crate::files::FileDialog::new().add_filter(tr("Grid Sag data"), &["dat"])
+    })?;
+    match figure::read_grid(d, &p) {
+        Ok(m) => Some(m),
+        Err(e) => {
+            *err = Some(e);
+            None
+        }
+    }
+}
+
+/// 面の誤差の欄（面のデータ d）。変えた値を、面の値の名前で
+fn figure_ui(ui: &mut Ui, dj: usize, d: &Value, err: &mut Option<String>) -> Map<String, Value> {
+    let mut out = Map::new();
+    let Some(f) = figure::figure(d) else {
+        note(ui, figure::about());
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(tr("Add Zernike terms")).clicked() {
+                out = figure::with_terms(d);
+            }
+            out.extend(figure_file(ui, dj, d, err).into_iter().flatten());
+        });
+        return out;
+    };
+    let mut got = |r: Result<Map<String, Value>, String>| match r {
+        Ok(m) => out.extend(m),
+        Err(e) => *err = Some(e),
+    };
+    let face = |field: &'static str| move |ui: &mut Ui| mark::face(ui, field);
+    let mut on = f.on;
+    let r = check_marked(ui, &mut on, figure::on_label(), Some(face("err_on")));
+    if r.on_hover_text(figure::about()).changed() {
+        got(Ok(figure::with_on(on)));
+    }
+    let mut b = f.basis;
+    row(ui, figure::basis_name(), |ui, _| {
+        for x in figure::Basis::ALL {
+            ui.selectable_value(&mut b, x, x.label());
+        }
+    });
+    if b != f.basis {
+        got(figure::with_basis(d, b));
+    }
+    let num = |ui: &mut Ui, n: figure::Num| {
+        let mut x = n.value;
+        let mark = |ui: &mut Ui| {
+            if let Some(k) = n.field {
+                mark::face(ui, k);
+            }
+        };
+        let r = row_marked(ui, n.name, n.hint, mark, |ui, _| {
+            let w = lensbench_gui_kit::widgets::Num::new(&mut x);
+            let w = w.step(n.step).max_decimals(8).suffix(n.suffix());
+            ui.add(w).accessible_name(n.name)
+        });
+        (r.changed() && x != n.value).then_some(x)
+    };
+    for n in f.nums() {
+        if let Some(x) = num(ui, n) {
+            got(Ok(f.with_num(n.item, x)));
+        }
+        if n.item == figure::Item::Value && f.basis != figure::Basis::Scale {
+            let mut u = f.unit;
+            row(ui, tr("Unit"), |ui, _| {
+                for x in figure::UNITS {
+                    ui.selectable_value(&mut u, x, figure::unit_label(x));
+                }
+            });
+            if u != f.unit {
+                got(figure::with_unit(d, u));
+            }
+        }
+    }
+    if f.added {
+        note(ui, figure::added_note());
+    }
+    if let Some(t) = &f.grid {
+        row(ui, tr("Measured data"), |ui, _| ui.label(t));
+    }
+    ui.horizontal_wrapped(|ui| {
+        let mut bad = None;
+        let m = figure_file(ui, dj, d, &mut bad);
+        got(bad.map_or_else(|| Ok(m.unwrap_or_default()), Err));
+        if f.grid.is_some() && ui.button(tr("Remove the data")).clicked() {
+            got(Ok(figure::without(d, "grid")));
+        }
+        match f.terms {
+            None if ui.button(tr("Add Zernike terms")).clicked() => {
+                got(Ok(figure::with_terms(d)));
+            }
+            Some(_) if ui.button(tr("Remove the Zernike terms")).clicked() => {
+                got(Ok(figure::without(d, "zernike")));
+            }
+            _ => {}
+        }
+        if ui.button(tr("Remove the figure error")).clicked() {
+            got(Ok(figure::removed()));
+        }
+    });
+    if f.terms.is_some() {
+        let mut fringe = f.fringe;
+        row(ui, tr("Order of the terms"), |ui, _| {
+            for (x, name) in figure::ORDERS {
+                ui.selectable_value(&mut fringe, x, name);
+            }
+        });
+        if fringe != f.fringe {
+            got(figure::with_order(d, fringe));
+        }
+        for (key, v) in zern_ui(ui, &d[figure::KEY]["zernike"]) {
+            got(Ok(figure::with_term(d, &key, v)));
+        }
+    }
+    out
+}
+
 /// 複屈折材の板の欄（入口: mode・結晶軸、出口）。変えたら面のデータの bire の値
 pub(crate) fn bire_ui(ui: &mut Ui, dj: usize, cur: &Value) -> Option<Value> {
     let was = Bire::of(cur);
@@ -394,10 +527,18 @@ fn text_field(
 }
 
 /// 面 j の設定の欄。read_only は変えられない理由（ロック・組合せの要素の設定で変える面など）
-pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<String>) -> Vec<Act> {
+/// last は像面の番号
+pub(crate) fn ui(
+    ui: &mut Ui,
+    st: &mut Inspector,
+    j: usize,
+    last: usize,
+    read_only: Option<String>,
+) -> Vec<Act> {
     let mut acts = Vec::new();
     let weak = theme::weak_text(ui.visuals());
-    let Some((dj, v)) = st.data.clone().filter(|(dj, _)| *dj == j) else {
+    // 描く間だけ取り出す（測った格子は大きいので、描くたびに写さない）
+    let Some((dj, v)) = st.data.take_if(|d| d.0 == j) else {
         ui.weak(tr("Reading the surface…"));
         return acts;
     };
@@ -446,6 +587,11 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
     if !nums.is_empty() {
         section(ui, "surf-phase", sf::phase_title(d), true, |ui| {
             data.extend(phase_ui(ui, d, nums));
+        });
+    }
+    if j > 0 && j != last && figure::takes(d) {
+        section(ui, "surf-figure", tr("Figure error"), true, |ui| {
+            data.extend(figure_ui(ui, dj, d, &mut err));
         });
     }
     section(ui, "surf-aperture", tr("Aperture"), true, |ui| {
@@ -504,6 +650,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut Inspector, j: usize, read_only: Option<St
     if let Some(e) = err {
         acts.push(Act::Refused(e));
     }
+    st.data = Some((dj, v));
     st.put(dj, fields.iter().chain(&data));
     if !fields.is_empty() {
         acts.push(Act::Fields { j: dj, fields });

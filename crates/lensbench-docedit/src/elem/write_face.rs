@@ -3,6 +3,7 @@
 //! ブロック）と、欄で書けない値だけ面の上書き（`edits`）にする
 
 use super::*;
+use crate::face_items::{is_figure, join_figure, FIGURE};
 use lensbench_core::material::Material;
 
 /// 面の曲率半径の値（数・null・{"$f": "inf"}）。平面は 0
@@ -19,6 +20,10 @@ fn radius_of(v: &Value) -> Option<f64> {
 
 /// 面の表の 1 行に値 key を書く。書けたか
 fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
+    // 面の誤差は面の種類と別の項目なので、どの種類の面の行にも書ける
+    if key == FIGURE {
+        return row.kind == SurfKind::Standard && write_figure(row, v, sign);
+    }
     // 欄で値を変えられない面（Grid Sag・反射の回折格子など）は、どの値も上書きにする
     if row.special() {
         return false;
@@ -93,6 +98,17 @@ fn write_row(row: &mut SurfRow, key: &str, v: &Value, sign: f64) -> bool {
         k if row.is_biconic() && k.starts_with("xy_") => write_xy(row, k, v, sign),
         k => act.is_some_and(|a| write_act(row, a, k, v, sign)),
     }
+}
+
+/// 面の誤差の値 v（書いた項目だけ）を面の行に書く。足りない項目があって読めなければ書かない
+fn write_figure(row: &mut SurfRow, v: &Value, sign: f64) -> bool {
+    let now = row.more.get(FIGURE);
+    // 反転した玉では、見ている形は y 軸のまわりに 180° 回した形
+    let Ok(v) = lensbench_project::surface_edit::figure_row(now, v, sign < 0.0) else {
+        return false;
+    };
+    set_more(row, FIGURE, (!v.is_null()).then_some(v));
+    true
 }
 
 /// 面の行のクリア半径を書く: 数なら固定、"auto" なら自動（数を書いたときと同じく行に書く）
@@ -184,9 +200,24 @@ pub(crate) fn dropped_by_type(ty: &Value, old: &str) -> bool {
     replaced("type", old) || (old == "asph" && !holds_asph())
 }
 
+/// 面の誤差の値 field に value を書くと、面の誤差の前の上書き old が無くなるか: 誤差を外せば全部、大きさ（`size`）と倍率
+/// （`scale`）は一方だけ
+fn figure_replaced(field: &str, value: &Value, old: &str) -> bool {
+    match (field, old) {
+        ("err_size", "err_scale") | ("err_scale", "err_size") => true,
+        (FIGURE, _) if value.is_null() => is_figure(old),
+        (FIGURE, "err_size") => value.get("size").is_some_and(Value::is_null),
+        (FIGURE, "err_scale") => value.get("size").is_some_and(Value::is_object),
+        (FIGURE, "err_added") => value.get("added").is_some(),
+        _ => false,
+    }
+}
+
 /// 値 field に value を書くと、前の上書き old が無くなるか
 pub(crate) fn replaced_by(field: &str, value: &Value, old: &str) -> bool {
-    replaced(field, old) || (field == "type" && dropped_by_type(value, old))
+    replaced(field, old)
+        || figure_replaced(field, value, old)
+        || (field == "type" && dropped_by_type(value, old))
 }
 
 /// Zernike の項の値 key（`zern_` の名前）を面の行に書く（項の無い行には項を作る。正規化半径は 0 のままでは組めない）
@@ -496,16 +527,36 @@ pub trait WriteFace {
     fn shift_rows(&mut self, m: &RowRemap);
 }
 
+/// 面の上書きを 1 つ足す（[`WriteFace::set_edit`]）
+fn put_edit(b: &mut Block, surface: usize, field: &str, value: Value) {
+    b.with_edits(|v| put_item(v, surface, field, value));
+}
+
+/// 面の上書きの並び v に、面 surface の値 field を書く（要らなくなる前の上書きは外す）。面の誤差は書いた項目だけなので、
+/// 前の上書きに重ねる
+pub(crate) fn put_item(v: &mut Vec<SurfEdit>, surface: usize, field: &str, value: Value) {
+    let old = (v.iter()).find(|e| field == FIGURE && e.surface == surface && e.field == FIGURE);
+    let new = match old {
+        Some(e) => lensbench_project::surface_edit::figure_joined(&e.value, &value),
+        None => value.clone(),
+    };
+    v.retain(|e| !(e.surface == surface && replaced_by(field, &value, &e.field)));
+    v.push(SurfEdit {
+        surface,
+        field: field.into(),
+        value: new,
+    });
+}
+
 impl WriteFace for Block {
     fn set_edit(&mut self, surface: usize, field: &str, value: Value) {
-        self.with_edits(|v| {
-            v.retain(|e| !(e.surface == surface && replaced_by(field, &value, &e.field)));
-            v.push(SurfEdit {
-                surface,
-                field: field.into(),
-                value,
-            });
-        });
+        if field == FIGURE {
+            for (f, x) in lensbench_project::surface_edit::figure_items(&value) {
+                put_edit(self, surface, f, x);
+            }
+            return;
+        }
+        put_edit(self, surface, field, value);
     }
 
     fn base_edit(&self, surface: usize, field: &str) -> Option<Value> {
@@ -525,6 +576,15 @@ impl WriteFace for Block {
         } else {
             (key, value)
         };
+        // 面の誤差の値は 1 つの形で。誤差の上書きがもうある面は、中身と分けて持たずに上書きのまま変える
+        if let Some(part) = lensbench_project::surface_edit::figure_value(key, &value) {
+            let ours = |e: &SurfEdit| e.surface == rel && is_figure(&e.field);
+            if self.edits().iter().any(ours) || !self.write_source(rel, FIGURE, &part) {
+                lensbench_project::surface_edit::figure_signed(&part, 1.0)?;
+                self.set_edit(rel, FIGURE, part);
+            }
+            return Ok(());
+        }
         // 材料を上書きしている面のモデルガラスの数は、その上書きの材料に
         let over = self.base_edit(rel, "material");
         if let Some(g) =
@@ -583,7 +643,7 @@ impl WriteFace for Block {
         if !self.has_edits() {
             return;
         }
-        let edits = self.edits();
+        let edits = join_figure(&self.edits());
         let mut keep = Vec::new();
         for e in edits {
             if keep_edit(&e) || !self.write_source(e.surface, &e.field, &e.value) {

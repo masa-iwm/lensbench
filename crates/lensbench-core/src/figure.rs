@@ -64,7 +64,7 @@ pub struct Size {
 
 impl Size {
     /// 大きさ 1 の長さ [mm]
-    fn unit_mm(&self) -> Result<f64, String> {
+    pub fn unit_mm(&self) -> Result<f64, String> {
         let wl = || {
             self.wavelength
                 .filter(|w| *w > 0.0 && w.is_finite())
@@ -330,6 +330,11 @@ impl FigureError {
 
     pub fn on(&self) -> bool {
         self.on
+    }
+
+    /// 中身（[`FigureError::measure`] で測る、書いた値）に掛ける数
+    pub fn gain(&self) -> f64 {
+        self.gain
     }
 
     /// 中身に掛ける数と、角度の (sin, cos)（光線の組の版で使う）

@@ -147,7 +147,7 @@ impl View {
         let ro = |k, col| self.cell_ro(c, k, col);
         let folded = |k| self.folded(k).is_some();
         let mut out = Vec::new();
-        for a in fan_out(acts, j, &self.selected, &ro) {
+        for a in fan_out(acts, j, &self.selected, &ro, c.rows) {
             match a {
                 Act::Ops(ops) => out.extend(self.fill(c, &col, &folded, &ro).fill_ops(j, ops)),
                 a => out.push(a),
@@ -682,7 +682,7 @@ pub(crate) fn surface_settings(
     if !c.rows[j].is_cb() {
         acts.extend(batch(material_settings(ui, c, j, &sel)));
     }
-    let a = crate::surf_edit::ui(ui, &mut st.insp, j, ro);
-    acts.extend(fan_out(a, j, &sel, &cell_ro));
+    let a = crate::surf_edit::ui(ui, &mut st.insp, j, c.rows.len() - 1, ro);
+    acts.extend(fan_out(a, j, &sel, &cell_ro, c.rows));
     acts
 }

@@ -7,9 +7,13 @@
 use crate::elem::prelude::*;
 use crate::elem::Block;
 use crate::face_edit::FaceWrite;
+use crate::face_items::{is_figure, FIGURE};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
 use serde_json::{Map, Value};
+
+mod figure;
+use figure::figure_ops;
 
 /// 並び blocks の中の id のブロック（群・BS の口の先も）
 pub fn find_block<'x>(blocks: &'x [Block], id: &str) -> Option<&'x Block> {
@@ -126,12 +130,17 @@ impl Edited {
         let (turned, turns) = (turned_in(p, state, id), turns(p, id));
         let pk = self.pick(p, id)?;
         let same = |e: &crate::elem::SurfEdit| {
-            e.surface == rel && (e.field == key || (key == "semi" && e.field == "semi_auto"))
+            let kin =
+                |f: &str| (key == "semi" && f == "semi_auto") || is_figure(key) && is_figure(f);
+            e.surface == rel && (e.field == key || kin(&e.field))
         };
         // 上書きの番号は光が当たる順で、どの向きでも効く。中身に書いて外すと、向きの違う状態で同じ番号の別の面が
         // 中身の値に戻るので、向きを変える状態があれば（どの状態で見ていても）上書きのまま替える
         if turns && pk.edits().iter().any(same) {
-            pk.with_edits(|v| v.retain(|e| !same(e)));
+            // 面の誤差は、ほかの値を残して変える（要らなくなる値は set_edit が外す）
+            if !is_figure(key) {
+                pk.with_edits(|v| v.retain(|e| !same(e)));
+            }
             pk.set_edit(rel, key, value);
             return Some(Ok(()));
         }
@@ -253,6 +262,10 @@ fn state_value_ops(
     if owns(field) {
         return write();
     }
+    // 状態が自分の誤差を持つ面では、効くか・大きさなども状態の誤差の値
+    if is_figure(field) && owns(FIGURE) {
+        return write();
+    }
     // モデルガラスの数だけを状態が持つ面の材料は、基本の材料に混ぜず、状態の材料にする
     if field == "material" && crate::elem::MODEL_NUMS.iter().any(|f| owns(f)) {
         return write();
@@ -313,6 +326,32 @@ fn state_value_ops(
     }
 }
 
+/// 文書に続けて当てる操作と、当てた後の文書（まだ何も当てていなければ None）
+type Put = (Vec<DocOp>, Option<Project>);
+
+/// 状態 n の操作 o を、続きの操作 own に足す（p は元の文書）
+fn put_ops(p: &Project, own: &mut Put, o: Vec<DocOp>) -> Result<(), String> {
+    let q = lensbench_project::doc_ops::apply(own.1.as_ref().unwrap_or(p), &o)?;
+    own.0.extend(o);
+    own.1 = Some(q);
+    Ok(())
+}
+
+/// 見ている向き seen の要素 id の面 rel の、状態 s での番号。上書きに書いた値は、どの向きの状態でも同じ番号の面に効く。中身に
+/// 書いた値はその面のものなので、反対向きの状態では、反対の端から数えた番号になる
+fn face_in(
+    p: &Project,
+    s: &lensbench_project::State,
+    (id, rel): (&str, usize),
+    (by_edit, n, seen): (bool, usize, bool),
+) -> usize {
+    if !by_edit && turned_by(p, s, id) != seen {
+        n.saturating_sub(rel + 1)
+    } else {
+        rel
+    }
+}
+
 /// 面の表の値の変更の当て先 writes（[`crate::face_edit::FaceMap::route`]）を文書 p の操作にする。ids は経路に
 /// 沿った要素の id（`FaceMap::ids`）、state は今の状態。操作にできない当て先があれば None（呼ぶ側は組合せの写しに
 /// 当てて差を取る）。要素に書けない値は誤り
@@ -326,21 +365,24 @@ pub fn face_ops(
     let mut airs = Vec::new();
     let mut ends: Option<Project> = None;
     // 状態が自分の値を持つ面の値は、その状態へ（続けて書く値は、前の値を当てた文書から）
-    let mut own: (Vec<DocOp>, Option<Project>) = Default::default();
+    let mut own: Put = Default::default();
+    let mut kept = Vec::new();
     for w in writes {
         match w {
             FaceWrite::Face { k, rel, key, value } => {
                 let at = (ids.get(*k)?.as_str(), *rel);
+                if key == FIGURE {
+                    let to = (&mut ed, &mut own);
+                    if let Err(e) = figure_ops(p, state, at, value, to, &mut kept)? {
+                        return Some(Err(e));
+                    }
+                    continue;
+                }
                 let now = own.1.as_ref().unwrap_or(p);
                 let to_state = state.and_then(|n| state_value_ops(now, n, at, key, value));
                 if let Some(r) = to_state {
-                    let put = r.and_then(|o| Ok((lensbench_project::doc_ops::apply(now, &o)?, o)));
-                    match put {
-                        Ok((q, o)) => {
-                            own.0.extend(o);
-                            own.1 = Some(q);
-                        }
-                        Err(e) => return Some(Err(e)),
+                    if let Err(e) = r.and_then(|o| put_ops(p, &mut own, o)) {
+                        return Some(Err(e));
                     }
                     continue;
                 }
@@ -351,24 +393,12 @@ pub fn face_ops(
                 if key == "type" {
                     let now = own.1.as_ref().unwrap_or(p);
                     let pk = ed.pick(p, at.0)?;
-                    // 上書きに書いた種類は、どの向きの状態でも同じ番号の面に効く。中身に書いた種類はその面のものなので、
-                    // 見ている向きと反対向きの状態では、反対の端から数えた番号になる
-                    let n = pk.lens_rows().len();
                     let by_edit = pk.base_edit(at.1, key).is_some();
-                    let seen = turned_in(p, state, at.0);
-                    let surface = |s: &lensbench_project::State| match !by_edit
-                        && turned_by(p, s, at.0) != seen
-                    {
-                        true => n.saturating_sub(at.1 + 1),
-                        false => at.1,
-                    };
+                    let seen = (by_edit, pk.lens_rows().len(), turned_in(p, state, at.0));
+                    let surface = |s: &lensbench_project::State| face_in(p, s, at, seen);
                     let o = crate::elem::drop_kind_ops(now, at.0, surface, value);
-                    match lensbench_project::doc_ops::apply(now, &o) {
-                        Ok(q) => {
-                            own.0.extend(o);
-                            own.1 = Some(q);
-                        }
-                        Err(e) => return Some(Err(e)),
+                    if let Err(e) = put_ops(p, &mut own, o) {
+                        return Some(Err(e));
                     }
                 }
             }
@@ -436,7 +466,7 @@ pub fn face_ops(
         }
     }
     ops.extend(airs);
-    Some(Ok(ops))
+    figure::keep_sizes(p, ops, &kept)
 }
 
 /// 面の表の値の変更の当て先 writes のうち、ブロックの操作にならないもの（物体面の厚さ＝物体距離、前の絞りの後の

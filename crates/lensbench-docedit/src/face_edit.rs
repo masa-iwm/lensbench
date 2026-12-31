@@ -97,6 +97,11 @@ impl FaceMap {
     /// 系の面 j の値を、要素（ブロックを光が進む向き）の値に（[`block_sign`]）
     pub fn block_value(&self, j: usize, key: &str, v: Value) -> Value {
         let mirror = |i: usize| self.rows.get(i).is_some_and(|r| r.mirror);
+        if key == crate::face_items::FIGURE {
+            // 係数と格子の値だけが光の向きで符号の変わる値。読めない値はそのまま（当てるときに断る）
+            let s = block_sign(j, "zern_coef", mirror);
+            return lensbench_project::surface_edit::figure_signed(&v, s).unwrap_or(v);
+        }
         with_sign(v, block_sign(j, key, mirror))
     }
 }

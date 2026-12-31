@@ -351,6 +351,101 @@ fn negate(v: &mut Value) {
     }
 }
 
+/// 面の誤差の値 v（書いた項目だけ）の、係数と格子の値に符号 sc を掛けたもの。値の形も確かめる
+pub fn figure_signed(v: &Value, sc: f64) -> Result<Value, String> {
+    if v.is_null() {
+        return Ok(Value::Null);
+    }
+    figure_part(v, sc)
+}
+
+/// 面の誤差の値 name（`figure_error` か、`err_` の名前）の、`figure_error` の中の書き方（面の誤差の値でなければ None）
+pub fn figure_value(name: &str, v: &Value) -> Option<Value> {
+    Some(match name {
+        "figure_error" => v.clone(),
+        "err_on" => json!({ "on": v }),
+        "err_size" => json!({ "size": { "value": v } }),
+        "err_scale" => json!({ "scale": v }),
+        "err_angle" => json!({ "angle": v }),
+        "err_added" => json!({ "added": { "coef": v } }),
+        _ => return None,
+    })
+}
+
+/// `figure_error` の上書き v（書いた項目だけ）を、状態ごとに変えられる値（`err_on`・`err_size`・`err_scale`・`err_angle`）と、
+/// 残りの `figure_error` に分ける。残りが先（[`figure_value`] で書き直して順に重ねれば元に戻る）
+pub fn figure_items(v: &Value) -> Vec<(&'static str, Value)> {
+    let Some(o) = v.as_object() else {
+        return vec![("figure_error", v.clone())];
+    };
+    let mut rest = o.clone();
+    let mut out = Vec::new();
+    for (k, name) in [
+        ("on", "err_on"),
+        ("scale", "err_scale"),
+        ("angle", "err_angle"),
+    ] {
+        if let Some(x) = rest.get(k).filter(|x| !x.is_null()).cloned() {
+            rest.remove(k);
+            out.push((name, x));
+        }
+    }
+    if let Some(Value::Object(size)) = rest.get_mut("size") {
+        if let Some(x) = size.remove("value") {
+            out.push(("err_size", x));
+        }
+        if size.is_empty() {
+            rest.remove("size");
+        }
+    }
+    if !rest.is_empty() {
+        out.insert(0, ("figure_error", Value::Object(rest)));
+    }
+    out
+}
+
+/// `figure_error` の上書き old の後に new を書いた、1 つの上書き（外す項目は `null` のまま残す）
+pub fn figure_joined(old: &Value, new: &Value) -> Value {
+    joined_figure(old, new, true)
+}
+
+/// 面の行の `figure_error` の値 now に、上書き part（書いた項目だけ）を当てた値。turned なら、part は面を裏から見た形
+/// （y 軸のまわりに 180° 回した形）
+pub fn figure_row(now: Option<&Value>, part: &Value, turned: bool) -> Result<Value, String> {
+    let read = |v: &Value| {
+        serde_json::from_value::<FigureError>(v.clone()).map_err(|e| format!("figure_error: {e}"))
+    };
+    let turn = |e: &mut FigureError| {
+        if turned {
+            e.negate();
+            e.mirror_x();
+        }
+    };
+    let mut old = now.map(read).transpose()?;
+    old.iter_mut().for_each(turn);
+    let v = figure_data(old.as_ref(), part)?;
+    if v.is_null() {
+        return Ok(v);
+    }
+    let mut e = read(&v)?;
+    turn(&mut e);
+    let mut v = serde_json::to_value(e).map_err(|e| e.to_string())?;
+    // -0 を文書に残さない
+    for at in [
+        "/zernike/coef",
+        "/zernike/dx",
+        "/added/coef",
+        "/added/dx",
+        "/angle",
+    ] {
+        if let Some(x) = v.pointer_mut(at) {
+            negate(x);
+            negate(x);
+        }
+    }
+    Ok(v)
+}
+
 /// 上書き part（[`set_to_fields`] の `figure_error`）を今の面の誤差 now に当てた、面のデータの値
 pub(crate) fn figure_data(now: Option<&FigureError>, part: &Value) -> Result<Value, String> {
     if part.is_null() {

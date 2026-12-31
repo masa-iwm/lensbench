@@ -1374,6 +1374,45 @@ size of the figure error	面の誤差の大きさ
 scale of the figure error	面の誤差の倍率
 angle of the figure error	面の誤差の角度
 added terms of the figure error	面の誤差にそのまま足す項
+Figure error	面の誤差
+Apply the figure error	面の誤差を効かせる
+A sag error added to the surface shape, whatever the surface type. All real rays see it; paraxial values (focal length, solves, pupils) keep the design shape. Sizes are of the surface, not of the wavefront	面の種類によらず、面の形に矢高の誤差を足します。実光線にはすべて入り、近軸の量（焦点距離・ソルブ・瞳）は設計の形のままです。大きさは波面でなく面の矢高の量です。
+Add Zernike terms	Zernike の項を足す
+Remove the Zernike terms	Zernike の項を外す
+Load measured data…	測ったデータを読み込む…
+Reads the sag of a Grid Sag .DAT file (OpticStudio). z of the data is along z of the surface	Grid Sag の .DAT ファイル（OpticStudio の形）の矢高を読みます。データの z の向きは面の z と同じです。
+Grid Sag data	Grid Sag のデータ
+Measured data	測ったデータ
+Remove the data	データを外す
+Remove the figure error	面の誤差を外す
+{} × {} points, {} × {} mm apart	{} × {} 点、間隔 {} × {} mm
+Size given by	大きさの決め方
+Scale of the data	データの倍率
+fringes (λ/2)	縞（λ/2）
+Test wavelength	測った波長
+Radius measured over	測る円の半径
+The size is measured inside this circle. 0 uses the normalization radius of the terms (data only: the circle inside the grid)	この円の中で大きさを測ります。0 なら項の正規化半径（データだけのときはグリッドに内接する円）です。
+Turns the error about the vertex	誤差を面の頂点のまわりに回します。
+Order of the terms	項の順
+The figure error is flat, so it has no size. Set the coefficients or load data first	面の誤差が平らなので、大きさを決められません。先に係数を入れるか、データを読み込んでください
+The size in state {} can't be converted: {}	状態 {} の大きさを換算できません: {}
+the figure error itself is in the imported file, not in this document	面の誤差の中身が、この文書でなくインポートしたファイルにあります
+This figure error is given by a scale, not by a size	この面の誤差は大きさでなく倍率で決めています
+A negative scale can't be written as a size	負の倍率は大きさで表せません
+This error also has terms added by a tolerance (irregularity). Edit them in All fields (JSON)	この誤差には、公差（不規則性）が足した項もあります。変えるときは「全項目（JSON）」を使ってください。
+The surface has changed. Load the data again	選んでいる間に面が変わりました。もう一度データを読み込んでください
+This surface has no such figure error value (add the error in the properties of the surface)	この面にその誤差の値はありません（面のプロパティで面の誤差を足してください）
+figure error added Z{}	面の誤差にそのまま足す Z{}
+figure error Z{}	面の誤差の Z{}
+Zernike terms of the figure error	面の誤差の Zernike の項
+measured data of the figure error	面の誤差の測ったデータ
+size of the figure error: {}	面の誤差の大きさ: {}
+figure error {}	面の誤差: {}
+Size of the figure error	面の誤差の大きさ
+Scale of the figure error	面の誤差の倍率
+Angle of the figure error	面の誤差の角度
+Added figure error Z{}	面の誤差にそのまま足す Z{}
+Unit	単位
 X curvature	X 曲率
 X conic	X コーニック
 X radius	X 曲率半径

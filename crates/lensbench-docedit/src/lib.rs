@@ -23,6 +23,7 @@ pub mod docs;
 pub mod elem;
 pub mod elem_doc;
 pub mod face_edit;
+pub mod face_error;
 pub mod face_items;
 pub mod fig_edit;
 pub mod figure;

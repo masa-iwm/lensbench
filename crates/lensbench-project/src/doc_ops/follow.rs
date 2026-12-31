@@ -76,6 +76,55 @@ fn same_value(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// 基本の面の誤差が old から new に変わったときの、状態の値 own（[`follow_base_edits`]）: 項目ごとに、基本の前の値と同じなら新しい値。
+/// 基本で誤差を外せば、中身（項・格子）を自分で変えていない状態からも外す。基本で大きさと倍率を入れ替えれば、状態も新しい方に
+fn followed_figure(old: &Value, new: &Value, own: &Value) -> Value {
+    if !old.is_object() || !own.is_object() {
+        return own.clone();
+    }
+    // 無い項目と null は同じ
+    let eq = |a: &Value, b: &Value, k: &str| same_value(&a[k], &b[k]);
+    if !new.is_object() {
+        let kept = ["zernike", "grid", "added"].iter().all(|k| eq(own, old, k));
+        return if kept { new.clone() } else { own.clone() };
+    }
+    let sized = |v: &Value| v["size"].is_object();
+    let swapped = sized(old) != sized(new) && sized(own) == sized(old);
+    let turned = sized(old) != sized(own);
+    let mut out = own.clone();
+    let put = |out: &mut Value, new: &Value, k: &str| match new.get(k) {
+        Some(x) => out[k] = x.clone(),
+        None => {
+            out.as_object_mut().map(|o| o.remove(k));
+        }
+    };
+    for k in ["zernike", "grid", "added", "size", "scale", "angle", "on"] {
+        let sizes = matches!(k, "size" | "scale");
+        if sizes && turned {
+            // 状態が自分で選んだ決め方のまま
+            continue;
+        }
+        if (sizes && swapped) || eq(own, old, k) {
+            put(&mut out, new, k);
+        } else if let (true, [Some(_), Some(n), Some(_)]) = (
+            k != "grid",
+            [&old[k], &new[k], &own[k]].map(Value::as_object),
+        ) {
+            let keys: Vec<String> = n
+                .keys()
+                .chain(own[k].as_object().into_iter().flat_map(Map::keys))
+                .cloned()
+                .collect();
+            for i in &keys {
+                if eq(&own[k], &old[k], i) {
+                    put(&mut out[k], &new[k], i);
+                }
+            }
+        }
+    }
+    out
+}
+
 fn find<'a>(m: &'a [(Key, Value)], k: &Key) -> Option<&'a Value> {
     m.iter().find(|(x, _)| x == k).map(|(_, v)| v)
 }
@@ -132,6 +181,10 @@ pub fn follow_base_edits(v: &mut Value, id: &str, old: &Value, new: &Value) {
                 None => ov.is_none(),
             };
             if !inherited {
+                // 面の誤差は、状態で変えた項目だけを残す
+                if let (Some(i), Some(o), Some(n), "figure_error") = (pos, ov, nv, k.2.as_str()) {
+                    s[i].1 = followed_figure(o, n, &s[i].1);
+                }
                 continue;
             }
             match (pos, nv) {

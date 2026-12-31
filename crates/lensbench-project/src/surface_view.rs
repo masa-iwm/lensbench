@@ -113,6 +113,17 @@ pub struct SurfaceView {
     /// Binary 2 の次数（この種類の面だけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binary2_order: Option<f64>,
+    /// 面の誤差が効くか・大きさ・倍率・角度 [deg]・そのまま足す項の係数 [mm]（誤差のある面だけ。大きさと倍率は一方だけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub err_on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub err_size: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub err_scale: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub err_angle: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub err_added: Option<Vec<f64>>,
     /// x の曲率（Toroidal）
     #[serde(with = "fnum")]
     pub cx: f64,

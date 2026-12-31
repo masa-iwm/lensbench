@@ -8,6 +8,7 @@
 //! - Zernike の項（正規化半径・偏心・係数の表）: [`zern`]・[`ZERN_NUMS`]・[`zern_term`]
 //! - バイコーニック + XY 多項式（x の向きの断面・正規化半径・係数の表・まとめて打つ欄）: [`biconic`]・[`xy_with`]・[`XyText`]
 //! - 回折格子の溝と次数、Binary 1 の位相: [`phase_nums`]・[`phase_with`]
+//! - 面の誤差: [`figure`]
 //! - 全部の項目（JSON）: [`all_fields`]・[`changed_fields`]
 
 use lensbench_gui_base::i18n::{n_, tr, trf};
@@ -19,6 +20,8 @@ pub use lensbench_docedit::names::ap_field_label;
 use lensbench_docedit::names::xy_name;
 
 use crate::lens_data::{par_label, xy_shown, Act};
+
+pub mod figure;
 
 /// 面データの typ（serde の名前）と .zmx の名前
 const TYP_NAMES: &[(&str, &str)] = &[
@@ -785,6 +788,9 @@ fn read_powers(name: &str) -> Option<(u32, u32)> {
 
 /// 面のデータ d に、書いた項目 key の値 v を重ねる（`zern_`・`bic_`・`xy_` の値はそれぞれの項目の中へ）
 pub fn overlay(d: &mut Value, key: &str, v: &Value) {
+    if key == figure::KEY {
+        return figure::overlay(d, v);
+    }
     if let Some(k) = key.strip_prefix("zern_") {
         d["zern"][k] = v.clone();
         return;
@@ -923,6 +929,11 @@ pub fn changed_fields(was: &Value, t: &str) -> Result<Map<String, Value>, String
         Value::Object(m) => Ok(m
             .into_iter()
             .filter(|(k, x)| was.get(k) != Some(x))
+            .map(|(k, x)| match k.as_str() {
+                // 誤差は丸ごとの値（消した項目を残さない）
+                figure::KEY => (k, lensbench_project::surface_edit::figure_set(x)),
+                _ => (k, x),
+            })
             .collect()),
         _ => Err(tr("All fields must be {field: value}").into()),
     }

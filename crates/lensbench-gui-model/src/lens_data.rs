@@ -58,7 +58,7 @@ pub use material::{
 pub use paste::{copy_text, csv_text, link_name, Paste};
 pub use prefs::{LensTable, Show};
 pub use range_pick::{range_pick_ops, range_src, RangePick};
-pub use row::{face_value, parse_view, Biconic, Row, Unit, Zern};
+pub use row::{face_value, parse_view, Biconic, FigureNums, Row, Unit, Zern};
 pub use row_edit::{split_item, RowEdit, RowEdited, TableRows};
 pub use sys_ops::{outside_face_after, SysOps};
 pub use typed::{typed_before, TypedRows};

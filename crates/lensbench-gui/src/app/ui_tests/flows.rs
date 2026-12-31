@@ -26,6 +26,7 @@ mod diffraction;
 mod doc_tabs;
 mod dragging;
 mod figure_bar;
+mod figure_error;
 mod file_menu;
 mod glass_catalogs;
 mod image_plane;

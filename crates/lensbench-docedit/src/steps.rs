@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::doc::Doc;
 use crate::doc_view::DocView;
 use crate::face_edit::with_sign;
+use crate::face_items::FIGURE;
 use crate::i18n::{tr, trf};
 use crate::names::{ap_field_label, field_label, SysQ, PLACE};
 use lensbench_project::doc_ops::DocOp;
@@ -500,6 +501,14 @@ fn leaf_changes(a: Option<&Value>, b: Option<&Value>, path: &mut Vec<String>, f:
             return leaf_changes(Some(&x), Some(&y), path, f);
         }
     }
+    // 測ったデータは、点ごとでなくファイルの名前で
+    if path.last().is_some_and(|k| k == "grid") {
+        let file = |v: Option<&Value>| v.and_then(|v| v.get("file")).cloned();
+        let files = [a, b].map(file);
+        if let ([x, y], true) = (&files, files.iter().any(Option::is_some)) {
+            return f(path, x.as_ref().or(a), y.as_ref().or(b));
+        }
+    }
     // 面の行の種類が変わったら、`shape`・`asph` の出入りでなく種類の名前で
     let types = match (list_row_at(path), a, b) {
         (true, Some(x), Some(y)) => [x, y].map(crate::elem::write_face::row_type),
@@ -616,6 +625,7 @@ fn block_leaf(
         let b = lensbench_project::doc_ops::find_block(&p.blocks, id)?;
         let (i, flip) = match (f, rest) {
             ("zernike", _) => table_zern(b, i, rest)?,
+            (FIGURE, _) => table_figure(b, i, rest)?,
             ("biconic" | "xy", _) => table_biconic(b, i, (f, rest))?,
             ("action", _) => table_action(b, i, rest)?,
             _ => table_face(b, i, f)?,
@@ -713,22 +723,58 @@ fn table_face(b: &Block, i: usize, f: &str) -> Option<(usize, f64)> {
 /// 偏心 x がもう 1 度裏返る
 fn table_zern(b: &Block, i: usize, rest: &[String]) -> Option<(usize, f64)> {
     let (at, _) = table_face(b, i, "zernike")?;
-    let Block::Lens {
-        source: LensSource::Surfaces { surfaces },
-        reversed: true,
-        ..
-    } = b
-    else {
+    let Some(row) = turned_row(b, i) else {
         return Some((at, 1.0));
     };
-    let fringe = surfaces.get(i)?.zernike.as_ref().is_some_and(|z| z.fringe);
+    let fringe = row.zernike.as_ref().is_some_and(|z| z.fringe);
+    Some((at, zern_turn(rest, fringe)))
+}
+
+/// 裏返した玉の、面の並びの i 番目の行
+fn turned_row(b: &Block, i: usize) -> Option<&SurfSpec> {
+    match b {
+        Block::Lens {
+            source: LensSource::Surfaces { surfaces },
+            reversed: true,
+            ..
+        } => surfaces.get(i),
+        _ => None,
+    }
+}
+
+/// 面の並びの i 番目の面の誤差の値 rest（`figure_error` の中の場所）の、[`table_face`]。裏返した玉では項が [`table_zern`] と
+/// 同じに裏返り、角度の符号も逆
+fn table_figure(b: &Block, i: usize, rest: &[String]) -> Option<(usize, f64)> {
+    let (at, _) = table_face(b, i, FIGURE)?;
+    let Some(row) = turned_row(b, i) else {
+        return Some((at, 1.0));
+    };
+    let of_terms = |z: Option<&lensbench_core::freeform::ZernSag>, rest| {
+        zern_turn(rest, z.is_some_and(|z| z.fringe))
+    };
+    let e = row.figure_error.as_ref();
+    let s = match rest {
+        [k, rest @ ..] if k == "zernike" => of_terms(e.and_then(|e| e.zern()), rest),
+        [k, rest @ ..] if k == "added" => of_terms(e.and_then(|e| e.added()), rest),
+        [k] if k == "angle" => -1.0,
+        _ => 1.0,
+    };
+    Some((at, s))
+}
+
+/// 裏返した玉の Zernike の項の値 rest（`coef` の番号か `norm` などの名前）の符号
+fn zern_turn(rest: &[String], fringe: bool) -> f64 {
     let odd = |j: usize| lensbench_core::freeform::zern_odd_x(j + 1, fringe);
     let turned = match rest {
         [k, j] if k == "coef" => j.parse().is_ok_and(|j| !odd(j)),
         [k] => k == "dx",
         _ => false,
     };
-    Some((at, if turned { -1.0 } else { 1.0 }))
+    if turned {
+        -1.0
+    } else {
+        1.0
+    }
 }
 
 /// 面の並びの i 番目の面の、x の向きの断面・XY 多項式の値（`biconic`・`xy` とその中の場所）の、[`table_face`]。裏返した玉では、
@@ -813,8 +859,16 @@ fn edit_changes(
     let mut out = Vec::new();
     for k in keys {
         let (s, f) = k;
-        let turn = sign(*s as usize, f);
-        for (name, [x, y]) in parts_changed(f, [ma.get(k), mb.get(k)]) {
+        let mut turn = sign(*s as usize, f);
+        let mut of = [ma.get(k).cloned(), mb.get(k).cloned()];
+        if f == FIGURE {
+            // 符号が替わるのは項の係数と格子の値だけ
+            let s = std::mem::replace(&mut turn, 1.0) * sign(*s as usize, "zern_coef");
+            for v in of.iter_mut().flatten() {
+                *v = lensbench_project::surface_edit::figure_signed(v, s).unwrap_or(v.take());
+            }
+        }
+        for (name, [x, y]) in parts_changed(f, of.each_ref().map(Option::as_ref)) {
             out.push(format!(
                 "{}{st}: {} → {}",
                 trf("{} surface {} {}", &[&el, &(s + 1), &name]),
@@ -847,6 +901,9 @@ fn parts_changed(f: &str, [a, b]: [Option<&Value>; 2]) -> Vec<(String, [Option<V
     }
     if let ("before" | "after", Some(x), Some(y)) = (f, tilt_parts(a), tilt_parts(b)) {
         return inside(Some(x), Some(y));
+    }
+    if f == FIGURE {
+        return inside(a.cloned(), b.cloned());
     }
     // 末尾の 0 を持たない並びなので、数を揃えて比べる
     if let ("xy_coef" | "binary1_coef", Some(Value::Array(x)), Some(Value::Array(y))) = (f, a, b) {
@@ -932,7 +989,29 @@ fn face_part(f: &str, path: &[String]) -> String {
         ("asph" | "zern_coef" | "xy_coef" | "binary1_coef", Some(i)) => {
             field_label(f, i.parse().ok())
         }
+        (FIGURE, Some(_)) => figure_part(path),
         _ => field_label(f, None),
+    }
+}
+
+/// 面の誤差の中の場所 path の名前
+fn figure_part(path: &[String]) -> String {
+    let p: Vec<&str> = path.iter().map(String::as_str).collect();
+    let term = |i: &str| i.parse::<usize>().map_or(0, |i| i + 1);
+    match p.as_slice() {
+        ["on"] => field_label("err_on", None),
+        ["size", "value"] => field_label("err_size", None),
+        ["scale"] => field_label("err_scale", None),
+        ["angle"] => field_label("err_angle", None),
+        ["added", "coef", i] => trf("figure error added Z{}", &[&term(i)]),
+        ["added", ..] => field_label("err_added", None),
+        ["zernike", "coef", i] => trf("figure error Z{}", &[&term(i)]),
+        ["zernike"] | ["zernike", "coef"] => tr("Zernike terms of the figure error").into(),
+        ["grid", ..] => tr("measured data of the figure error").into(),
+        ["size"] => tr("size of the figure error").into(),
+        ["size", k] => trf("size of the figure error: {}", &[k]),
+        [.., k] => trf("figure error {}", &[k]),
+        [] => field_label(FIGURE, None),
     }
 }
 
