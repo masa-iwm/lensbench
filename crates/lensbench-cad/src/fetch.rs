@@ -248,9 +248,9 @@ impl Store {
     fn check_scheme(&self) -> lensbench_core::Result<()> {
         let u = self.url.trim();
         // http は手元の口だけ（ホストが 127.0.0.1・localhost にちょうど一致）
-        let local = u.strip_prefix("http://").is_some_and(|r| {
-            let host = r.split(['/', ':']).next().unwrap_or("");
-            host == "127.0.0.1" || host == "localhost"
+        // つなぐ側と同じ読み方でホストを見る（`http://localhost:x@host/` のホストは host）
+        let local = (u.parse::<ureq::http::Uri>()).is_ok_and(|u| {
+            u.scheme_str() == Some("http") && matches!(u.host(), Some("127.0.0.1" | "localhost"))
         });
         if self.id.trim().is_empty() || u.starts_with("https://") || local {
             Ok(())
@@ -1167,6 +1167,10 @@ mod tests {
         assert!(t("http://localhost/cad").is_ok());
         assert!(t("http://localhost.example.com/cad").is_err());
         assert!(t("http://127.0.0.1.example.com/cad").is_err());
+        assert!(t("http://localhost:7000/cad").is_ok());
+        // 「:」「@」の前はホストではない（利用者の名前とパスワード）
+        assert!(t("http://localhost:x@x.example/cad").is_err());
+        assert!(t("http://127.0.0.1@x.example/cad").is_err());
         let plain = Store {
             url: "http://x.example/cad".into(),
             ..Default::default()

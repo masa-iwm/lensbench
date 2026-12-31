@@ -8,9 +8,27 @@ use lensbench_gui_run::lanes::{Back, DraftBack};
 mod table_files;
 
 impl App {
+    /// 閉じたカード・文書・消した実行の図の作り置き（テクスチャなど）を捨てる
+    fn sweep_figures(&self, ctx: &egui::Context) {
+        let docs = || std::iter::once(&self.c.d).chain(&self.c.others);
+        let cards: std::collections::HashSet<u64> = docs().flat_map(|d| d.lay.ids()).collect();
+        crate::card_memo::sweep(ctx, |id| {
+            if let Some(k) = id.checked_sub(super::run_ana::RUN_ID) {
+                let kind = RunKind::ALL.into_iter().find(|r| *r as u64 == k);
+                return kind.is_some_and(|k| docs().any(|d| d.p.runs.shown(k).is_some()));
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some((doc, run)) = super::script_results_ui::run_of(id) {
+                return docs().any(|d| d.id == doc && d.p.runs.get(run).is_some());
+            }
+            cards.contains(&id)
+        });
+    }
+
     /// 毎フレームの描かない処理。画面を描く前に呼ぶ（[`eframe::App::update`]）。Web 版で元のタブが裏に
     /// 回っている間は [`App::background`] からも呼ぶ
     pub(super) fn logic(&mut self, ctx: &egui::Context) {
+        self.sweep_figures(ctx);
         // ソルブ・ピックアップで厚みが決まる間隔は、図・要素の欄・システムの設定で変えない（レンズデータの表と同じ）
         let solved = self.c.solved_gaps();
         combo::solved_gap::store(ctx, solved.clone());
@@ -32,7 +50,12 @@ impl App {
         // 解析のパネルの別の窓は残さない（元のタブが同じ所に後から書いたものを、古い写しで戻さない）
         #[cfg(target_arch = "wasm32")]
         if self.calc.is_none() {
-            crate::web_store::flush();
+            let repaint = ctx.clone();
+            crate::web_store::flush(move || repaint.request_repaint());
+            self.c.kept_troubles = crate::web_store::troubles();
+            if let Some(e) = crate::web_store::take_error() {
+                self.c.fail(e);
+            }
             // 端末をまたいで合わせる置き場（別の入口が決めたときだけ）
             crate::web_remote::tick();
             if let Some(r) = crate::web_remote::take_report() {

@@ -118,7 +118,7 @@ pub(crate) fn spot(
     sys: &SysInfo,
     st: &mut crate::figures::FigState,
 ) {
-    let made = crate::figures::memo(ui, ("spot-rays", key.0, sys.primary), key.1, || {
+    let made = crate::figures::memo(ui, key.0, ("spot-rays", key.0, sys.primary), key.1, || {
         let rays = result.map(spot_rays).unwrap_or_default();
         let scale = sp::scale(&rays, sys.primary);
         (rays, scale)

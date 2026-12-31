@@ -55,6 +55,7 @@ fn errors_come_first_and_the_counts_match() {
             pct: 5.0,
         }],
         unread: &[],
+        kept_files: &[],
         builtin: &glass,
     };
     let rows = f.rows(&|cmd| cmd.to_uppercase());

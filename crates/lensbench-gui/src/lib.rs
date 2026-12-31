@@ -26,6 +26,7 @@ use lensbench_gui_model::combo_doc;
 use lensbench_gui_run::{remote_plan, web_remote, web_store};
 use lensbench_gui_run::{work_fs, worker};
 mod areas;
+mod card_memo;
 mod combo_tree;
 #[cfg(not(target_arch = "wasm32"))]
 mod crash;

@@ -9,6 +9,8 @@
 pub mod ext;
 #[cfg(target_arch = "wasm32")]
 pub mod grow;
+#[cfg(any(target_arch = "wasm32", test))]
+pub mod keep_queue;
 pub mod lanes;
 pub mod nsc_ghosts;
 pub mod panics;

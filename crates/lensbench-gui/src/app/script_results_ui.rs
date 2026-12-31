@@ -118,8 +118,17 @@ const LOG_H: f32 = 90.0;
 
 /// 実行 no（文書と履歴の番号）の図の番号（解析のパネル・実行のパネルの番号と重ならない）
 fn fig_id(no: (u64, u64)) -> u64 {
-    (1 << 61) + (no.0 << 32) + no.1
+    SCRIPT_ID + (no.0 << 32) + no.1
 }
+
+/// 図の番号 id がスクリプトの実行の図なら、その実行（[`fig_id`] の逆）
+pub(super) fn run_of(id: u64) -> Option<(u64, u64)> {
+    (SCRIPT_ID..super::run_ana::RUN_ID)
+        .contains(&id)
+        .then(|| ((id - SCRIPT_ID) >> 32, id & u64::from(u32::MAX)))
+}
+
+const SCRIPT_ID: u64 = 1 << 61;
 
 /// ログ（見える行だけ描く）。ジョブを選んでいるときは、そのジョブの行（jobs が「[名前] 」を付けた行）だけ
 fn log_ui(ui: &mut Ui, no: (u64, u64), run: &Run, job: Option<&str>, weak: Color32) {

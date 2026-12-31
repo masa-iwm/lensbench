@@ -422,3 +422,29 @@ fn flow_a_macro_solve_that_stops_is_told() {
     drop(d);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// ブラウザに残せていないファイルの誤りは、下の行がほかの知らせに替わっても一覧と印に残り、残せたら消える
+#[test]
+fn flow_files_not_kept_stay_in_the_notices() {
+    let mut d = Drive::new("files not kept", open("tests/refs/A0/system.zmx"));
+    d.settle_rest();
+    let text = "Could not keep 1 file(s)";
+    let c = &mut d.h.state_mut().c;
+    c.kept_troubles = vec![text.into()];
+    c.fail(text);
+    d.settle_rest();
+    d.press(MARK);
+    // 指す物の無い行は、押せない字
+    let rows = |d: &Drive| {
+        let mut all = d.texts();
+        all.retain(|t| t.contains("Files in the browser") || t.contains("Last operation"));
+        all.len()
+    };
+    assert_eq!(rows(&d), 1, "listed once: {:?}", d.texts());
+    d.h.state_mut().c.info("done");
+    d.settle_rest();
+    assert_eq!(rows(&d), 1, "{:?}", d.texts());
+    d.h.state_mut().c.kept_troubles.clear();
+    d.settle_rest();
+    assert_eq!(rows(&d), 0, "{:?}", d.texts());
+}

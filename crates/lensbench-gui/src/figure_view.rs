@@ -117,10 +117,7 @@ fn figure_of(
             .unwrap_or_default(),
     };
     let key = ui.make_persistent_id(("figures", id, cmd, role == Role::Other));
-    let cache = ui.data_mut(|d| {
-        d.get_temp_mut_or_default::<std::sync::Arc<egui::mutex::Mutex<FigCache>>>(key)
-            .clone()
-    });
+    let cache = crate::card_memo::slot::<egui::mutex::Mutex<FigCache>>(ui.ctx(), id, key);
     // 前の結果の視野・波長の名前は今の系のもので出すので、変わっていれば作り直す
     let want = (gen, lensbench_core::i18n::is_ja(), role == Role::Prev);
     let fig = cache.lock().get(want, &fx, || {
@@ -171,7 +168,7 @@ pub(crate) fn show(
         lensbench_core::i18n::is_ja().hash(&mut h);
         h.finish()
     };
-    let f = crate::figures::memo(ui, ("overlay", id, cmd), key, || {
+    let f = crate::figures::memo(ui, id, ("overlay", id, cmd), key, || {
         let mut f = match (&other, &before) {
             // 重ねて足した文も訳す（訳した文はそのまま残る）
             (Some((o, c)), _) => {
@@ -198,7 +195,7 @@ pub(crate) fn show_given(
     st: &mut FigState,
 ) -> bool {
     let ja = lensbench_core::i18n::is_ja();
-    let f = crate::figures::memo(ui, ("given", id, name, ja), gen, || {
+    let f = crate::figures::memo(ui, id, ("given", id, name, ja), gen, || {
         let mut f = f.localized(&word);
         // 題の行に印の無い所なので、注意も図の上の文に
         f.notes.append(&mut f.warnings);
@@ -406,7 +403,7 @@ fn graphs(ui: &mut Ui, salt: (u64, &str, usize), stamp: u64, f: &Figure, h: f32,
     if !ui.is_rect_visible(rect) {
         return;
     }
-    let d = drawn(ui, id, stamp, &plot, &shown, rect.size());
+    let d = drawn(ui, (salt.0, id), stamp, &plot, &shown, rect.size());
     let at = |r: lensbench_draw::geom::Rect2| de::rect(r).translate(rect.min.to_vec2());
     let mut changed = false;
     for (i, (r, name)) in d.toggles.iter().enumerate() {
@@ -446,7 +443,7 @@ fn graphs(ui: &mut Ui, salt: (u64, &str, usize), stamp: u64, f: &Figure, h: f32,
             look: &now,
             style,
         };
-        drawn(ui, id, stamp, &plot, &shown, rect.size())
+        drawn(ui, (salt.0, id), stamp, &plot, &shown, rect.size())
     } else {
         d
     };
@@ -539,7 +536,7 @@ pub(crate) fn measure(
 /// 塗る形。図・見え方・大きさ・字体が変わったときだけ作る
 fn drawn(
     ui: &Ui,
-    id: egui::Id,
+    (owner, id): (u64, egui::Id),
     stamp: u64,
     plot: &Plot,
     shown: &Shown,
@@ -562,7 +559,7 @@ fn drawn(
         }
         h.finish()
     };
-    crate::figures::memo(ui, ("drawn", id), key, || {
+    crate::figures::memo(ui, owner, ("drawn", id), key, || {
         plot.draw(&shown.zoom, de::vv(size), &mut m)
     })
 }
@@ -570,7 +567,7 @@ fn drawn(
 /// 色の図の画素。値か見せ方が変わったときだけ作り直す
 fn texture(
     ui: &Ui,
-    salt: impl std::hash::Hash + std::fmt::Debug + Copy,
+    salt: ((u64, &str, usize), usize),
     stamp: u64,
     plot: &Plot,
     panel: usize,
@@ -582,7 +579,7 @@ fn texture(
         (stamp, l.log, l.fringes.map(|f| f.map(f64::to_bits))).hash(&mut h);
         h.finish()
     };
-    crate::figures::memo(ui, ("fig-tex", salt), key, || {
+    crate::figures::memo(ui, salt.0 .0, ("fig-tex", salt), key, || {
         let im = plot
             .view()
             .and_then(|v| v.panels.get(panel)?.image.as_ref());

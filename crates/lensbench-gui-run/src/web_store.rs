@@ -1,12 +1,15 @@
 //! Web 版: 読み込んだファイル・ユーザーカタログをブラウザ（IndexedDB）に残す。
 //!
 //! 置き場（[`lensbench_core::vfs`]）のうち [`KEEP`] の下のファイルを、書いた・消したらすぐ IndexedDB に写し
-//! （[`flush`]、毎フレーム）、ページを開き直したら起動の前に置き場へ戻す（[`restore`]）。
+//! （[`flush`]、毎フレーム。写せなかったら [`take_error`] と [`troubles`] が画面に知らせる）、ページを開き直したら起動の前に置き場へ戻す（[`restore`]）。
 //! 設定（フォルダ・最近のファイル・並び）は eframe がブラウザの localStorage に残す。
 
+use crate::keep_queue::{Changes, Job, KeepQueue};
 use lensbench_core::vfs::sync;
 use lensbench_gui_base::browser_files::Places;
-use std::cell::Cell;
+use lensbench_gui_base::i18n::trf;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
 /// 残すフォルダ（読み込んだファイルとユーザーカタログ）
@@ -26,6 +29,8 @@ function open() {
     q.onsuccess = () => res(q.result);
     q.onerror = () => rej(q.error);
   });
+  // 開けなかったら、次に使うときに開き直す
+  db.catch(() => { db = null; });
   return db;
 }
 function done(t) {
@@ -49,32 +54,81 @@ export async function store_load() {
   });
   return out;
 }
-export function store_put(changes) {
-  open().then(d => {
-    const t = d.transaction(ST, "readwrite");
-    const s = t.objectStore(ST);
-    for (const [k, v] of changes) v ? s.put(v, k) : s.delete(k);
-    return done(t);
-  }).catch(e => console.warn("lensbench: ブラウザに残せない", e));
+// 1 つずつ別に写す（大きくて入らないファイルがあっても、ほかは残る）。写せなかった [名前, 理由] の並び
+export async function store_put(changes) {
+  const bad = [];
+  for (const [k, v] of changes) {
+    try {
+      const d = await open();
+      const t = d.transaction(ST, "readwrite");
+      const end = done(t);
+      const s = t.objectStore(ST);
+      v ? s.put(v, k) : s.delete(k);
+      await end;
+    } catch (e) { bad.push([k, why(e)]); }
+  }
+  return bad;
 }
+function why(e) { return String(e?.message || e?.name || e); }
 export async function store_clear() {
   const d = await open();
   const t = d.transaction(ST, "readwrite");
   t.objectStore(ST).clear();
   await done(t);
 }
+export function store_why(e) { return why(e); }
 "#)]
 extern "C" {
     #[wasm_bindgen(catch)]
     async fn store_load() -> Result<JsValue, JsValue>;
-    fn store_put(changes: js_sys::Array);
+    #[wasm_bindgen(catch)]
+    async fn store_put(changes: js_sys::Array) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch)]
     async fn store_clear() -> Result<(), JsValue>;
+    fn store_why(e: &JsValue) -> String;
 }
 
 thread_local! {
-    /// この版より後の置き場の変更を、次の [`flush`] で写す
-    static SEQ: Cell<Option<u64>> = const { Cell::new(None) };
+    /// 写しの順番
+    static QUEUE: RefCell<KeepQueue> = RefCell::default();
+    /// 画面にまだ知らせていない誤り
+    static ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// 残したファイルを読めなかった・消せなかった誤り（全部を消せるまで続く）
+    static BROKEN: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// 前の呼び出しから後に、ブラウザに残せなかった・消せなかった・読めなかったこと（画面の下の行に出す）
+pub fn take_error() -> Option<String> {
+    ERROR.with(|e| e.borrow_mut().take())
+}
+
+/// 今も続いている、ブラウザに残すファイルの困りごと（下の行の文は次の知らせで替わるので、注意の一覧に出し続ける）
+pub fn troubles() -> Vec<String> {
+    let broken = BROKEN.with(|b| b.borrow().clone());
+    broken.into_iter().chain(unkept()).collect()
+}
+
+/// 残せていないファイルの文
+fn unkept() -> Option<String> {
+    QUEUE.with(|q| {
+        let q = q.borrow();
+        let (p, why) = q.failed().first_key_value()?;
+        let name = lensbench_gui_base::browser_files::name_only(p);
+        Some(trf(
+            "Could not keep {} file(s) in the browser ({}): {}. Closing the page loses them, so save them elsewhere",
+            // ブラウザの文は句点で終わることがある
+            &[&q.failed().len(), &name, &why.trim_end_matches('.')],
+        ))
+    })
+}
+
+fn tell(text: String) {
+    ERROR.with(|e| *e.borrow_mut() = Some(text));
+}
+
+fn broken(text: String) {
+    BROKEN.with(|b| *b.borrow_mut() = Some(text.clone()));
+    tell(text);
 }
 
 fn kept(p: &str) -> bool {
@@ -118,40 +172,71 @@ pub async fn restore() -> usize {
             n
         }
         Err(e) => {
-            web_sys::console::warn_2(
-                &"lensbench: cannot read the files kept in the browser".into(),
-                &e,
-            );
+            broken(trf(
+                "Could not read the files kept in the browser: {}",
+                &[&store_why(&e)],
+            ));
             0
         }
     };
-    SEQ.with(|s| s.set(Some(sync::seq())));
+    QUEUE.with(|q| q.borrow_mut().start(sync::seq()));
     n
 }
 
-/// 前の呼び出しから後に書いた・消した [`KEEP`] の下のファイルを IndexedDB に写す（毎フレーム呼ぶ）
-pub fn flush() {
-    let Some(last) = SEQ.with(Cell::get) else {
-        return; // restore の前（通し確認など）
-    };
-    let now = sync::seq();
-    if now == last {
-        return;
-    }
-    SEQ.with(|s| s.set(Some(now)));
-    let changes = js_sys::Array::new();
-    for (p, b, _) in sync::changes_since(last) {
-        if !kept(&p) {
-            continue;
+/// 前の呼び出しから後に書いた・消した [`KEEP`] の下のファイルを IndexedDB に写す（毎フレーム呼ぶ）。裏で回り、
+/// 前の分が終わるまで次は始めない。終わったら wake を呼ぶ（画面を描き直して、結果を知らせ、待っている次を始める）
+pub fn flush(wake: impl FnOnce() + 'static) {
+    match QUEUE.with(|q| q.borrow_mut().next(sync::seq(), changes)) {
+        None => {}
+        Some(Job::Clear) => wasm_bindgen_futures::spawn_local(async {
+            match store_clear().await {
+                Ok(()) => BROKEN.with(|b| *b.borrow_mut() = None),
+                Err(e) => broken(trf(
+                    "Could not delete the files kept in the browser: {}",
+                    &[&store_why(&e)],
+                )),
+            }
+            QUEUE.with(|q| q.borrow_mut().clear_done());
+            wake();
+        }),
+        Some(Job::Put { mut files, again }) => {
+            for p in again {
+                let b = lensbench_core::vfs::read(&p).ok();
+                files.insert(p, b);
+            }
+            wasm_bindgen_futures::spawn_local(async move {
+                let bad = put(files).await;
+                QUEUE.with(|q| q.borrow_mut().put_done(bad));
+                if let Some(t) = unkept() {
+                    tell(t);
+                }
+                wake();
+            });
         }
-        let v: JsValue = match b {
-            Some(b) => js_sys::Uint8Array::from(&b[..]).into(),
-            None => JsValue::NULL,
-        };
-        changes.push(&js_sys::Array::of2(&p.into(), &v));
     }
-    if changes.length() > 0 {
-        store_put(changes);
+}
+
+/// 版 since より後に変わった、残すファイル
+fn changes(since: u64) -> Changes {
+    let new = sync::changes_since(since).into_iter();
+    new.filter(|c| kept(&c.0)).map(|(p, b, _)| (p, b)).collect()
+}
+
+/// 写す。写せなかったファイルと理由
+async fn put(files: Changes) -> BTreeMap<String, String> {
+    let list = js_sys::Array::new();
+    let names: Vec<String> = files.keys().cloned().collect();
+    for (p, b) in files {
+        let v = b.map_or(JsValue::NULL, |b| js_sys::Uint8Array::from(&b[..]).into());
+        list.push(&js_sys::Array::of2(&p.into(), &v));
+    }
+    let text = |a: &js_sys::Array, i| a.get(i).as_string().unwrap_or_default();
+    match store_put(list).await {
+        Ok(bad) => (bad.unchecked_into::<js_sys::Array>().iter())
+            .map(|b| b.unchecked_into::<js_sys::Array>())
+            .map(|b| (text(&b, 0), text(&b, 1)))
+            .collect(),
+        Err(e) => names.into_iter().map(|p| (p, store_why(&e))).collect(),
     }
 }
 
@@ -195,18 +280,10 @@ fn download(name: &str, b: &[u8]) {
     let _ = run();
 }
 
-/// ブラウザに残したファイルを全部消す（置き場からも）
+/// ブラウザに残したファイルを全部消す（置き場からも）。IndexedDB は、写している分が終わってから [`flush`] が消す
 pub fn clear() {
     Places::default().clear();
-    SEQ.with(|s| s.set(Some(sync::seq())));
-    wasm_bindgen_futures::spawn_local(async {
-        if let Err(e) = store_clear().await {
-            web_sys::console::warn_2(
-                &"lensbench: cannot delete the files kept in the browser".into(),
-                &e,
-            );
-        }
-    });
+    QUEUE.with(|q| q.borrow_mut().clear(sync::seq()));
 }
 
 /// ガラス・レンズのフォルダのうち、[`KEEP`] の下で置き場に無いものを外す

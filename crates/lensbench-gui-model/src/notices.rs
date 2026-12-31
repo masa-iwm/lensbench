@@ -156,6 +156,8 @@ pub struct Found<'a> {
     pub clipping: Vec<Clip<'a>>,
     /// 読めなかった設定（[`crate::run_set::unread::Unread::texts`]）
     pub unread: &'a [String],
+    /// ブラウザに残すファイルの困りごと（Web 版）
+    pub kept_files: &'a [String],
     /// 同梱のカタログから取ったガラス
     pub builtin: &'a [String],
 }
@@ -171,12 +173,13 @@ fn card_row(id: u64, card: &str, text: &str) -> Row {
 }
 
 impl Found<'_> {
-    /// 最後の操作の誤り。文書の誤りを下の行にも出したもの（[`new_macro_errors`]）は、文書の行だけにする
+    /// 最後の操作の誤り。ほかの行と同じ誤りを下の行にも出したもの（[`new_macro_errors`] など）は、その行だけにする
     fn last(&self) -> Option<&str> {
         let t = self.last_error?;
         let mut bad = self.doc.iter().filter(|n| n.error);
         let own = bad.any(|n| t.contains(&*lensbench_core::i18n::tr(&n.text)));
-        (!own && !self.unread.iter().any(|u| t.contains(u))).then_some(t)
+        let mut listed = self.unread.iter().chain(self.kept_files);
+        (!own && !listed.any(|u| t.contains(u))).then_some(t)
     }
 
     /// 一覧の行（誤りが先）。`card` は解析の名前（サブコマンド → 画面の名前）
@@ -193,6 +196,12 @@ impl Found<'_> {
         out.extend(self.unread.iter().map(|t| Row {
             error: true,
             kind: n_("Reading the file"),
+            text: t.clone(),
+            at: None,
+        }));
+        out.extend(self.kept_files.iter().map(|t| Row {
+            error: true,
+            kind: n_("Files in the browser"),
             text: t.clone(),
             at: None,
         }));
@@ -249,8 +258,11 @@ impl Found<'_> {
     /// 誤りの数と、注意の数（毎フレーム呼ぶので文を作らない）
     pub fn counts(&self) -> (usize, usize) {
         let bad = self.doc.iter().filter(|n| n.error).count();
-        let errors =
-            bad + self.cards.len() + self.unread.len() + usize::from(self.last().is_some());
+        let errors = bad
+            + self.cards.len()
+            + self.unread.len()
+            + self.kept_files.len()
+            + usize::from(self.last().is_some());
         let notes =
             self.doc.len() - bad + self.clipping.len() + usize::from(!self.builtin.is_empty());
         (errors, notes)

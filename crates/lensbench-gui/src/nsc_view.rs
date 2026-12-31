@@ -18,6 +18,7 @@ fn irradiance_map(ui: &mut Ui, salt: (u64, usize, usize), g: &Grid, log: bool, h
         let (lg, lo, hi) = g.log10(DECADES);
         heatmap(
             ui,
+            salt.0,
             ("nsc", salt, true),
             &lg,
             Cmap::Viridis,
@@ -30,6 +31,7 @@ fn irradiance_map(ui: &mut Ui, salt: (u64, usize, usize), g: &Grid, log: bool, h
         let peak = g.range().map(|r| r.1).filter(|x| *x > 0.0).unwrap_or(1.0);
         heatmap(
             ui,
+            salt.0,
             ("nsc", salt, false),
             g,
             Cmap::Viridis,
@@ -105,12 +107,14 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, fig: &mut FigState
         };
         ui.label(nsc::path_line(*path, row));
         let k = *path;
-        let g = memo(ui, ("nsc-path-grid", id, k), gen, || nsc::path_grid(d, row));
+        let g = memo(ui, id, ("nsc-path-grid", id, k), gen, || {
+            nsc::path_grid(d, row)
+        });
         if let Some(g) = &*g {
             irradiance_map(ui, (id, k, 1), g, st.log, h);
         }
     } else {
-        let grids = memo(ui, ("nsc-grid", id), gen, || {
+        let grids = memo(ui, id, ("nsc-grid", id), gen, || {
             dets.iter().map(nsc::nsc_grid).collect::<Vec<_>>()
         });
         for (k, (d, g)) in dets.iter().zip(grids.iter()).enumerate() {

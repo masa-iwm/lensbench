@@ -17,7 +17,7 @@ pub(crate) use lensbench_core::text::fmt_num;
 /// 解析 cmd の結果 v を表で見せる。key はパネルの番号と結果の世代（表は世代ごとに 1 度だけ作る）
 pub(crate) fn show(ui: &mut Ui, (id, gen): (u64, u64), cmd: &str, v: &Value) {
     let ja = lensbench_core::i18n::is_ja();
-    let made = crate::figures::memo(ui, ("result-tables", id, cmd, ja), gen, || {
+    let made = crate::figures::memo(ui, id, ("result-tables", id, cmd, ja), gen, || {
         Sheets::new(cmd, v)
     });
     let all = &made.sheets;

@@ -4,11 +4,12 @@
 //! 図はすべて serve の analyze の JSON から描く（波面は `map` を足して頼む: [`figure_params`]）。
 //! 干渉縞は波面の格子から GUI で求める（参照球との干渉、OpticStudio の Interferogram の式）。
 
-use egui::{RichText, TextureHandle, TextureOptions, Ui};
+use egui::{RichText, TextureOptions, Ui};
 use egui_plot::{Plot, PlotImage, PlotPoint};
 use lensbench_analysis::Typed;
 use serde_json::{Map, Value};
 
+pub(crate) use crate::card_memo::memo;
 use lensbench_core::text::fmt_sig;
 use lensbench_gui_base::ana_params;
 use lensbench_gui_kit::theme;
@@ -49,27 +50,6 @@ pub(crate) fn needs_figure_params(cmd: &str) -> bool {
     m != t
 }
 
-/// 結果の世代 gen ごとに 1 度だけ作る（図の格子など。毎フレーム JSON から作り直さない）
-pub(crate) fn memo<T: Send + Sync + 'static>(
-    ui: &Ui,
-    key: impl std::hash::Hash + std::fmt::Debug,
-    gen: u64,
-    f: impl FnOnce() -> T,
-) -> std::sync::Arc<T> {
-    let id = ui.make_persistent_id(("memo", key));
-    if let Some((g, v)) = ui
-        .ctx()
-        .data(|d| d.get_temp::<(u64, std::sync::Arc<T>)>(id))
-    {
-        if g == gen {
-            return v;
-        }
-    }
-    let v = std::sync::Arc::new(f());
-    ui.ctx().data_mut(|d| d.insert_temp(id, (gen, v.clone())));
-    v
-}
-
 /// 解析の結果: JSON と、同じプロセスの計算からなら型のままの結果（[`Typed`]）
 #[derive(Clone, Copy)]
 pub(crate) struct Out<'a> {
@@ -82,16 +62,17 @@ impl<'a> Out<'a> {
         Out { v, t }
     }
 
-    /// 結果の型 T の値（型のままの結果があれば写さずに。Web 版は JSON から読む）。世代 gen ごとに 1 度だけ作る。
-    /// 読めなければ None（呼び手は表で見せる）
+    /// 結果の型 T の値（型のままの結果があれば写さずに。Web 版は JSON から読む）。世代 gen ごとに 1 度だけ作る
+    /// （owner は出しているパネルの番号）。読めなければ None（呼び手は表で見せる）
     pub(crate) fn get<T: serde::de::DeserializeOwned + Send + Sync + 'static>(
         &self,
         ui: &Ui,
+        owner: u64,
         key: impl std::hash::Hash + std::fmt::Debug,
         gen: u64,
     ) -> Option<std::sync::Arc<T>> {
         let (v, t) = (self.v, self.t);
-        let m = memo(ui, ("out", key), gen, || {
+        let m = memo(ui, owner, ("out", key), gen, || {
             t.and_then(|t| t.get_arc::<T>()).or_else(|| {
                 serde_json::from_value::<T>(v.clone())
                     .ok()
@@ -146,10 +127,11 @@ pub(crate) use lensbench_analysis::figure::Colormap as Cmap;
 /// 2 次元の値の格子（行 0 が上 = +y、NaN は透明）。色の画素の束にするのは描き手の側
 pub(crate) use lensbench_draw::raster::Grid;
 
-/// 格子を色の図で描く（軸・拡大・ホバーで値）。lo・hi は色の範囲
+/// 格子を色の図で描く（軸・拡大・ホバーで値）。owner は出しているパネルの番号、lo・hi は色の範囲
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn heatmap(
     ui: &mut Ui,
+    owner: u64,
     salt: impl std::hash::Hash + std::fmt::Debug,
     g: &Grid,
     c: Cmap,
@@ -161,21 +143,13 @@ pub(crate) fn heatmap(
     let id = ui.make_persistent_id(&salt);
     // 図の画像は値が変わったときだけ作り直す
     let key = g.key(lo, hi, c as u64);
-    let tex = ui
-        .ctx()
-        .data_mut(|d| d.get_temp::<(u64, TextureHandle)>(id));
-    let tex = match tex {
-        Some((k, t)) if k == key => t,
-        _ => {
-            let t = ui.ctx().load_texture(
-                format!("fig-{:?}", id),
-                crate::draw_egui::image(g.w, g.h, g.pixels(lo, hi, |t| c.rgb(t))),
-                TextureOptions::NEAREST,
-            );
-            ui.ctx().data_mut(|d| d.insert_temp(id, (key, t.clone())));
-            t
-        }
-    };
+    let tex = memo(ui, owner, ("heat-tex", id), key, || {
+        ui.ctx().load_texture(
+            format!("fig-{:?}", id),
+            crate::draw_egui::image(g.w, g.h, g.pixels(lo, hi, |t| c.rgb(t))),
+            TextureOptions::NEAREST,
+        )
+    });
     let [x0, x1, y0, y1] = g.extent;
     let (xl, yl, vl) = labels;
     let vl = vl.to_string();

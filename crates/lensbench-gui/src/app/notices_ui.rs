@@ -91,6 +91,7 @@ impl Core {
             doc: &self.d.sys.notices.list,
             clipping: self.known_clipping().unwrap_or_default(),
             unread: &self.d.p.unread_texts,
+            kept_files: &self.kept_troubles,
             builtin: &self.d.sys.builtin_glass,
         }
     }

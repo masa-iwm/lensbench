@@ -146,8 +146,11 @@ impl Core {
             return;
         };
         let has_fig = figures::has_figure(&cfg.cmd);
-        let bare = (k == RunKind::Nsc && !asked)
-            .then(|| figures::memo(ui, ("run-bare", k), gen, || without_rays(&v)));
+        let bare = (k == RunKind::Nsc && !asked).then(|| {
+            figures::memo(ui, RUN_ID + k as u64, ("run-bare", k), gen, || {
+                without_rays(&v)
+            })
+        });
         let shown: &Value = bare.as_deref().unwrap_or(&v);
         let stale = k == RunKind::Nsc && here && cfg.fig.nsc.layout && r.outdated.is_some();
         if stale {

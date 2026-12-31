@@ -152,7 +152,8 @@ impl Core {
         let cres = vs.and_then(|o| r.cmp.as_ref().filter(|c| c.doc == o));
         let cgen = cres.map_or(0, |c| c.gen);
         let strip = strips_points(cfg);
-        let bare = strip.then(|| figures::memo(ui, ("spot-bare", id), r.gen, || without_points(v)));
+        let bare =
+            strip.then(|| figures::memo(ui, id, ("spot-bare", id), r.gen, || without_points(v)));
         let mine: &Value = bare.as_deref().unwrap_or(v);
         let key = {
             use std::hash::{Hash, Hasher};
@@ -162,7 +163,7 @@ impl Core {
         };
         let merged = cres.and_then(|c| {
             let cv = c.value.as_ref()?;
-            Some(figures::memo(ui, ("cmp-json", id), key, || {
+            Some(figures::memo(ui, id, ("cmp-json", id), key, || {
                 merge(cfg, mine, cv, &cname)
             }))
         });
@@ -260,28 +261,18 @@ impl Core {
                     plots::spot(
                         ui,
                         (id, r.gen),
-                        out.get::<SpotOut>(ui, ("spot", id, "now"), r.gen)
+                        out.get::<SpotOut>(ui, id, ("spot", id, "now"), r.gen)
                             .as_deref(),
-                        prev.and_then(|p| p.get::<SpotOut>(ui, ("spot", id, "prev"), r.gen))
+                        prev.and_then(|p| p.get::<SpotOut>(ui, id, ("spot", id, "prev"), r.gen))
                             .as_deref(),
                         &sys,
                         &mut cfg.fig,
                     );
                 } else if cfg.view == View::Json {
                     // 文字列は結果が変わったときだけ作る。大きい結果は頭だけ見せる（全文はコピー・保存で）
-                    let at_id = egui::Id::unique(("res-json", id));
-                    let at = (self.d.rev, cgen);
-                    let t = match ui
-                        .data(|d| d.get_temp::<((u64, u64), std::sync::Arc<String>)>(at_id))
-                    {
-                        Some((r, t)) if r == at => t,
-                        _ => {
-                            let s = lensbench_gui_model::results::sheet::json_text(shown);
-                            let t = std::sync::Arc::new(s);
-                            ui.data_mut(|d| d.insert_temp(at_id, (at, t.clone())));
-                            t
-                        }
-                    };
+                    let t = figures::memo(ui, id, ("res-json", id), key, || {
+                        lensbench_gui_model::results::sheet::json_text(shown)
+                    });
                     ui.add(
                         egui::TextEdit::multiline(&mut t.as_str())
                             .code_editor()

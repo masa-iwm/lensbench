@@ -221,9 +221,13 @@ impl Core {
         let now = doc.truth_ref();
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (id, std::ptr::from_ref(now), doc.rev, runs.rev()).hash(&mut h);
-        *crate::figures::memo(ui, "swap_changed", h.finish(), || {
-            lensbench_gui_model::run_apply::swap::changed(runs, id, now)
-        })
+        *crate::figures::memo(
+            ui,
+            super::run_ana::RUN_ID + RunKind::Swap as u64,
+            "swap_changed",
+            h.finish(),
+            || lensbench_gui_model::run_apply::swap::changed(runs, id, now),
+        )
     }
 
     /// 実行のカードの題（見ている実行の番号つき）

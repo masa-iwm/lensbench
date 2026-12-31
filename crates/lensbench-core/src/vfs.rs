@@ -646,7 +646,8 @@ pub fn recording_stamps<R>(f: impl FnOnce() -> R) -> (R, Vec<PathStamp>) {
     if let Some(outer) = outer {
         outer.merge_map(&got);
     }
-    std::mem::forget(guard);
+    // 中身は渡し終えたので、足す物は無い（途中で panic したときだけ、ここまでの分を外側に足す）
+    drop(guard);
     (res, got.into_values().collect())
 }
 

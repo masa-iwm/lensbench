@@ -1267,6 +1267,43 @@ impl Drive {
     }
 }
 
+/// 色の図のカードを足しては閉じても、図のテクスチャが残らない。ほかの場に隠れただけの図は作り直さない
+#[test]
+fn flow_closed_cards_leave_no_textures() {
+    let mut d = Drive::new("closed figures", open(A0));
+    d.settle_rest();
+    let figs = |d: &Drive| {
+        let tex = d.h.ctx.tex_manager();
+        let tex = tex.read();
+        let figs = tex.allocated().filter(|(_, m)| m.name.starts_with("fig-"));
+        let ids: Vec<_> = figs.map(|(id, m)| (*id, m.bytes_used())).collect();
+        ids
+    };
+    // 小さい画面では、図のカードがボードの下に隠れている
+    let show = |d: &mut Drive, cmd: &str| {
+        d.go_to(crate::layout::Area::Results);
+        let id = d.card_id(cmd);
+        d.h.state_mut().c.d.p.board_ui.goto = Some(id);
+        d.settle_rest();
+    };
+    show(&mut d, "wavefront");
+    let first = figs(&d);
+    assert!(!first.is_empty(), "the wavefront card has a color figure");
+    for _ in 0..3 {
+        d.h.state_mut()
+            .c
+            .msgs
+            .push(Msg::Add(Kind::Analysis(AnaCfg::new("psf"))));
+        d.settle_rest();
+        show(&mut d, "psf");
+        assert!(figs(&d).len() > first.len(), "{:?}", figs(&d));
+        d.press("Close Diffraction PSF");
+        d.settle_rest();
+        d.h.run_steps(3);
+        assert_eq!(figs(&d), first);
+    }
+}
+
 /// 値を変えた後の、スポットの枠の下の「変更前との差」が、カードの中に全部見える（直す前は枠の幅で折って 3 行目に回り、
 /// カードの下で切れた。）
 #[test]

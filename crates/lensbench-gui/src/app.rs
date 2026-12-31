@@ -400,6 +400,8 @@ struct Core {
     /// 計算し直すまで古いか（[`Core::outdated`]）。枠が図を描く
     /// 間だけ入れる
     key_values: Option<Option<(u64, bool)>>,
+    /// ブラウザに残すファイルの、今も続いている困りごと（Web 版だけ。注意の一覧に出す）
+    kept_troubles: Vec<String>,
     /// 状態の行の履歴（文、誤りか、誤りの案内）と、その窓を開いているか
     status_log: Vec<Said>,
     status_log_open: bool,
@@ -1839,6 +1841,7 @@ impl Core {
             ld_glasses: Default::default(),
             doc_glasses: Default::default(),
             glass_swaps: None,
+            kept_troubles: Vec::new(),
             status_log: Vec::new(),
             shot: None,
             print_shot: None,

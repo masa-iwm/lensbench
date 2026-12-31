@@ -921,6 +921,10 @@ JSON with the same items as the fields	欄と同じ項目の JSON
 Clear files kept in the browser ({} files, {} MB)…	ブラウザに残したファイルを削除（{} 個、{} MB）…
 Loaded files and user catalogs stay in the browser after the page is closed	読み込んだファイルとユーザーカタログは、ページを閉じてもブラウザに残る
 Delete all loaded files and user catalogs kept in the browser?	ブラウザに残した、読み込んだファイルとユーザーカタログを全部削除します。よろしいですか？
+Files in the browser	ブラウザのファイル
+Could not read the files kept in the browser: {}	ブラウザに残したファイルを読めませんでした: {}
+Could not delete the files kept in the browser: {}	ブラウザに残したファイルを削除できませんでした: {}
+Could not keep {} file(s) in the browser ({}): {}. Closing the page loses them, so save them elsewhere	ファイル {} 個をブラウザに残せませんでした（{}）: {}。ページを閉じると消えるので、別の所に保存してください
 Download the catalog file	カタログのファイルをダウンロードする
 Back to the main tab	元のタブに戻す
 Waiting for the main tab…	元のタブを待っています…
