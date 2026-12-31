@@ -206,6 +206,45 @@ fn a_step_is_undone_here_until_it_is_built_and_by_serve_after() {
     assert_eq!((r.c.depth(), r.s.undo.len()), (1, 1));
 }
 
+/// 状態の表の行の並び・コメント行は文書の値を変えないが、serve の段になった後も 1 段ずつ元に戻せる・やり直せる
+/// （直す前は、同じ文書の最後の見え方のままになり、段だけが動いた）
+#[test]
+fn rows_of_the_state_table_come_back_from_serve() {
+    let mut r = Rig::new();
+    let rows = |r: &Rig| {
+        let v = r.c.doc.gui_view();
+        (v.mc_order.len(), v.mc_comments.len())
+    };
+    for k in 0..2 {
+        let mut v = r.c.doc.gui_view().clone();
+        match k {
+            0 => v.mc_order = vec![(Some("L2".into()), "on".into())],
+            _ => v.mc_comments.push(Default::default()),
+        }
+        r.c.doc.apply_ops(&[], Some(&v)).unwrap();
+        r.c.commit();
+        assert_eq!(r.build(), StepsAs::Push);
+    }
+    assert_eq!((rows(&r), r.c.depth()), ((1, 1), 2));
+    assert_eq!(r.c.steps(true)[0].title, "Rows of the state table");
+    for (back, want) in [
+        (true, (1, 0)),
+        (true, (0, 0)),
+        (false, (1, 0)),
+        (false, (1, 1)),
+    ] {
+        r.undo(back, 1);
+        let m = r.send();
+        r.answer(m);
+        assert_eq!(rows(&r), want, "back: {back}");
+    }
+    // 2 段をまとめて
+    r.undo(true, 2);
+    let m = r.send();
+    r.answer(m);
+    assert_eq!(rows(&r), (0, 0));
+}
+
 /// 続けて押すと、手元の段・serve の段と層を越えて、押した数だけ戻る
 #[test]
 fn undo_goes_on_through_the_layers() {

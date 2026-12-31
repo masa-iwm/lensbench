@@ -295,6 +295,8 @@ impl DocCore {
                 let steps = n.min(self.serve_list(back).len());
                 self.pending_undo = (n > steps).then_some((back, n - steps));
                 self.sent_undo = Some((back, steps));
+                let last = &self.serve_list(back)[steps - 1];
+                self.undo_end = self.combo_hist.end_of(last, back).cloned();
                 out.next = Some(Next::Serve { back, steps });
                 return out;
             }
@@ -386,11 +388,16 @@ impl DocCore {
     /// serve の undo・redo の返事の文書を今の文書にする（段にしない）。追えない文書なら変えずに理由を返す
     fn adopt_undone(&mut self, p: &Value, work: &Path) -> Result<(), Say> {
         // 組合せでない段（serve の外から開いたシステムなど）まで戻した: 窓の組合せは追えない
-        let m = self.mark_of(p, work, false).ok_or_else(|| {
+        let end = self.undo_end.take();
+        let mut m = self.mark_of(p, work, false).ok_or_else(|| {
             info(tr(
                 "Undone through serve to a system that is not built from these elements; the window keeps the system built from elements",
             ))
         })?;
+        // 見え方だけの段（状態の表の行の並び・コメント行）は文書が同じなので、段を積んだときの見え方にする
+        if let Some(end) = end.filter(|e| e.project == m.project) {
+            (m.view, m.trail) = (end.view, end.trail);
+        }
         // 戻した段の文書をそのまま正と組合せにする（段は文書の写しなので、差の操作にしない。組合せは前に作った
         // ものなので、作り直すと文書に出ない値（空気の id の残りなど）が変わる）
         self.doc.put_mark(m).map_err(Say::Fail)?;

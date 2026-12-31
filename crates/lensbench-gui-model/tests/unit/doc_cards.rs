@@ -3,6 +3,7 @@
 use lensbench_gui_model::combo_doc::lens_doc;
 use lensbench_gui_model::doc_core::{Answer, Card, DocCore, Rerun, Round};
 use lensbench_gui_model::pace::{Grid, Hold, HOLD, SETTLE};
+use lensbench_gui_model::refocus::Refocus;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 use web_time::{Duration, Instant};
@@ -98,6 +99,44 @@ fn which_cards_are_computed_again() {
     assert!(!c.rerun_waits() && c.outdated(manual));
     c.run_when_built(manual.id);
     assert!(!c.outdated(manual));
+}
+
+/// 誤りで返ったカードも、自動で更新しない間は系を変えても回さず、古い印を付ける。「更新」で回す
+#[test]
+fn a_failed_card_waits_for_the_update_too() {
+    let mut c = core(Instant::now());
+    let off = Card {
+        id: 3,
+        auto_update: false,
+        ..SPOT
+    };
+    // 一度も回していないカードは回す
+    assert!(c.reruns(Rerun::System, off));
+    c.results.entry(3).or_default().asked = "spot".into();
+    c.card_failed(3, "unknown coating".into());
+    assert!(!c.reruns(Rerun::System, off) && !c.outdated(off));
+    assert!(c.reruns(Rerun::System, Card { cmd: "opd", ..off }));
+    c.sys_gen += 1;
+    assert!(!c.reruns(Rerun::System, off) && c.outdated(off));
+    assert!(c.reruns(Rerun::Update, off));
+    let auto = Card {
+        auto_update: true,
+        ..off
+    };
+    assert!(c.reruns(Rerun::System, auto) && !c.outdated(auto));
+}
+
+/// 要素を足した続きに像面を合わせる間は、途中の像面の解析を回さず、合わせ終えてから回す
+#[test]
+fn cards_wait_while_the_image_is_focused() {
+    let t = Instant::now();
+    let mut c = core(t);
+    c.ask_rerun(Rerun::System);
+    c.doc.focusing = Some(Refocus::Added);
+    assert_eq!(c.take_round(false, t), None);
+    assert!(c.rerun_waits());
+    c.doc.focusing = None;
+    assert_eq!(c.take_round(false, t), Some(Round::Rest(Rerun::System)));
 }
 
 /// 動かしている間は、軽い解析は本来の格子で・重い MTF は粗い格子で、系ごとに 1 回ずつ回し、止まってから残りを回す

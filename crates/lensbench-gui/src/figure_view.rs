@@ -323,7 +323,9 @@ fn draw(ui: &mut Ui, (id, cmd, stamp): (u64, &str, u64), p: &Parts, st: &mut Fig
     let room = ui.available_height();
     let room = if room.is_finite() { room } else { 300.0 };
     let parts = tables.len() + usize::from(!v.panels.is_empty());
-    let h = (room / parts.max(1) as f32 - ui.spacing().item_spacing.y).max(120.0);
+    // 1 枚なら残りの高さいっぱい（余らせると、下へ送った文の 1 行目の上の端だけがカードの下に見える）
+    let gaps = ui.spacing().item_spacing.y * parts.saturating_sub(1) as f32;
+    let h = ((room - gaps) / parts.max(1) as f32).max(120.0);
     let words = f.notes.len() + v.notes.len() > 0;
     if !v.panels.is_empty() || words {
         let h = if v.panels.is_empty() { 0.0 } else { h };

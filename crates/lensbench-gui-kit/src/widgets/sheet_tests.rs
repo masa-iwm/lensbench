@@ -303,6 +303,31 @@ fn arrow_commits_and_moves() {
     assert_eq!(b.st.cur(), Some((1, 0)));
 }
 
+/// Backspace は空の入力欄を開く: Enter で空に、Esc で元のまま、続けて打てばその字に
+#[test]
+fn backspace_starts_from_an_empty_cell() {
+    let mut b = Bench::new(3);
+    b.frame(vec![]);
+    let was = b.rows.0[1][1].clone();
+    assert!(!was.is_empty());
+    b.click(b.cell_pos(1, "Value"));
+    b.key_mods(Key::A, Modifiers::COMMAND);
+    b.key(Key::Backspace);
+    assert!(b.st.editing());
+    b.key(Key::Escape);
+    assert_eq!(b.rows.0[1][1], was);
+    b.key(Key::Backspace);
+    b.key(Key::Enter);
+    assert!(!b.st.editing());
+    assert_eq!(b.rows.0[1][1], "");
+    b.click(b.cell_pos(2, "Value"));
+    b.key(Key::Backspace);
+    b.frame(vec![]);
+    b.text("7");
+    b.key(Key::Enter);
+    assert_eq!(b.rows.0[2][1], "7");
+}
+
 /// Delete で空に、Insert で行を足し、Ctrl+Delete で消す
 #[test]
 fn delete_insert_remove() {

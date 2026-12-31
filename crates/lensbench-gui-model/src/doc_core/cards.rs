@@ -63,8 +63,11 @@ pub(super) struct Waiting {
 impl DocCore {
     /// how のとき、カード k を計算し直すか
     pub fn reruns(&self, how: Rerun, k: Card) -> bool {
-        let Some(r) = self.results.get(&k.id).filter(|r| r.has(k.cmd)) else {
-            return true;
+        let r = self.results.get(&k.id);
+        let Some(r) = r.filter(|r| r.has(k.cmd)) else {
+            // 誤りで返った解析は、自動で更新しないなら「更新」まで回さない
+            let failed = r.is_some_and(|r| r.error.is_some() && r.asked == k.cmd);
+            return k.auto_update || how != Rerun::System || !failed;
         };
         match how {
             Rerun::System => k.live && k.auto_update,
@@ -78,7 +81,13 @@ impl DocCore {
 
     /// 結果が今の系の物でなく、「更新」か「計算」まで計算し直さない（カードに古い印を付ける）
     pub fn outdated(&self, k: Card) -> bool {
-        let old = |r: &CardRes| r.value.is_some() && !r.waits() && r.sys_gen != self.sys_gen;
+        let old = |r: &CardRes| {
+            let gen = match &r.error {
+                Some(_) => Some(r.failed_gen),
+                None => r.value.as_ref().map(|_| r.sys_gen),
+            };
+            !r.waits() && gen.is_some_and(|g| g != self.sys_gen)
+        };
         self.results.get(&k.id).is_some_and(old)
             && !self.reruns(Rerun::System, k)
             && !(self.waiting.rerun).is_some_and(|how| self.reruns(how, k))
@@ -217,8 +226,13 @@ impl DocCore {
 
     /// 今回回す解析（計算し直しを待っていなければ None）。計算に [`SETTLE`] より長くかかる系では、返事が届いたときに次の値・
     /// 位置が待っている（next は位置の側）ので、それも動かしている途中と見る
+    ///
+    /// 要素を足した続きに像面を合わせる間は待つ（途中の像面の結果は要らず、重い解析の後ろで像面合わせが待たされる）
     pub fn take_round(&mut self, next: bool, now: Instant) -> Option<Round> {
         let how = self.waiting.rerun?;
+        if self.focusing_image() {
+            return None;
+        }
         let just = |t: Instant| now.duration_since(t) < SETTLE;
         let moving = self.load_stale() || next || self.waiting.moved_at.is_some_and(just);
         if self.loc.file.is_some() && moving {
@@ -226,6 +240,11 @@ impl DocCore {
         }
         self.waiting.rerun = None;
         Some(Round::Rest(how))
+    }
+
+    /// 組んだ系で像面を合わせる位置を求める途中か、これから求める
+    fn focusing_image(&self) -> bool {
+        self.doc.focusing.is_some() || self.doc.refocus.is_some() && self.is_built()
     }
 
     /// 値を動かしている間（時刻 now）: 開いているカード（how の物だけ）のうち軽いものを、系の世代ごとに 1 回回す。重い FFT 系の
@@ -317,6 +336,8 @@ impl DocCore {
 
     /// カード id の計算を頼めなかった・誤りで返った
     pub fn card_failed(&mut self, id: u64, why: String) {
-        self.results.entry(id).or_default().error = Some(why);
+        let gen = self.sys_gen;
+        let r = self.results.entry(id).or_default();
+        (r.error, r.failed_gen) = (Some(why), gen);
     }
 }

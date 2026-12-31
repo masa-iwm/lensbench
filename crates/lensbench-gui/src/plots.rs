@@ -263,14 +263,16 @@ pub(crate) fn spot(
         value: rms_w[2],
     };
     // 前との差が RMS の行に入らなければ次の行へ回る。その行も高さに入れる
-    // 名前の行が枠に収まらなければ、視野の名前と RMS を 2 行に分ける。RMS は枠に入る書き方にする（折り返すと下が切れる）
+    // 名前の行が列に収まらなければ、視野の名前と RMS を 2 行に分ける。RMS は列に入る書き方にする（折り返すと下が切れる）
     let place = |height: f32| {
-        let (cols, cell, lines) = sp::grid(n, avail_w, height, below, line, text);
-        let two = lines > 1;
-        (cols, cell, two, if two { fitting(&rms_w, cell) } else { 0 })
+        let g = sp::grid(n, avail_w, height, below, line, text);
+        let form = match g.lines {
+            1 => 0,
+            _ => fitting(&rms_w, g.width),
+        };
+        (g, form)
     };
-    let height = ui.available_height();
-    let (mut cols, mut cell, mut two_lines, mut form) = place(height);
+    let (mut cells, mut form) = place(ui.available_height());
     // 「RMS 半径」と書けなければ、何の数かを枠の並びの上に
     if form > 0 && rms_w[0] > 0.0 {
         let t = RichText::new(tr(RMS_LEGEND))
@@ -278,15 +280,16 @@ pub(crate) fn spot(
             .color(theme::weak_text(&vis));
         ui.add(egui::Label::new(t).truncate())
             .on_hover_text(tr(RMS_TIP));
-        (cols, cell, two_lines, form) = place(ui.available_height());
+        (cells, form) = place(ui.available_height());
     }
+    let (cell, two_lines) = (cells.side, cells.lines > 1);
     egui::Grid::new(ui.next_auto_id())
         .spacing([sp::GAP, sp::GAP])
         .show(ui, |ui| {
             for (n, &f) in fields.iter().enumerate() {
                 ui.vertical(|ui| {
-                    // 名前の行が枠より広ければ折り返す（列の幅を枠に揃える）
-                    ui.set_max_width(cell);
+                    // 名前の行が列より広ければ折り返す
+                    ui.set_width(cells.width);
                     let (resp, painter) =
                         ui.allocate_painter(egui::vec2(cell, cell), Sense::click_and_drag());
                     // 名前の関数は Context を握ったまま呼ばれるので、中で ui・ctx を読まない（読むと止まる）
@@ -383,7 +386,7 @@ pub(crate) fn spot(
                         });
                     }
                 });
-                if (n + 1) % cols == 0 {
+                if (n + 1) % cells.cols == 0 {
                     ui.end_row();
                 }
             }
@@ -433,16 +436,16 @@ mod tests {
     /// 狭いカードでも、枠の下の RMS の数と単位・前との差が折れず、カードの下へはみ出さない
     #[test]
     fn the_rms_below_a_box_is_not_folded() {
-        let out = |unit: &str, k: f64| -> SpotOut {
+        let out = |unit: &str, k: f64, n: usize| -> SpotOut {
             let one = |f: usize| {
                 serde_json::json!({
                     "field": f, "rms_centroid": 0.0123 * k * f as f64, "rms_chief": 0.1, "geo": 0.1,
                     "centroid": [0.0, 0.0], "chief": [0.0, 0.0],
                     "rays": { "total": 2, "vignetted": 0, "missed": 0, "tir": 0, "evanescent": 0, "aim_failed": 0 },
-                    "points": [{ "wave": 1, "points": [[0.01, 0.0], [-0.01, 0.0]] }],
+                    "points": (1..=3).map(|w| serde_json::json!({ "wave": w, "points": [[0.01, 0.0], [-0.01, 0.0]] })).collect::<Vec<_>>(),
                 })
             };
-            let all: Vec<_> = (1..=4).map(one).collect();
+            let all: Vec<_> = (1..=n).map(one).collect();
             serde_json::from_value(serde_json::json!({ "unit": unit, "spot": all })).unwrap()
         };
         fn texts(s: &egui::Shape, l: &mut Vec<(String, usize, egui::Rect)>) {
@@ -456,16 +459,25 @@ mod tests {
             }
         }
         let sys = SysInfo {
-            waves_um: &[0.55],
-            primary: 1,
-            wfno: None,
+            waves_um: &[0.486133, 0.587562, 0.656273],
+            primary: 2,
+            wfno: Some(4.0),
         };
         let ctx = egui::Context::default();
         let mut bad = Vec::new();
-        for (unit, k) in [("mm", 1.0), ("mm", 0.0321), ("mrad", 1.0)] {
-            let (now, was) = (out(unit, k), out(unit, k * 1.137));
-            for w in (240..700).step_by(3) {
-                let size = egui::vec2(w as f32, 260.0);
+        // 高さ 200 はいちばん低いカード（240）の題の下。大きい値（桁の多い差）でも入る
+        for (unit, k, n, h) in [
+            ("mm", 1.0, 4, 260.0),
+            ("mm", 0.0321, 4, 260.0),
+            ("mrad", 1.0, 4, 260.0),
+            ("mm", 1.0, 3, 200.0),
+            ("mm", 210.0, 3, 200.0),
+            ("mm", 0.0321, 2, 200.0),
+        ] {
+            let (now, was) = (out(unit, k, n), out(unit, k * 1.137, n));
+            let from = if n == 4 { 240 } else { 300 };
+            for w in (from..700).step_by(5) {
+                let size = egui::vec2(w as f32, h);
                 let raw = egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     ..Default::default()
@@ -480,10 +492,13 @@ mod tests {
                 let rms = |t: &str| t.ends_with(name) && !t.starts_with(['●', 'H', 'D']);
                 let of = l.iter().filter(|x| rms(&x.0) || x.0.starts_with('-'));
                 let of: Vec<_> = of.collect();
-                assert!(of.len() >= 8, "{l:?}");
+                assert!(of.len() >= 2 * n, "{l:?}");
                 for (t, rows, r) in of {
                     if *rows > 1 || r.max.y > size.y + 0.5 {
-                        bad.push(format!("{unit} {w}: {t:?} {rows} rows, to {}", r.max.y));
+                        bad.push(format!(
+                            "{unit} {k} {n} {w}x{h}: {t:?} {rows} rows, to {}",
+                            r.max.y
+                        ));
                     }
                 }
             }

@@ -56,6 +56,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
             enter: i.key_pressed(Key::Enter),
             f2: i.key_pressed(Key::F2),
             del: i.key_pressed(Key::Delete),
+            back: i.key_pressed(Key::Backspace),
             space: i.key_pressed(Key::Space),
             dup: mods.command && i.key_pressed(Key::D),
             all: false,
@@ -205,8 +206,11 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
         out.tick = Some((r, c, cell.text != "true"));
         return ev.tab;
     }
-    if ev.enter || ev.f2 || ev.typed.is_some() || ev.space {
-        out.start = Some((r, c, ev.typed));
+    let back = ev.back && cell.kind != Kind::Bool;
+    if ev.enter || ev.f2 || ev.typed.is_some() || ev.space || back {
+        // Backspace は空の入力欄から（表計算と同じ。Enter で決めると空になる）
+        let text = ev.typed.or(back.then(String::new));
+        out.start = Some((r, c, text));
     }
     ev.tab
 }
@@ -224,6 +228,7 @@ struct Keys {
     enter: bool,
     f2: bool,
     del: bool,
+    back: bool,
     space: bool,
     dup: bool,
     all: bool,

@@ -357,7 +357,7 @@ fn many_notes_go_below_the_graph() {
     let look = Look::default();
     let p = plot(&f, &look);
     let h = p.needed(400.0, 300.0, &mut m);
-    assert_eq!(h, 300.0 + 11.0 * LINE);
+    assert_eq!(h, 300.0 + GAP + 11.0 * LINE);
     let d = p.draw(&Zoom::new(), v2(400.0, h), &mut m);
     let y = |s: &str| {
         let hit = d.prims.iter().find_map(|p| match p {
@@ -369,6 +369,17 @@ fn many_notes_go_below_the_graph() {
     let g = d.graphs[0].rect;
     assert!(y("note 0") < g.top() && g.bottom() < y("note 1") && g.bottom() < 300.0);
     assert!(y("note 11") + LINE <= h + 0.1);
+    // カードの下の端（300）に 1 行目の字の上だけが見えない
+    assert!(y("note 1") >= 300.0 + 6.0);
+    // 送らなくても見える所に、続きがあると書く（紙には全部が出るので書かない）
+    let more = y("▼ Scroll down for 11 more lines");
+    assert!(g.bottom() < more && more + LINE <= 300.0 + 0.1);
+    let paper = Look {
+        full_legend: true,
+        ..Look::default()
+    };
+    let d = plot(&f, &paper).draw(&Zoom::new(), v2(400.0, h), &mut m);
+    assert!(!texts(&d.prims).iter().any(|t| t.contains("Scroll")));
     f.notes.truncate(3);
     assert_eq!(plot(&f, &look).needed(400.0, 300.0, &mut m), 300.0);
 }

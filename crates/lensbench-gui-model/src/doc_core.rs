@@ -57,6 +57,8 @@ pub struct DocCore {
     pub pending_undo: Option<(bool, usize)>,
     /// serve に送って返事を待っている元に戻す・やり直すと、その段の数（[`DocCore::undo_sent`]）
     sent_undo: Option<(bool, usize)>,
+    /// その段の先の文書（[`ComboHist::end_of`]）
+    undo_end: Option<Doc>,
     /// 次に文書が変わるのは、元に戻す・やり直す（名前を付いて行かせるとき、前の名前に戻す）
     pub name_undone: bool,
     /// 書いた文書の読み込みを、前の返事が来るまで待たせている（[`DocCore::reads_now`]）

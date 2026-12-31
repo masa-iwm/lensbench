@@ -74,9 +74,9 @@ pub struct Caption {
 }
 
 impl Caption {
-    /// 一辺 side の枠の下の行の数: 1 = 全部を 1 行、2 = 名前・残り、3 = 名前・RMS・前との差
-    pub fn lines(&self, side: f32) -> usize {
-        match side {
+    /// 幅 w の列の、枠の下の行の数: 1 = 全部を 1 行、2 = 名前・残り、3 = 名前・RMS・前との差
+    pub fn lines(&self, w: f32) -> usize {
+        match w {
             c if c >= self.all => 1,
             c if c + 1.0 >= self.value => 2,
             _ => 3,
@@ -84,35 +84,58 @@ impl Caption {
     }
 }
 
-/// 枠の列の数・一辺・枠の下の字の行の数。幅 w・高さ h に n 個の枠が入る中で枠がいちばん大きくなる列の数を選ぶ。枠の下には縮尺など
-/// （below）と字の行（1 行の高さ line、[`Caption::lines`] 行）。枠は 260 まで、狭すぎる
-/// ときは 60 を下限にしてはみ出す
-pub fn grid(n: usize, w: f32, h: f32, below: f32, line: f32, text: Caption) -> (usize, f32, usize) {
+/// 枠の並べ方（[`grid`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Cells {
+    /// 列の数
+    pub cols: usize,
+    /// 枠の一辺
+    pub side: f32,
+    /// 列の幅（枠の下の字はここまで使える。列の間は [`GAP`]）
+    pub width: f32,
+    /// 枠の下の字の行の数（[`Caption::lines`]）
+    pub lines: usize,
+}
+
+/// 枠の一辺の下限（狭すぎるときは、はみ出してもこれより小さくしない）と上限
+const SIDE: [f32; 2] = [60.0, 260.0];
+
+/// 枠の並べ方。幅 w・高さ h に n 個の枠が入る中で枠がいちばん大きくなる列の数を選ぶ。枠の下には縮尺など（below）と
+/// 字の行（1 行の高さ line）。低い所では枠が列より狭くなるので、字の行は枠でなく列の幅で折る（行が増えて下が切れない）
+pub fn grid(n: usize, w: f32, h: f32, below: f32, line: f32, text: Caption) -> Cells {
     let n = n.max(1);
+    let share = |cols: usize| (w - GAP * (cols as f32 - 1.0)) / cols as f32;
+    let cells = |cols: usize, side: f32| {
+        let most = share(cols).max(side);
+        let lines = text.lines(most);
+        // 字が 1 行に入るなら、列は字の幅まで
+        let width = match lines {
+            1 => side.max(text.all),
+            _ => most,
+        };
+        Cells {
+            cols,
+            side,
+            width,
+            lines,
+        }
+    };
     if !h.is_finite() {
         // 高さの決まらない所では幅だけで決める
         let cols = ((w / 150.0).floor() as usize).clamp(1, n);
-        let c = (w - GAP * (cols as f32 - 1.0)) / cols as f32;
-        let c = c.clamp(60.0, 260.0);
-        return (cols, c, text.lines(c));
+        return cells(cols, share(cols).clamp(SIDE[0], SIDE[1]));
     }
     let mut best = (1, f32::MIN);
     for cols in 1..=n {
         let rows = n.div_ceil(cols) as f32;
-        let cw = (w - GAP * (cols as f32 - 1.0)) / cols as f32;
-        let fit = |lines: usize| {
-            let ch = (h - (below + line * lines as f32 + GAP) * rows) / rows;
-            cw.min(ch).min(260.0)
-        };
-        // 行を増やすと枠は小さくなるので、字の入るいちばん少ない行の数
-        let lines = (1..3).find(|&l| text.lines(fit(l)) <= l).unwrap_or(3);
-        let c = fit(lines);
+        let words = line * text.lines(share(cols)) as f32;
+        let ch = (h - (below + words + GAP) * rows) / rows;
+        let c = share(cols).min(ch).min(SIDE[1]);
         if c > best.1 + 0.5 {
             best = (cols, c);
         }
     }
-    let c = best.1.max(60.0);
-    (best.0, c, text.lines(c))
+    cells(best.0, best.1.max(SIDE[0]))
 }
 
 /// 1 つの枠の写し方: 点の中心（重心）が来る画面の点と、1 µm の画面の長さ [px]
@@ -279,23 +302,29 @@ mod tests {
         // 幅 380・高さ 300・視野 4・名前の行 150: 最後の行の縮尺・名前（折り返しも）まで入る
         let text = |all, value| Caption { all, value };
         // 狭くて差が次の行へ回るときは、その行も高さに入れる（直す前は最後の行が切れた）
-        for (value, want) in [(60.0, 2), (140.0, 3)] {
-            let (cols, cell, lines) = grid(4, 380.0, 300.0, below, line, text(150.0, value));
-            let rows = 4usize.div_ceil(cols) as f32;
-            assert_eq!(lines, want, "{cell}");
-            assert!(rows * (cell + below + line * lines as f32 + GAP) <= 300.0 + 1e-3);
-            assert!(cols as f32 * cell + (cols as f32 - 1.0) * GAP <= 380.0 + 1e-3);
+        for (value, want) in [(60.0, 2), (200.0, 3)] {
+            let g = grid(4, 380.0, 300.0, below, line, text(400.0, value));
+            let rows = 4usize.div_ceil(g.cols) as f32;
+            assert_eq!(g.lines, want, "{g:?}");
+            assert!(rows * (g.side + below + line * g.lines as f32 + GAP) <= 300.0 + 1e-3);
+            assert!(g.cols as f32 * g.width + (g.cols as f32 - 1.0) * GAP <= 380.0 + 1e-3);
         }
+        // 低い所では枠が列より狭い。字は列の幅を使うので、枠に入らなくても行は増えない（直す前は 3 行で下が切れた）
+        let g = grid(3, 380.0, 150.0, below, line, text(200.0, 110.0));
+        assert_eq!((g.cols, g.lines), (3, 2), "{g:?}");
+        assert!(g.side < 110.0 && g.width > 110.0, "{g:?}");
+        assert!(g.side + below + line * 2.0 + GAP <= 150.0 + 1e-3, "{g:?}");
         let text = text(100.0, 50.0);
         // 横長なら 1 行、縦長なら 1 列
-        assert_eq!(grid(4, 1200.0, 300.0, below, line, text).0, 4);
-        assert_eq!(grid(4, 200.0, 1200.0, below, line, text).0, 1);
+        assert_eq!(grid(4, 1200.0, 300.0, below, line, text).cols, 4);
+        assert_eq!(grid(4, 200.0, 1200.0, below, line, text).cols, 1);
         // 1 つだけなら上限 260
-        assert_eq!(grid(1, 1000.0, 1000.0, below, line, text), (1, 260.0, 1));
+        let g = grid(1, 1000.0, 1000.0, below, line, text);
+        assert_eq!((g.cols, g.side, g.lines), (1, 260.0, 1));
         // 狭すぎるときは下限 60
-        assert_eq!(grid(9, 100.0, 100.0, below, line, text).1, 60.0);
+        assert_eq!(grid(9, 100.0, 100.0, below, line, text).side, 60.0);
         // 高さが決まらないときは幅だけ
-        assert_eq!(grid(4, 500.0, f32::INFINITY, below, line, text).0, 3);
+        assert_eq!(grid(4, 500.0, f32::INFINITY, below, line, text).cols, 3);
     }
 
     /// 十字・Airy 円・点を枠の写し方で置き、指した所は重心からの µm

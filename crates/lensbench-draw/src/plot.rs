@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use lensbench_analysis::figure::{
     Axis, Colormap, Cursor, Figure, Image, Layer, Panel, Series, Stroke, Tone, View,
 };
+use lensbench_core::i18n::tr;
 use lensbench_core::text::fmt_sig;
 
 use crate::color::Rgba;
@@ -420,6 +421,14 @@ fn min_height(p: &Panel) -> f32 {
     }
 }
 
+/// 図の下へ送る n 行の文の高さ。図との間を空ける（カードの下の端に、1 行目の字の上だけが見えない）
+fn below_height(n: usize) -> f32 {
+    match n {
+        0 => 0.0,
+        n => GAP + n as f32 * LINE,
+    }
+}
+
 /// 表だけの見方か（拡大しない）
 pub fn is_table(v: &View) -> bool {
     v.panels.iter().all(|p| !p.table.is_empty())
@@ -442,9 +451,17 @@ impl<'a> Plot<'a> {
             let r = v.panels[r].iter();
             r.map(min_height).fold(0.0, f32::max) + GAP
         });
-        let [top, rest] = self.notes(v, w, m).map(|l| l.len() as f32 * LINE);
+        let [top, rest] = self.notes(v, w, m);
+        let more = rest.len();
+        let (top, rest) = (top.len() as f32 * LINE, below_height(more));
         let legend = if self.legend(v).is_empty() { 0.0 } else { LINE };
-        h.max(rows.sum::<f32>() + top + legend) + rest
+        let tell = if self.tells_more(more) { LINE } else { 0.0 };
+        h.max(rows.sum::<f32>() + top + legend + tell) + rest
+    }
+
+    /// 文を n 行図の下へ送るとき、続きがあることを図の下に書くか（紙には全部が出るので書かない）
+    fn tells_more(&self, n: usize) -> bool {
+        n > 0 && !self.look.full_legend
     }
 
     /// 幅 w に描いて余らない、グラフ 1 枚の高さ（縦横の縮尺をそろえる図は、枠の幅を使い切る高さ。ほかは決まらない）
@@ -483,7 +500,8 @@ impl<'a> Plot<'a> {
         let cols = v.columns.clamp(1, v.panels.len().max(1));
         let height = rows(columns(v, w, rows(cols)));
         let legend = legend_rows(&self.legend(v), w, m).len() as f32 * LINE;
-        let notes = self.notes(v, w, m).concat().len() as f32 * LINE;
+        let [top, rest] = self.notes(v, w, m);
+        let notes = top.len() as f32 * LINE + below_height(rest.len());
         height + legend + notes
     }
 
@@ -681,9 +699,16 @@ impl Plot<'_> {
             top += LINE;
         }
         // 下へ送る文の分を除いた所に図を置く
-        let size = v2(size.x, size.y - below.len() as f32 * LINE);
+        let more = below.len();
+        let mut size = v2(size.x, size.y - below_height(more));
         for (i, l) in below.into_iter().enumerate() {
-            note(l, size.y + i as f32 * LINE);
+            note(l, size.y + GAP + i as f32 * LINE);
+        }
+        if self.tells_more(more) {
+            // 送らないと見えない文があることを、見える所に
+            size.y -= LINE;
+            let t = tr(&format!("▼ Scroll down for {more} more lines"));
+            note(wrap(&t, size.x, 1, m).concat(), size.y);
         }
         let es = self.legend(v);
         let bottom = self.put_legend(&mut d, &es, size, m);

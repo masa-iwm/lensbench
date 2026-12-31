@@ -42,6 +42,8 @@ pub struct CardRes {
     /// 計算の時間 [ms]（Web 版は Web Worker に渡してから届くまで）
     pub ms: f64,
     pub error: Option<String>,
+    /// 誤りが届いたときの系の世代
+    pub failed_gen: u64,
     /// 結果の世代（届くたびに変わる。図の格子を作り直す目安）
     pub gen: u64,
     /// 結果が届いたときの系の世代（[`super::DocCore::sys_gen`]。レイアウト図に重ねる枝は今の系の結果だけ）

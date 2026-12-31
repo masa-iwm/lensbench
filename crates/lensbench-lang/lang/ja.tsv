@@ -4359,6 +4359,7 @@ Path difference	光路差
 Visibility	ビジビリティ
 Intensity of beam 1	光束 1 の強度
 Intensity of beam 2	光束 2 の強度
+▼ Scroll down for {more} more lines	▼ 下に続きが {more} 行あります（スクロール）
 Tilt fringes: {} across the width, {} across the height	チルトの差による縞の本数: 幅に {}、高さに {}
 Phase slope ({})	位相の勾配（{}）
 Position along {} deg [mm]	{} deg の向きの位置 [mm]

@@ -1266,3 +1266,73 @@ impl Drive {
         out
     }
 }
+
+/// 値を変えた後の、スポットの枠の下の「変更前との差」が、カードの中に全部見える（直す前は枠の幅で折って 3 行目に回り、
+/// カードの下で切れた。）
+#[test]
+fn flow_card_words_are_not_cut_at_the_bottom() {
+    let mut d = Drive::new(
+        "card bottom",
+        open("examples/projects/P5_triplet_blocks.json"),
+    );
+    d.h.set_size(egui::vec2(1600.0, 900.0));
+    d.settle_rest();
+    let id = d.view_ids()[0].clone();
+    d.select_element(&id);
+    d.type_into("Gap after", 0, "9.3");
+    d.settle_rest();
+    let seen = |d: &Drive, want: &dyn Fn(&str) -> bool| {
+        let mut l = Vec::new();
+        for c in &d.h.output().shapes {
+            each_text(&c.shape, &mut |t| {
+                let r = t.galley.rect.translate(t.pos.to_vec2());
+                if want(t.galley.text()) {
+                    let whole = c.clip_rect.expand(1.0).contains_rect(r);
+                    l.push((t.galley.text().to_string(), whole, r, c.clip_rect));
+                }
+            });
+        }
+        l
+    };
+    let number = |t: &str| t.starts_with(['+', '-']) && t[1..].parse::<f64>().is_ok();
+    for lang in [i18n::Lang::En, i18n::Lang::Ja] {
+        i18n::set(lang);
+        let spot = d.card_id("spot");
+        d.h.state_mut().c.msgs.push(Msg::Focus(spot));
+        d.settle_rest();
+        let l = seen(&d, &number);
+        assert!(l.len() >= 3 && l.iter().all(|x| x.1), "{lang:?}: {l:?}");
+    }
+    i18n::set(i18n::Lang::En);
+}
+
+/// 2 光束の干渉縞のカードの下の端に、送らないと見えない文の字の上だけが覗かない。続きのあることは見える所に書く
+#[test]
+fn flow_notes_below_the_fold_are_told() {
+    let p = "examples/projects/P16_twyman_green.json";
+    let mut d = Drive::new("notes below", open(p));
+    d.h.set_size(egui::vec2(1600.0, 900.0));
+    d.press("Card sets");
+    d.press("Interferometer");
+    d.settle_rest();
+    let card = d.card_id("interference");
+    d.h.state_mut().c.msgs.push(Msg::Focus(card));
+    d.settle_rest();
+    let (mut told, mut cut) = (0, Vec::new());
+    for c in &d.h.output().shapes {
+        each_text(&c.shape, &mut |t| {
+            let r = t.galley.rect.translate(t.pos.to_vec2());
+            let text = t.galley.text();
+            let notes = ["Tilt fringes", "path difference", "mean visibility"];
+            if text.starts_with("▼ Scroll down for") && c.clip_rect.contains_rect(r) {
+                told += 1;
+            }
+            let part = c.clip_rect.y_range().contains(r.top()) && c.clip_rect.bottom() < r.bottom();
+            if notes.iter().any(|n| text.contains(n)) && part {
+                cut.push((text.to_string(), r, c.clip_rect));
+            }
+        });
+    }
+    assert_eq!(told, 1);
+    assert!(cut.is_empty(), "{cut:?}");
+}

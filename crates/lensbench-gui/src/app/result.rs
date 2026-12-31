@@ -121,7 +121,7 @@ impl Core {
             );
             ui.set_opacity(0.45);
         }
-        if r.error.is_none() && !self.d.behind() && self.outdated(id, cfg) {
+        if !self.d.behind() && self.outdated(id, cfg) {
             // 「更新」は、カードの「自動」が入の解析だけを計算し直す
             let t = match cfg.live {
                 true => tr(

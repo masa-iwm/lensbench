@@ -55,6 +55,8 @@ pub struct ComboHist {
     pub serve_keep: bool,
     /// serve の段に積んだ 画面の段（名前と変わった所。serve の一覧の `{"gui": 名前}` に当てる。新しい方が後ろ）
     pub sent: Vec<Step>,
+    /// [`Self::sent`] の段の前と後の文書（見え方は serve の文書に入らない）
+    ends: Vec<[lensbench_docedit::doc::Doc; 2]>,
     /// 最後に組んだ文書が、まだ段にしていない変更の途中（ドラッグ・入力の途中）なら、その文書。serve には下書きとして
     /// 読ませる（[`lensbench_engine::LoadHistory::Draft`]）
     draft: Option<std::rc::Rc<Snap>>,
@@ -398,20 +400,30 @@ impl ComboHist {
         let (Some(last), Some(cur)) = (last, self.last.as_ref()) else {
             return;
         };
-        let what = lensbench_docedit::steps::describe_docs(
+        // 状態の表の行の並び・コメント行は見え方で、文書の値には差が無い
+        let (v, w) = (&last.mark.view, &cur.mark.view);
+        let rows = kind.is_none()
+            && last.mark.project == cur.mark.project
+            && (&v.mc_order, &v.mc_comments) != (&w.mc_order, &w.mc_comments);
+        let mut what = lensbench_docedit::steps::describe_docs(
             [Some(&last.mark.project), Some(&cur.mark.project)],
             [&last.rows, &cur.rows],
             kind,
             &|id, i, key| self.signs.of(id, i, key),
         );
+        if rows {
+            what.title = tr("Rows of the state table").into();
+        }
         if !std::mem::take(&mut self.from_serve) {
             self.serve_step = Some(what.title.clone());
         }
         // 新しく変えたら、どの層のやり直す段も捨てる（serve のやり直す段は次に積んだときに serve が捨てる）
         self.base.clear_redo();
         self.sent.push(what.clone());
+        self.ends.push([last.mark.clone(), cur.mark.clone()]);
         let over = self.sent.len().saturating_sub(SENT_KEEP);
         self.sent.drain(..over);
+        self.ends.drain(..over);
         let undo = Undo::between(&last, cur);
         self.hist.record(undo, what);
         self.later += 1;
@@ -420,6 +432,12 @@ impl ComboHist {
         for d in self.drafts() {
             d.settle(doc);
         }
+    }
+
+    /// serve に積んだ段 s を元に戻した（back）・やり直した先の文書（段を積んだときの見え方つき）
+    pub fn end_of(&self, s: &Step, back: bool) -> Option<&lensbench_docedit::doc::Doc> {
+        let k = self.sent.iter().rposition(|x| x == s)?;
+        Some(&self.ends[k][usize::from(!back)])
     }
 
     /// 変更が文書 doc で終わった: 最後に組んだ下書きのままなら、組んだ文書はここまで
