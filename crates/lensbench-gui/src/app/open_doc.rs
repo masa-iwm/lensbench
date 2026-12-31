@@ -109,7 +109,7 @@ impl Core {
         if !also.is_empty() {
             q["also"] = json!(also);
         }
-        self.draft(Tag::OpenDoc, q);
+        self.draft(Tag::OpenDoc(p.to_path_buf()), q);
     }
 
     /// [`Self::open_doc`] の続き。v は下書きの Worker の `doc_peek` の答え（{gui, blocks}。.zmx・読めない
@@ -409,21 +409,20 @@ impl Core {
             "doc": doc,
             "at": at,
             "files": files,
-            "tab": self.d.id,
-            "rev": self.d.doc.rev,
             "glass_dirs": dirs(&self.s.glass_dirs),
             "lens_catalogs": dirs(&self.s.lens_catalogs()),
         });
-        self.draft(Tag::AddStates, q);
+        let (tab, rev) = (self.d.id, self.d.doc.rev);
+        self.draft(Tag::AddStates { tab, rev }, q);
     }
 
-    /// [`Self::poll_states`] の答え（足す操作と、足した状態の名前）
-    pub(super) fn take_states(&mut self, q: &Value, r: Result<&Value, &str>) {
+    /// [`Self::poll_states`] の答え（足す操作と、足した状態の名前）。asked は頼んだときの文書の番号と版
+    pub(super) fn take_states(&mut self, asked: (u64, u64), r: Result<&Value, &str>) {
         let v = match r {
             Ok(v) => v,
             Err(e) => return self.fail(e),
         };
-        if q["tab"] != json!(self.d.id) || q["rev"] != json!(self.d.doc.rev) {
+        if asked != (self.d.id, self.d.doc.rev) {
             return self.fail(tr(
                 "The document changed while the files were read. Add the files again",
             ));

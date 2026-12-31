@@ -4,7 +4,7 @@ use super::*;
 use lensbench_docedit::selection::Pick;
 
 /// カタログの一覧の行を押す（列が広く横にはみ出すので、行の左の端）
-fn pick_row(d: &mut Drive, name: &str) {
+pub(super) fn pick_row(d: &mut Drive, name: &str) {
     let r = d.find(name, Some(egui::accesskit::Role::Row));
     // 上の 4 分の 1 を押す: 一覧の下の端で切れる行は、次の行が下半分に重なって並ぶ（品の数で行が下の端に来る）
     d.click_at(egui::pos2(r.left() + 30.0, r.top() + 0.25 * r.height()));

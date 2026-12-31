@@ -176,11 +176,10 @@ impl App {
                 self.c.take(d);
                 continue;
             }
-            let (_, params, r) = d.first();
-            match (&d.tag, r) {
-                (Tag::Folders, Ok(v)) => self.c.take_folders(params, v),
-                (Tag::CadStep, r) => self.c.browser.cad.answered(params, r.map_err(|e| &**e)),
-                (Tag::CatalogStep, r) => self.c.p.fill.stepped(params, r.map_err(|e| &**e)),
+            match (&d.tag, d.first()) {
+                (Tag::Folders(glass, lenses), Ok(v)) => self.c.take_folders(glass, lenses, v),
+                (Tag::CadStep(key), r) => self.c.browser.cad.answered(key, r.map_err(|e| &**e)),
+                (Tag::CatalogStep(f), r) => self.c.p.fill.stepped(f, r.map_err(|e| &**e)),
                 // カタログの玉の断面（読めなければ空の図）
                 // 頼んだ行の結果だけ受け取る（カタログを読み直す前に頼んだ分は捨てる）
                 (Tag::LensPreview(i), r) if self.c.preview_req == Some(*i) => {
@@ -194,11 +193,13 @@ impl App {
             }
         }
         // 品の STEP の取得と簡易外形との照合、未完の品を補う窓の STEP の測り（下書きの Worker の serve の口）
-        for p in self.c.browser.cad.take_calls() {
-            self.c.draft(Tag::CadStep, p);
+        for key in self.c.browser.cad.take_calls() {
+            let p = lensbench_gui_model::catalog::cad::call_of(&key);
+            self.c.draft(Tag::CadStep(key), p);
         }
-        if let Some(p) = self.c.p.fill.take_step_call() {
-            self.c.draft(Tag::CatalogStep, p);
+        if let Some(f) = self.c.p.fill.take_step_call() {
+            let p = lensbench_gui_model::catalog::fill::step_params(&f);
+            self.c.draft(Tag::CatalogStep(f), p);
         }
     }
 
@@ -253,18 +254,16 @@ impl App {
                 }
                 DraftBack::Other(d) => d,
             };
-            let (_, params, r) = d.first();
-            match (&d.tag, r) {
+            match (&d.tag, d.first()) {
                 // 読めないファイルは系の読み込みの方で誤りを出す
-                (Tag::OpenDoc, r) => {
-                    if let Some(f) = params["file"].as_str() {
-                        let f = PathBuf::from(f);
-                        // 続けて別のファイルを開いたなら、その返事を待つ
-                        self.c.d.reading.take_if(|r| *r == f);
-                        self.c.open_doc_peeked(&f, r.ok());
-                    }
+                (Tag::OpenDoc(f), r) => {
+                    // 続けて別のファイルを開いたなら、その返事を待つ
+                    self.c.d.reading.take_if(|r| r == f);
+                    self.c.open_doc_peeked(f, r.ok());
                 }
-                (Tag::AddStates, r) => self.c.take_states(params, r.map_err(|e| &**e)),
+                (Tag::AddStates { tab, rev }, r) => {
+                    self.c.take_states((*tab, *rev), r.map_err(|e| &**e));
+                }
                 _ => {}
             }
         }

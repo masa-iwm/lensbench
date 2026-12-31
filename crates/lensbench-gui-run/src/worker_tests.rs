@@ -192,7 +192,7 @@ fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
     let tags: Vec<Tag> = d.iter().map(|d| d.tag.clone()).collect();
     assert_eq!(tags, vec![Tag::Undo, Tag::Analyze(4), Tag::Optimize]);
     assert!(!d[2].skipped);
-    assert_eq!(d[2].first().2, Ok(&Value::from("timeout")));
+    assert_eq!(d[2].first(), Ok(&Value::from("timeout")));
     assert!(!w.busy());
     // 系の読み込みの直後に出した長い要求は、読み込みが終わってから回る（前の系で計算しない）
     w.send_batch(Tag::Load, vec![Call::json("slowload", Value::Null)]);
@@ -201,7 +201,7 @@ fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
     let d = wait_all(&mut w, 2);
     let tags: Vec<Tag> = d.iter().map(|d| d.tag.clone()).collect();
     assert_eq!(tags, vec![Tag::Load, Tag::Zoom]);
-    assert_eq!(d[1].first().2, Ok(&Value::from(true)));
+    assert_eq!(d[1].first(), Ok(&Value::from(true)));
     assert!(!w.busy());
 }
 
@@ -210,9 +210,9 @@ fn changing_the_system_cancels_and_drops_analyses_but_not_other_jobs() {
 #[test]
 fn slow_draft_requests_do_not_hold_the_others() {
     for (slow, quick) in [
-        (Tag::CadStep, Tag::Lenses),
-        (Tag::Lenses, Tag::CadStep),
-        (Tag::Lenses, Tag::OpenDoc),
+        (Tag::CadStep(Default::default()), Tag::Lenses),
+        (Tag::Lenses, Tag::CadStep(Default::default())),
+        (Tag::Lenses, Tag::OpenDoc("a.json".into())),
     ] {
         let mut w = Worker::with_call(
             (Default::default(), 0),
@@ -277,7 +277,7 @@ fn runs_without_a_partial_result_get_the_token() {
         assert!(!k.keeps_partial());
         assert_eq!(w.stop_run(k), run_queue::Stop::Asked);
         let d = wait_all(&mut w, 1);
-        assert_eq!(d[0].first().2, Ok(&Value::from(true)), "{tag:?}");
+        assert_eq!(d[0].first(), Ok(&Value::from(true)), "{tag:?}");
     }
 }
 

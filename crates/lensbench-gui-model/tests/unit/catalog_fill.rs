@@ -56,20 +56,20 @@ fn step_reply_fills_only_the_asked_item() {
         json!({ "files": [{ "file": "a.step", "thickness": t, "diameter": 25.0, "unit_mm": 1.0,
             "note": "", "frame": null, "merged": false, "mech": false, "retaining_rings": [] }] })
     };
-    let ask = json!({ "files": ["a.step"] });
+    let ask = "a.step";
     let mut w = Draft::new(row(&["thickness"]));
     w.take_step("a.step".into());
-    assert_eq!(w.take_step_call(), Some(ask.clone()));
+    assert_eq!(w.take_step_call(), Some(ask.to_string()));
     // 別のファイルの返事は捨てる
-    w.stepped(&json!({ "files": ["b.step"] }), Ok(&reply(9.0)));
+    w.stepped("b.step", Ok(&reply(9.0)));
     assert!(w.thickness.is_empty() && w.step_wait.is_some());
-    w.stepped(&ask, Ok(&reply(3.0)));
+    w.stepped(ask, Ok(&reply(3.0)));
     assert_eq!((w.thickness.as_str(), w.from), ("3", FillFrom::Step));
     assert!(w.step_wait.is_none());
     // 品を替えた後に届いた前の品の返事は捨てる
     w.take_step("a.step".into());
     let mut w = Draft::new(row(&["thickness"]));
-    w.stepped(&ask, Ok(&reply(4.0)));
+    w.stepped(ask, Ok(&reply(4.0)));
     assert!(w.thickness.is_empty() && w.step.is_none());
 }
 

@@ -45,7 +45,10 @@ fn requests_not_sent_yet_count_as_waiting() {
     assert_eq!(of(q(Tag::Load)), (1, true, true));
     let q = |tag| Queued::of([&ask(Pool::Draft, tag)]);
     assert!(l.busy_draft(q(Tag::Preview)) && !q(Tag::Preview).catalog());
-    assert!(!l.busy_draft(q(Tag::Folders)) && q(Tag::Folders).catalog());
+    assert!(
+        !l.busy_draft(q(Tag::Folders(Vec::new(), Vec::new())))
+            && q(Tag::Folders(Vec::new(), Vec::new())).catalog()
+    );
     assert!(!l.busy(q(Tag::Preview)));
 }
 
@@ -70,13 +73,16 @@ fn answers_of_the_system_before_the_change_are_dropped() {
 fn a_figure_that_cannot_be_drawn_is_not_returned() {
     let (mut l, mut cat) = lanes();
     l.send(ask(Pool::Draft, Tag::Preview), &mut cat);
-    l.send(ask(Pool::Draft, Tag::OpenDoc), &mut cat);
+    l.send(ask(Pool::Draft, Tag::OpenDoc("a.json".into())), &mut cat);
     let DraftBack::Other(d) = wait(|| l.poll_draft()) else {
         panic!("a figure");
     };
-    assert!(d.tag == Tag::OpenDoc && d.error().is_some());
+    assert!(d.tag == Tag::OpenDoc("a.json".into()) && d.error().is_some());
     assert!(!l.busy_draft(Queued::default()));
     // カタログの要求は、文書の列に入らない
-    l.send(ask(Pool::Draft, Tag::Folders), &mut cat);
+    l.send(
+        ask(Pool::Draft, Tag::Folders(Vec::new(), Vec::new())),
+        &mut cat,
+    );
     assert!(!l.busy_draft(Queued::default()) && cat.busy());
 }

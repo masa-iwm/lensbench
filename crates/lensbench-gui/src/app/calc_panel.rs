@@ -126,7 +126,7 @@ impl PopupDoc {
             Call::Save { path } => Some(path),
             _ => None,
         };
-        let (_, _, r) = d.first();
+        let r = d.first();
         let b = r
             .ok()
             .and(path)

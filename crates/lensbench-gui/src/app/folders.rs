@@ -61,15 +61,17 @@ impl Core {
         if self.folders.asked.as_ref() == Some(&now) {
             return;
         }
-        self.draft(
-            Tag::Folders,
-            json!({ "glass_dirs": now.0, "lens_dirs": now.1 }),
-        );
+        let q = json!({ "glass_dirs": now.0, "lens_dirs": now.1 });
+        self.draft(Tag::Folders(now.0.clone(), now.1.clone()), q);
         self.folders.asked = Some(now);
     }
 
-    /// 答えを受け取る（今の並びの分だけ）
-    pub(super) fn take_folders(&mut self, params: &Value, v: &Value) {
+    /// 並び（glass・lenses）の答えを受け取る（今の並びの分だけ）
+    pub(super) fn take_folders(&mut self, glass: &[String], lenses: &[String], v: &Value) {
+        let now = self.folders.asked.as_ref();
+        if !now.is_some_and(|(g, l)| g == glass && l == lenses) {
+            return;
+        }
         let list = |x: &Value| -> Vec<String> {
             x.as_array()
                 .map(|a| {
@@ -79,10 +81,6 @@ impl Core {
                 })
                 .unwrap_or_default()
         };
-        let asked = (list(&params["glass_dirs"]), list(&params["lens_dirs"]));
-        if self.folders.asked.as_ref() != Some(&asked) {
-            return;
-        }
         self.folders.agf = list(&v["agf"]);
         self.folders.missing = list(&v["missing"]);
     }

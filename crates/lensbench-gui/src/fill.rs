@@ -227,7 +227,7 @@ fn spec_ui(ui: &mut Ui, d: &mut Draft, warn: Color32) {
 pub(crate) struct FillWin {
     pub open: bool,
     /// 補う品と欄
-    draft: Option<Draft>,
+    pub draft: Option<Draft>,
     /// 貼り付けたページの文字
     paste: String,
     /// 最後の操作の結果（誤りなら true）
@@ -289,15 +289,15 @@ impl FillWin {
         self.note = Some((lensbench_core::i18n::tr(e), true));
     }
 
-    /// 頼む `catalog_step` の params（毎フレーム呼ぶ）
-    pub(crate) fn take_step_call(&mut self) -> Option<Value> {
+    /// `catalog_step` で測るよう頼む STEP のファイル（毎フレーム呼ぶ）
+    pub(crate) fn take_step_call(&mut self) -> Option<String> {
         self.draft.as_mut()?.take_step_call()
     }
 
-    /// `catalog_step` の結果
-    pub(crate) fn stepped(&mut self, params: &Value, r: Result<&Value, &str>) {
+    /// ファイル file の `catalog_step` の結果
+    pub(crate) fn stepped(&mut self, file: &str, r: Result<&Value, &str>) {
         if let Some(d) = &mut self.draft {
-            d.stepped(params, r);
+            d.stepped(file, r);
         }
     }
 

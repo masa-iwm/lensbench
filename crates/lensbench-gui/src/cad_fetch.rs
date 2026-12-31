@@ -137,8 +137,8 @@ pub(crate) enum CadState {
 #[derive(Default)]
 pub(crate) struct CadFetcher {
     pub state: HashMap<(String, String), CadState>,
-    /// 下書きの Worker に頼む `cad_step` の params。[`CadFetcher::take_calls`] で出す
-    calls: Vec<Value>,
+    /// 下書きの Worker に `cad_step` を頼む品。[`CadFetcher::take_calls`] で出す
+    calls: Vec<cad::Key>,
     /// 置き場から取ってキャッシュに入れた品（Web 版。`cad_step` はキャッシュから測るので、結果の source を直す）
     from_store: HashSet<(String, String)>,
     /// Web 版: 置き場から取り終えた品（取れなければ理由）
@@ -150,8 +150,8 @@ pub(crate) struct CadFetcher {
 type Fetched = std::sync::Arc<std::sync::Mutex<Vec<((String, String), Result<bool, String>)>>>;
 
 impl CadFetcher {
-    /// 下書きの Worker に頼む `cad_step` の params。毎フレーム呼ぶ（Web 版は置き場から取り終えた品の分も）
-    pub(crate) fn take_calls(&mut self) -> Vec<Value> {
+    /// 下書きの Worker に `cad_step` を頼む品。毎フレーム呼ぶ（Web 版は置き場から取り終えた品も）
+    pub(crate) fn take_calls(&mut self) -> Vec<cad::Key> {
         #[cfg(target_arch = "wasm32")]
         for (key, r) in std::mem::take(&mut *self.fetched.lock_ok()) {
             match r {
@@ -159,7 +159,7 @@ impl CadFetcher {
                     if stored {
                         self.from_store.insert(key.clone());
                     }
-                    self.calls.push(cad::call_of(&key));
+                    self.calls.push(key);
                 }
                 Err(e) => {
                     self.state.insert(key, CadState::Failed(e));
@@ -169,22 +169,19 @@ impl CadFetcher {
         std::mem::take(&mut self.calls)
     }
 
-    /// `cad_step` の結果（下書きの Worker）を受け取る
-    pub(crate) fn answered(&mut self, params: &Value, r: Result<&Value, &str>) {
-        let Some(key) = cad::key_in(params) else {
-            return;
-        };
+    /// 品 key の `cad_step` の結果（下書きの Worker）を受け取る
+    pub(crate) fn answered(&mut self, key: &cad::Key, r: Result<&Value, &str>) {
         let s = match r {
             Ok(v) => {
                 let mut v = v.clone();
-                if self.from_store.remove(&key) {
+                if self.from_store.remove(key) {
                     v["source"] = Value::from("store");
                 }
                 CadState::Done(v)
             }
             Err(e) => CadState::Failed(e.to_string()),
         };
-        self.state.insert(key, s);
+        self.state.insert(key.clone(), s);
     }
 
     /// 選んだ品の 1 件だけを取る（Web 版は先に置き場から非同期に取ってキャッシュに入れる）
@@ -197,7 +194,7 @@ impl CadFetcher {
         let now = ctx.input(|i| i.time);
         self.state.insert(key.clone(), CadState::Pending(now));
         #[cfg(not(target_arch = "wasm32"))]
-        self.calls.push(cad::call_of(&key));
+        self.calls.push(key);
         #[cfg(target_arch = "wasm32")]
         {
             let Some(store) = web_store() else {

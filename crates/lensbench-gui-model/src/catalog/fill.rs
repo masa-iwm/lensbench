@@ -273,8 +273,8 @@ pub struct Draft {
     pub read: Option<(String, PageRead)>,
     /// 測った STEP（ファイルと結果）
     pub step: Option<(String, Result<StepSize, String>)>,
-    /// 頼む STEP の測り（serve の `catalog_step` の params）
-    step_call: Option<Value>,
+    /// 測るよう頼む STEP のファイル（serve の `catalog_step`）
+    step_call: Option<String>,
     /// 前に測った STEP から欄に入れた厚さと径（次の STEP を測ったら入れ替える）
     by_step: [Option<String>; 2],
     /// 返事を待っている STEP のファイル（ほかのファイルの返事は捨てる）
@@ -287,6 +287,11 @@ pub struct Draft {
     pub keep_frame: bool,
     /// 光は枠の z の大きい端から入る
     pub frame_reversed: bool,
+}
+
+/// STEP のファイル file を測る `catalog_step` の params
+pub fn step_params(file: &str) -> Value {
+    json!({ "files": [file] })
 }
 
 /// STEP で分けた寸法と仕様表の値の突き合わせ
@@ -381,7 +386,7 @@ impl Draft {
             .map(|e| e.to_string_lossy().to_ascii_lowercase())
             .unwrap_or_default();
         if ext == "step" || ext == "stp" {
-            self.step_call = Some(json!({ "files": [&file] }));
+            self.step_call = Some(file.clone());
             self.step_wait = Some(file);
             self.step = None;
         } else {
@@ -389,15 +394,14 @@ impl Draft {
         }
     }
 
-    /// 頼む `catalog_step` の params（毎フレーム呼ぶ）
-    pub fn take_step_call(&mut self) -> Option<Value> {
+    /// `catalog_step` で測るよう頼む STEP のファイル（毎フレーム呼ぶ。params は [`step_params`]）
+    pub fn take_step_call(&mut self) -> Option<String> {
         self.step_call.take()
     }
 
-    /// `catalog_step` の結果: 前の STEP の値を外し、測った値を空の欄に入れる。STEP から決まらない分は、読んである仕様表から
-    pub fn stepped(&mut self, params: &Value, r: Result<&Value, &str>) {
-        let name = params["files"][0].as_str().unwrap_or_default().to_string();
-        if self.step_wait.as_deref() != Some(name.as_str()) {
+    /// ファイル file の `catalog_step` の結果: 前の STEP の値を外し、測った値を空の欄に入れる。STEP から決まらない分は、読んである仕様表から
+    pub fn stepped(&mut self, file: &str, r: Result<&Value, &str>) {
+        if self.step_wait.as_deref() != Some(file) {
             return;
         }
         self.step_wait = None;
@@ -434,7 +438,7 @@ impl Draft {
             self.fill_page(&page, false);
             self.read = Some((url, page));
         }
-        self.step = Some((name, res));
+        self.step = Some((file.to_string(), res));
     }
 
     /// 突き合わせる仕様表の値（読んだページが先、無い値は品の specs）

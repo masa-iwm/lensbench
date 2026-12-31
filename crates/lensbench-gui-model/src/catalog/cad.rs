@@ -20,12 +20,6 @@ pub fn call_of((catalog, item): &Key) -> Value {
     json!({ "catalog": catalog, "item": item })
 }
 
-/// [`call_of`] の params が指す品
-pub fn key_in(params: &Value) -> Option<Key> {
-    let of = |k: &str| Some(params[k].as_str()?.to_owned());
-    Some((of("catalog")?, of("item")?))
-}
-
 /// 品の行に出す物
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Links {

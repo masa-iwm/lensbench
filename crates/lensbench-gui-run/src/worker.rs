@@ -94,16 +94,20 @@ pub enum Tag {
     RunAnalysis(RunKind),
     /// 系を変えた後の表の読み直し（面の表と要約を 1 つの要求で。[`Done::split`] で分ける）
     Refresh,
-    /// カタログのフォルダの様子（下書きの folders。AGF の名前・見つからないフォルダ）
-    Folders,
-    /// 品の STEP を取って簡易外形と照らす（serve の cad_step。Web 版は置き場から取ってキャッシュに入れた後）
-    CadStep,
-    /// 選んだ STEP のファイルを測る（serve の catalog_step、未完の品を補う窓）
-    CatalogStep,
-    /// 開くプロジェクトの .json の gui・blocks を見る（下書きの doc_peek）
-    OpenDoc,
-    /// 今の文書にほかのファイルを状態として足す操作を作る（下書きの add_states）
-    AddStates,
+    /// カタログのフォルダの様子（下書きの folders。AGF の名前・見つからないフォルダ）。頼んだフォルダの並び（ガラス、レンズ）
+    Folders(Vec<String>, Vec<String>),
+    /// 品の STEP を取って簡易外形と照らす（serve の cad_step。Web 版は置き場から取ってキャッシュに入れた後）。
+    /// 品の鍵（カタログのファイル、品の名前）
+    CadStep((String, String)),
+    /// 選んだ STEP のファイルを測る（serve の catalog_step、未完の品を補う窓）。測るファイル
+    CatalogStep(String),
+    /// 開くプロジェクトの .json の gui・blocks を見る（下書きの doc_peek）。開くファイル
+    OpenDoc(std::path::PathBuf),
+    /// 今の文書にほかのファイルを状態として足す操作を作る（下書きの add_states）。頼んだときの文書の番号と版
+    AddStates {
+        tab: u64,
+        rev: u64,
+    },
     /// Web 版: 解析のパネルを出した別の窓に写す系を書き出す（serve の save。別の窓はそれを読んで自分で計算する）
     PopupDoc,
     /// レンズデータの膜の列の候補（serve の analyze の coatings の available）
@@ -205,11 +209,11 @@ impl Tag {
             Tag::MotionFromStates => "motion_from_states",
             Tag::FocusCurve => "focus_curve",
             Tag::Thermal => "thermal",
-            Tag::Folders => "folders",
-            Tag::CadStep => "cad_step",
-            Tag::CatalogStep => "catalog_step",
-            Tag::OpenDoc => "doc_peek",
-            Tag::AddStates => "add_states",
+            Tag::Folders(..) => "folders",
+            Tag::CadStep(_) => "cad_step",
+            Tag::CatalogStep(_) => "catalog_step",
+            Tag::OpenDoc(_) => "doc_peek",
+            Tag::AddStates { .. } => "add_states",
             Tag::PopupDoc => "save",
             Tag::Follow => "doc_get",
             Tag::Undo => "undo",
@@ -261,7 +265,7 @@ impl Tag {
                 | Tag::GlassNear
                 | Tag::GlassSwaps
                 | Tag::Refresh
-                | Tag::Folders
+                | Tag::Folders(..)
                 | Tag::PopupDoc
         )
     }
@@ -302,7 +306,7 @@ impl Tag {
                 | Tag::FocusCurve
                 | Tag::Thermal
                 | Tag::RunAnalysis(_)
-                | Tag::CadStep
+                | Tag::CadStep(_)
                 | Tag::Lenses
         )
     }
@@ -314,11 +318,11 @@ impl Tag {
             Tag::Glasses
                 | Tag::Lenses
                 | Tag::LensPreview(_)
-                | Tag::Folders
+                | Tag::Folders(..)
                 | Tag::UserCatalog(_)
                 | Tag::CatalogFill
-                | Tag::CadStep
-                | Tag::CatalogStep
+                | Tag::CadStep(_)
+                | Tag::CatalogStep(_)
         )
     }
 
@@ -375,13 +379,6 @@ pub struct Reply {
     pub typed: Option<Answer>,
 }
 
-impl Reply {
-    /// 型を付けていない呼び出しの JSON の params（型の呼び出しは null）
-    pub fn params(&self) -> &Value {
-        json_params(&self.call)
-    }
-}
-
 /// カタログの一覧（`lenses`）の最後の返事にかかった時間 [ms] と大きさ（Web 版。ほかは null）。
 /// 名前は docs/web.md の `lenses_ms` の説明のとおり
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -390,15 +387,6 @@ pub fn list_ms() -> Value {
     return remote::LIST_MS.with(|m| m.borrow().clone());
     #[cfg(not(target_arch = "wasm32"))]
     Value::Null
-}
-
-/// 型を付けていない呼び出しの JSON の params（型の呼び出しは null）
-pub fn json_params(c: &Call) -> &Value {
-    static NULL: Value = Value::Null;
-    match c {
-        Call::Json { params, .. } => params,
-        _ => &NULL,
-    }
 }
 
 /// 型を付けていない呼び出しの JSON の params を取り出す（型の呼び出しは null）
@@ -447,10 +435,9 @@ impl Done {
         self.gen
     }
 
-    /// 最初の呼び出しの method・params・結果（1 つだけの要求のとき）
-    pub fn first(&self) -> (&str, &Value, Result<&Value, &CallErr>) {
-        let r = &self.replies[0];
-        (&r.method, r.params(), r.result.as_ref().map(|x| &x.0))
+    /// 最初の呼び出しの結果（1 つだけの要求のとき）。どれを頼んだ返事かは印（[`Tag`]）の持つ値で見分ける
+    pub fn first(&self) -> Result<&Value, &CallErr> {
+        self.replies[0].result.as_ref().map(|x| &x.0)
     }
 
     /// 最初の呼び出しと結果を取り出す（深い複製をしない）。エラーなら結果は null。

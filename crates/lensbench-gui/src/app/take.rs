@@ -408,11 +408,11 @@ impl Core {
             Tag::Preview
             | Tag::LensPreview(_)
             | Tag::LayoutEnd(..)
-            | Tag::Folders
-            | Tag::CadStep
-            | Tag::CatalogStep
-            | Tag::OpenDoc
-            | Tag::AddStates => return None,
+            | Tag::Folders(..)
+            | Tag::CadStep(_)
+            | Tag::CatalogStep(_)
+            | Tag::OpenDoc(_)
+            | Tag::AddStates { .. } => return None,
             // 先頭で受け取る（ここには来ない）
             Tag::PopupDoc => return None,
             Tag::Focus => {
