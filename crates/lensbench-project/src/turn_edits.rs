@@ -5,7 +5,7 @@
 //! どの状態でも同じ面に付く。
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use lensbench_core::biconic::{term_powers, XyPoly};
 use lensbench_core::freeform::zern_odd_x;
@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 
 use crate::doc_ops::{find_block, DocOp};
 use crate::state_picks::StatePick;
-use crate::surface_edit::SurfaceEdit;
+use crate::surface_edit::{type_in, SurfaceEdit};
 use crate::value_at::{FaceAt, ValueAt};
 use crate::{Block, LensSource, Project, State, SurfAperture};
 
@@ -461,15 +461,104 @@ pub fn turned_face(field: &str, i: usize, n: usize) -> Option<usize> {
     face_in_place(i, n, if gap { Turn::Gap } else { Turn::Same })
 }
 
-/// 面 i の上書き list に書いた種類（`shape`。null は標準面）の、係数の並びの読み方
+/// 面 i の上書き list が替える種類（[`type_in`]）の、係数の並びの読み方
 pub(crate) fn kind_in(list: &[SurfaceEdit], i: usize) -> Option<Coefs> {
     (list.iter().rev())
         .filter(|e| e.surface == i && !e.coordbrk)
-        .find_map(|e| {
-            Some(Coefs::of_shape(
-                e.set.get("shape")?.as_str().unwrap_or_default(),
-            ))
-        })
+        .find_map(|e| Some(Coefs::of_type(&type_in(&e.set)?)))
+}
+
+/// 面の係数の並び: 読み方と、ブロックを光が進む向きの `asph` の値
+pub type FaceCoefs = (Coefs, Vec<f64>);
+
+/// 裏返した（y 軸のまわりに 180° 回した）面の並び
+pub(crate) fn turned_face_coefs((kind, mut a): FaceCoefs) -> FaceCoefs {
+    for (_, x) in a.iter_mut().enumerate().filter(|(k, _)| kind.asph_odd(*k)) {
+        *x = 0.0 - *x;
+    }
+    (kind, a)
+}
+
+/// 種類も分かっている並び（[`with_kept`] の source）
+pub(crate) fn known((kind, a): FaceCoefs) -> (Option<Coefs>, Vec<f64>) {
+    (Some(kind), a)
+}
+
+/// 系の面 j の並び（前の鏡の数で符号を直す）
+pub(crate) fn face_coefs(s: &lensbench_core::System, j: usize) -> FaceCoefs {
+    let signs = crate::surface_edit::signs_at(s, j);
+    let mut a = s.surfaces[j].asph().to_vec();
+    signs.coefs.asph_signed(&mut a, signs.c);
+    (signs.coefs, a)
+}
+
+/// 上書き e が `asph` の数を書く（消すのも）か
+fn has_numbers(e: &SurfaceEdit) -> bool {
+    let empty = |v: &Value| v.as_array().is_some_and(Vec::is_empty);
+    e.set.get("asph").is_some_and(|v| !empty(v))
+}
+
+/// 上書き list が種類だけを替える（`asph` の数を書かない）面の番号と、最後の種類の上書きの位置・当てる順の種類
+fn type_only(list: &[SurfaceEdit]) -> Vec<(usize, usize, Vec<String>)> {
+    let given = |i: usize| {
+        let of = |e: &&SurfaceEdit| e.surface == i && !e.coordbrk;
+        list.iter().filter(of).any(has_numbers)
+    };
+    let mut out: BTreeMap<usize, (usize, Vec<String>)> = BTreeMap::new();
+    for (at, e) in list.iter().enumerate().filter(|(_, e)| !e.coordbrk) {
+        if let Some(t) = type_in(&e.set) {
+            let x = out.entry(e.surface).or_default();
+            x.0 = at;
+            x.1.push(t);
+        }
+    }
+    (out.into_iter())
+        .filter(|(i, _)| !given(*i))
+        .map(|(i, (at, t))| (i, at, t))
+        .collect()
+}
+
+/// 上書き list に、種類だけを替える上書きがあるか（[`with_kept`] が中身の面の値を要る）
+pub(crate) fn keeps_numbers(list: &[SurfaceEdit]) -> bool {
+    !type_only(list).is_empty()
+}
+
+/// 種類だけを替える上書きは、中身の面の `asph` の数を残す。裏返したときに符号の変わる項が前後の種類で違えば、中身を
+/// 裏返した数では合わないので、残る数を上書きに書く（それから [`turned_edits`] で裏返す）。source は、list と同じ向きの中身の面の
+/// 並び（分からなければ None で、そのまま。前の種類だけが分からなければ、残る数をいつも書く）
+pub(crate) fn with_kept(
+    list: &[SurfaceEdit],
+    source: &dyn Fn(usize) -> Option<(Option<Coefs>, Vec<f64>)>,
+) -> Vec<SurfaceEdit> {
+    let mut out = list.to_vec();
+    for (i, at, names) in type_only(list) {
+        let Some((was, a)) = source(i) else {
+            continue;
+        };
+        let mut d = lensbench_core::surface::Surface::default();
+        // 途中の種類が数を持てなければ、そこで消えている
+        let mut first = Some(a);
+        for t in (names.iter()).filter_map(|n| lensbench_core::edit::surf_type_parse(n).ok()) {
+            d.set_type(t);
+            if let Some(a) = first.take() {
+                d.set_asph(a);
+            }
+        }
+        let now = names.last().map_or(Coefs::Power, |n| Coefs::of_type(n));
+        let differs = |(k, x): (usize, &f64)| {
+            *x != 0.0 && was.is_none_or(|c| c.asph_odd(k) != now.asph_odd(k))
+        };
+        if !d.asph().iter().enumerate().any(differs) {
+            continue;
+        }
+        let set = &mut out[at].set;
+        // 数のある `asph` だけでは種類が替わらない
+        if set.contains_key("asph") {
+            set.insert("shape".into(), json!("standard"));
+        }
+        set.insert("asph".into(), json!(d.asph()));
+    }
+    out
 }
 
 /// n 枚の面のブロックの上書き list を、裏返した向きの番号と値に直す（2 回直すと元に戻る）。place なら最後の面の後の間隔は
@@ -539,9 +628,8 @@ impl Block {
         Some(real.count())
     }
 
-    /// 中身に直接書いた面 i（今の向きで光が当たる順）の、係数の並びの読み方
-    pub fn written_kind(&self, i: usize, of: Terms) -> Option<Coefs> {
-        use crate::surface::ShapeKind as S;
+    /// 中身に直接書いた面 i（今の向きで光が当たる順）の行
+    fn written_row(&self, i: usize) -> Option<&crate::SurfSpec> {
         let Block::Lens {
             source: LensSource::Surfaces { surfaces },
             reversed,
@@ -558,7 +646,44 @@ impl Block {
         } else {
             i
         };
-        let q = real.get(k)?;
+        real.get(k).copied()
+    }
+
+    /// 中身に直接書いた面 i（今の向きで光が当たる順）の、今の向きの係数の並び
+    pub(crate) fn written_coefs(&self, i: usize) -> Option<FaceCoefs> {
+        let q = self.written_row(i)?;
+        let kind = self.written_kind(i, Terms::Shape)?;
+        let a = match kind {
+            Coefs::Tilted => q.tilted.unwrap_or_default().tan.to_vec(),
+            Coefs::Irregular => {
+                let x = q.irregular.unwrap_or_default();
+                let ([dx, dy], [tx, ty]) = (x.decenter, x.tilt);
+                vec![dx, dy, tx, ty, x.zs, x.za, x.zc, x.angle]
+            }
+            _ => q.asph.clone(),
+        };
+        Some(match self.is_reversed() {
+            true => turned_face_coefs((kind, a)),
+            false => (kind, a),
+        })
+    }
+
+    /// 種類だけを替える上書きに、中身から残る `asph` の数を書く（[`with_kept`]。上書きは今の向きの番号と値のもの）。
+    /// 中身と離して、反対の向きの上書きにするときに使う
+    pub fn keep_numbers(&mut self) {
+        let Some(list) = self.faces().map(|f| &f.surface_edits) else {
+            return;
+        };
+        let v = with_kept(list, &|i| self.written_coefs(i).map(known));
+        if let Some(f) = self.faces_mut() {
+            f.surface_edits = v;
+        }
+    }
+
+    /// 中身に直接書いた面 i（今の向きで光が当たる順）の、係数の並びの読み方
+    pub fn written_kind(&self, i: usize, of: Terms) -> Option<Coefs> {
+        use crate::surface::ShapeKind as S;
+        let q = self.written_row(i)?;
         let error = || q.figure_error.as_ref();
         match of {
             Terms::Shape => Some(match q.shape {
@@ -587,6 +712,13 @@ impl Block {
     /// 基本の向きで書いたままの面の上書きを、もう裏返してある n 枚の面の番号と値に直す
     fn turn_based(&mut self, n: usize) -> Result<(), String> {
         // 中身の面は今の向きで数えるので、上書きの番号とは反対から
+        if let Some(list) = self.faces().map(|f| &f.surface_edits) {
+            let row = |i: usize| self.written_coefs(n.checked_sub(i + 1)?);
+            let v = with_kept(list, &|i| row(i).map(|x| known(turned_face_coefs(x))));
+            if let Some(f) = self.faces_mut() {
+                f.surface_edits = v;
+            }
+        }
         self.turn_list(n, &|b, i, t| b.written_kind(n.checked_sub(i + 1)?, t))
     }
 
@@ -657,8 +789,9 @@ fn settle_in(
             let (n, table) = measured(b, p, env, cache)?;
             let id = crate::block_id(b).to_string();
             if let Some(f) = b.faces_mut() {
-                let kinds = |i: usize, t: Terms| table.get(i)?[t as usize];
-                f.surface_edits = turned_edits(&f.surface_edits, n, true, &kinds)
+                let kinds = |i: usize, t: Terms| table.get(i)?.0[t as usize];
+                let list = with_kept(&f.surface_edits, &|i| Some(known(table.get(i)?.1.clone())));
+                f.surface_edits = turned_edits(&list, n, true, &kinds)
                     .map_err(|e| format!("surface_edits: block {id}: {e}"))?;
                 f.edits_turned = false;
             }
@@ -691,10 +824,10 @@ pub fn kind_of(d: &lensbench_core::surface::Surface, of: Terms) -> Option<Coefs>
     z.map(|z| Coefs::zernike(z.fringe))
 }
 
-/// 面ごとの係数の並びの読み方（[`Terms`] の順）
-type Table = Vec<[Option<Coefs>; 3]>;
+/// 面ごとの係数の並びの読み方（[`Terms`] の順）と、`asph` の並び
+type Table = Vec<([Option<Coefs>; 3], FaceCoefs)>;
 
-/// ブロック b だけを上書き無しで組んで数えた面の数と、基本の向き（今と反対）の番号の面の係数の並びの読み方
+/// ブロック b だけを上書き無しで組んで数えた面の数と、基本の向き（今と反対）の番号の面の係数の並び
 fn measured(
     b: &Block,
     p: &Project,
@@ -731,9 +864,12 @@ fn measured(
     let x = crate::expand(&q, env, &o)?;
     let s = &x.system;
     let kinds: Table = (2..s.image())
-        .map(|j| &s.surfaces[j])
-        .filter(|d| !d.is_coord_break())
-        .map(|d| [Terms::Shape, Terms::Figure, Terms::Added].map(|t| kind_of(d, t)))
+        .filter(|&j| !s.surfaces[j].is_coord_break())
+        .map(|j| {
+            let of = |t| kind_of(&s.surfaces[j], t);
+            let kinds = [Terms::Shape, Terms::Figure, Terms::Added].map(of);
+            (kinds, turned_face_coefs(face_coefs(s, j)))
+        })
         .rev()
         .collect();
     Ok((kinds.len(), kinds))
@@ -864,22 +1000,25 @@ fn turned_picks(
 
 /// ブロック id の基本の向きを反対にする操作。面の上書きと面のピックアップは基本の向きで書いてあるので、基本と全部の状態の
 /// ものを一緒に裏返す（どれも同じ面に付いたままで、自分で向きを書いている状態は変わらない）。見ている状態 state の系での、
-/// 光が当たる順の面の並びの読み方を shown に渡す（中身に面を書いた玉では使わない）。面の数が分からず、直せない値があれば誤り
+/// 光が当たる順の面の並び（上書きの後のもの。値もその向き）を shown に渡す（中身に面を書いた玉では使わない）。面の数が分からず、直せない値があれば誤り
 pub fn turn_base(
     p: &Project,
     id: &str,
-    (state, shown): (Option<&str>, Option<&[Coefs]>),
+    (state, shown): (Option<&str>, Option<&[FaceCoefs]>),
 ) -> Result<Vec<DocOp>, String> {
     let b = find_block(&p.blocks, id).ok_or_else(|| format!("no block {id}"))?;
     let here = state.and_then(|n| p.state_of(n));
     let own_source = |st: &State| st.set.get(id).is_some_and(|m| m.contains_key("source"));
     // 基本の向きで光が当たる順の並び
-    let mut shown: Option<Vec<Coefs>> = shown.filter(|v| !v.is_empty()).map(<[_]>::to_vec);
+    let mut shown: Option<Vec<FaceCoefs>> = shown.filter(|v| !v.is_empty()).map(<[_]>::to_vec);
     if let Some(v) = shown
         .as_mut()
         .filter(|_| here.is_some_and(|s| turned_by(p, s, id)))
     {
         v.reverse();
+        for x in v {
+            *x = turned_face_coefs(std::mem::take(x));
+        }
     }
     // 見ている系で種類を上書きした面は、中身の種類が分からない
     let set = here.and_then(|s| s.set.get(id)?.get("surface_edits"));
@@ -920,7 +1059,24 @@ pub fn turn_base(
         (shown.as_ref())
             .filter(|_| t == Terms::Shape && !own_kind(i))?
             .get(i)
-            .copied()
+            .map(|x| x.0)
+    };
+    // 中身の面の、b の向きの係数の並び
+    let row = |st: Option<&State>, i: usize| {
+        let (c, n) = of(st).ok()?;
+        if c.written_faces().is_none() {
+            // 見ている系で種類だけを替えた面は、残った数だけが分かる
+            let (kind, a) = shown.as_ref()?.get(i)?.clone();
+            let list = list.unwrap_or_default();
+            let given = list
+                .iter()
+                .any(|e| e.surface == i && !e.coordbrk && has_numbers(e));
+            return (!given).then(|| ((!own_kind(i)).then_some(kind), a));
+        }
+        if c.is_reversed() == b.is_reversed() {
+            return c.written_coefs(i).map(known);
+        }
+        (c.written_coefs(n.checked_sub(i + 1)?)).map(|x| known(turned_face_coefs(x)))
     };
     let turned = |list: &Value, st: Option<&State>| -> Result<Value, String> {
         let list: Vec<SurfaceEdit> =
@@ -930,6 +1086,7 @@ pub fn turn_base(
         }
         let (_, n) = of(st)?;
         // 種類は、この並びに無ければ中身の面から（状態の並びは基本の並びと置き換わるので、基本の上書きの種類は効かない）
+        let list = with_kept(&list, &|i| row(st, i));
         let v = turned_edits(&list, n, true, &|i, t| kind(st, i, t))?;
         serde_json::to_value(v).map_err(|e| e.to_string())
     };

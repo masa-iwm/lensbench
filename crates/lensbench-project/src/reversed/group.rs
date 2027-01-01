@@ -14,10 +14,11 @@ use super::reversed_surfaces;
 
 use crate::model::block_id;
 use crate::turn::tilted_axis;
-pub(super) use crate::turn_edits::{face_to, kind_turn, mirror_aperture, Turn};
 use crate::turn_edits::{
-    field_turn, kind_in, kind_of, mirror_aperture_value, negate, Coefs, Terms,
+    face_coefs, field_turn, keeps_numbers, kind_in, kind_of, mirror_aperture_value, negate,
+    with_kept, Coefs, Terms,
 };
+pub(super) use crate::turn_edits::{face_to, kind_turn, mirror_aperture, Turn};
 use crate::value_at::ValueAt;
 use crate::{Block, FaceMods, ImportSource, LensSource, Place, Project};
 
@@ -36,6 +37,9 @@ pub struct BlockSize {
     /// 基本の面の上書きを除いた面の、係数の並びの読み方（`coefs` と同じなら省く）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_coefs: Option<Vec<Coefs>>,
+    /// 面の上書きを除いた面の `asph` の値（光が当たる順・向き。種類だけを替える上書きのあるブロックだけ）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_asph: Vec<Vec<f64>>,
 }
 
 /// ブロックの大きさの表（id → 大きさ）
@@ -64,21 +68,22 @@ fn measure(
             }
         }
     }
-    /// 並び v の面の種類を替える上書きを外す。あったか
-    fn plain(v: &mut [Block]) -> bool {
+    /// 並び v の、面の種類を替える上書きと、need のブロックの上書きを外す。あったか
+    fn plain(v: &mut [Block], need: &BTreeSet<String>) -> bool {
         let mut any = false;
         for b in v {
+            let kept = need.contains(block_id(b));
             if let Some(f) = b.faces_mut() {
                 let typed = |e: &crate::SurfaceEdit| {
-                    e.set.contains_key("shape") || e.set.contains_key("action")
+                    e.set.contains_key("action") || crate::surface_edit::type_in(&e.set).is_some()
                 };
-                if f.surface_edits.iter().any(typed) {
+                if kept || f.surface_edits.iter().any(typed) {
                     f.surface_edits.clear();
                     any = true;
                 }
             }
             if let Block::Group { blocks, .. } = b {
-                any |= plain(blocks);
+                any |= plain(blocks, need);
             }
         }
         any
@@ -97,17 +102,50 @@ fn measure(
     };
     let mut out = sizes_in(&crate::expand(&q, env, &o)?, &ids);
     // 状態の上書きの並びは基本の並びと置き換わるので、そこでは中身の面の読み方が要る
-    let typed =
-        crate::find_block_mut(&mut q.blocks, group).is_some_and(|b| plain(std::slice::from_mut(b)));
+    // 種類だけを替える上書きは、中身の面の値も残す（[`with_kept`]）
+    let need: BTreeSet<String> = (ids.iter())
+        .filter(|id| edits_of(p, id).iter().any(|v| keeps_numbers(v)))
+        .cloned()
+        .collect();
+    let typed = crate::find_block_mut(&mut q.blocks, group)
+        .is_some_and(|b| plain(std::slice::from_mut(b), &need));
     if typed {
-        let bare = crate::expand(&q, env, &o).map(|e| sizes_in(&e, &ids));
+        let bare = crate::expand(&q, env, &o);
+        let asph = bare.as_ref().map(source_asph);
+        let bare = bare.as_ref().map(|e| sizes_in(e, &ids));
         for (id, x) in &mut out {
+            if need.contains(id) {
+                let a = asph.as_ref().map_err(|e| format!("{id}: {e}"))?;
+                x.source_asph = a.get(id).cloned().unwrap_or_default();
+            }
             let own = bare.as_ref().ok().and_then(|b| b.get(id));
             let own = own.map(|b| b.coefs.clone()).unwrap_or_default();
             x.source_coefs = (own != x.coefs).then_some(own);
         }
     }
     Ok(out)
+}
+
+/// ブロック id の、基本と状態の面の上書きの並び
+fn edits_of(p: &Project, id: &str) -> Vec<Vec<crate::SurfaceEdit>> {
+    let base = crate::doc_ops::find_block(&p.blocks, id)
+        .and_then(Block::faces)
+        .map(|f| f.surface_edits.clone());
+    let states = (p.states.iter())
+        .filter_map(|s| serde_json::from_value(s.set.get(id)?.get("surface_edits")?.clone()).ok());
+    base.into_iter().chain(states).collect()
+}
+
+/// 展開した系 e の、ブロックごとの面の `asph` の値（光が当たる順・向き）
+fn source_asph(e: &crate::Expansion) -> BTreeMap<String, Vec<Vec<f64>>> {
+    let real = |j: &usize| !e.system.surfaces[*j].is_coord_break();
+    (e.block_spans().into_iter())
+        .filter_map(|s| {
+            let [a, z] = *s.forward.first()?;
+            let of = (a..=z).filter(real);
+            Some((s.id, of.map(|j| face_coefs(&e.system, j).1).collect()))
+        })
+        .collect()
 }
 
 /// 展開した系 e の、ids のブロックの大きさ
@@ -131,6 +169,7 @@ fn sizes_in(e: &crate::Expansion, ids: &BTreeSet<String>) -> Sizes {
                 length: sf[a..z].iter().map(|x| x.t).sum(),
                 coefs,
                 source_coefs: None,
+                source_asph: Vec::new(),
             };
             Some((s.id, size))
         })
@@ -267,6 +306,10 @@ impl Turner<'_> {
         let e = |e: String| format!("{id}: {e}");
         let list: Vec<crate::SurfaceEdit> =
             serde_json::from_value(v.clone()).map_err(|x| e(x.to_string()))?;
+        let list = with_kept(&list, &|i| {
+            let a = self.sizes.get(id)?.source_asph.get(i)?.clone();
+            Some((Some(self.source_coefs(id, i).unwrap_or_default()), a))
+        });
         let mut out: BTreeMap<usize, Map<String, Value>> = BTreeMap::new();
         for x in crate::turn_edits::turned_edits(&list, n, false, &|i, t| match t {
             Terms::Shape => self.source_coefs(id, i),

@@ -78,7 +78,7 @@ fn fig_ops_give_the_expected_documents() {
                     edits.push(FigEdit::Reverse {
                         k,
                         // 中身をファイルから読む玉の面の数（画面は見ている系から渡す）
-                        faces: Some(vec![Coefs::Power; 2]),
+                        faces: Some(vec![(Coefs::Power, Vec::new()); 2]),
                     });
                 }
                 if pk.kind() == ElemKind::Splitter {

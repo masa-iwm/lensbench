@@ -1451,6 +1451,17 @@
           "format": "double",
           "type": "number"
         },
+        "source_asph": {
+          "description": "面の上書きを除いた面の `asph` の値（光が当たる順・向き。種類だけを替える上書きのあるブロックだけ）",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
         "source_coefs": {
           "description": "基本の面の上書きを除いた面の、係数の並びの読み方（`coefs` と同じなら省く）",
           "items": {

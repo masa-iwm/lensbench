@@ -31,12 +31,17 @@ fn rows() -> Value {
 
 /// 同じ中身を、系のファイル・カタログの品から読むブロック（面の数は読まないと分からない）
 fn sources() -> Vec<(&'static str, Value)> {
+    sources_of(rows())
+}
+
+/// 中身の面が rows の玉（[`sources`]）
+fn sources_of(rows: Value) -> Vec<(&'static str, Value)> {
     // 並んで回る試験が、書きかけのファイルを読まないように
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let k = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("lb-turned-states-{}-{k}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let lens = json!({ "type": "lens", "id": "K", "source": rows() });
+    let lens = json!({ "type": "lens", "id": "K", "source": rows });
     let p = doc(lens.clone(), json!([]));
     let file = dir.join("lens.json");
     lensbench_project::sysfile::save(&file, &built(&p, None)).unwrap();
@@ -457,7 +462,7 @@ fn coefficient_edits_read_the_type_of_an_end_face() {
 #[test]
 fn turning_the_base_keeps_every_value_on_its_face() {
     use lensbench_project::turn_edits::{turn_base, Coefs};
-    let shown = [Coefs::Power, Coefs::Fringe, Coefs::Power];
+    let shown = [Coefs::Power, Coefs::Fringe, Coefs::Power].map(|c| (c, Vec::new()));
     for (name, k) in sources() {
         for base in [false, true] {
             let e = json!([{ "surface": 0, "set": { "radius": 40, "t": 4, "asph": [1e-4, 2e-6] } },
@@ -545,7 +550,7 @@ fn a_pick_of_the_edit_list_is_refused_in_a_turned_state() {
 #[test]
 fn turning_the_base_keeps_the_list_of_a_state_apart() {
     use lensbench_project::turn_edits::{turn_base, Coefs};
-    let shown = [Coefs::Tilted, Coefs::Fringe, Coefs::Power];
+    let shown = [Coefs::Tilted, Coefs::Fringe, Coefs::Power].map(|c| (c, Vec::new()));
     for (name, mut k) in sources() {
         k["surface_edits"] =
             json!([{ "surface": 0, "set": { "shape": "tilted", "asph": [0.01, 0.02] } }]);
@@ -610,6 +615,225 @@ fn the_last_thickness_keeps_the_air_after_a_turned_import() {
                 let gaps: Vec<f64> = s[at..at + N].iter().map(|x| sign * x.t).collect();
                 assert_eq!(gaps, want, "{why}");
             }
+        }
+    }
+}
+
+/// 種類だけを替えた上書き（`asph` の数は中身のものが残る）は、状態が向きを変えても、基本の向きを替えても、玉の群を反転しても、
+/// 同じ面を裏返したものになる。符号の変わる項は前の種類と後の種類で違う
+#[test]
+fn a_type_change_keeps_the_numbers_of_the_face_in_every_turn() {
+    use lensbench_project::turn_edits::{kind_of, turn_base, Terms};
+    let irregular = json!({ "radius": 50, "semi": 8, "shape": "irregular", "irregular": { "decenter": [1e-3, 2e-3],
+        "tilt": [3e-7, 4e-9], "zs": 1e-11, "za": 2e-13, "zc": 3e-15, "angle": 2e-17 } });
+    let asphere = json!({ "radius": 50, "semi": 8, "asph": [1e-3, 2e-3, 3e-3, 4e-3, 1e-5] });
+    let tilted = json!({ "semi": 8, "shape": "tilted", "tilted": { "tan": [0.01, 0.02] } });
+    let sets = [
+        json!({ "shape": "odd_asphere" }),
+        json!({ "asph": [] }),
+        json!({ "shape": "irregular" }),
+        json!({ "shape": "tilted" }),
+        json!({ "shape": null }),
+        json!({ "shape": "toroid", "toroid": { "cx": 0.02 } }),
+        json!({ "action": { "grating": { "lines_per_mm": 100, "order": -1 } } }),
+    ];
+    for row in [irregular, asphere, tilted] {
+        let mut first = row.clone();
+        first["t"] = json!(3);
+        first["medium"] = json!("N-BK7");
+        let all = json!({ "surfaces": [first, { "radius": 80, "t": 2, "medium": "F2", "semi": 8 }, row] });
+        for (name, k) in sources_of(all) {
+            for set in &sets {
+                for (face, base) in [(0, false), (2, false), (0, true)] {
+                    let why = format!("{name} {set} face {face} reversed {base} {row}");
+                    let list = json!([{ "surface": face, "set": set }]);
+                    let mut k = k.clone();
+                    k["reversed"] = json!(base);
+                    k["surface_edits"] = list.clone();
+                    let states = json!([
+                        { "name": "back", "set": { "K": { "reversed": !base } } },
+                        { "name": "own", "set": { "K": { "surface_edits": list } } },
+                        { "name": "none", "set": { "K": { "surface_edits": [] } } }]);
+                    let p = doc(k.clone(), states.clone());
+                    let a = faces(&p, None);
+                    same_turned(&a, &faces(&p, Some("back")), &why);
+                    for here in [None, Some("back"), Some("own"), Some("none")] {
+                        let shown: Vec<_> = (faces(&p, here).iter())
+                            .map(|d| (kind_of(d, Terms::Shape).unwrap(), d.asph().to_vec()))
+                            .collect();
+                        let ops = turn_base(&p, "K", (here, Some(&shown))).unwrap();
+                        let q = lensbench_project::doc_ops::apply(&p, &ops).unwrap();
+                        for s in [None, Some("own"), Some("none")] {
+                            same_turned(
+                                &faces(&p, s),
+                                &faces(&q, s),
+                                &format!("{why} {here:?} {s:?}"),
+                            );
+                        }
+                    }
+                    // 群の反転（状態は「own」だけが種類を替える組も）
+                    for (bare, mirror) in [(false, false), (true, false), (true, true)] {
+                        let mut k = k.clone();
+                        if bare {
+                            k["surface_edits"] = json!([]);
+                        }
+                        let g = json!({ "type": "group", "id": "G", "blocks": [k] });
+                        let mut p = doc(g, states.clone());
+                        if mirror {
+                            // 鏡の後でも、残る数は光が進む向きのもの
+                            let mut v = serde_json::to_value(&p).unwrap();
+                            let m = json!({ "type": "mirror", "surface": { "radius": null, "semi": 30 } });
+                            let b = v["blocks"].as_array_mut().unwrap();
+                            b.insert(2, m);
+                            b.insert(3, json!({ "type": "air", "t": 20 }));
+                            p = Project::from_json(&v.to_string()).unwrap();
+                        }
+                        let op = lensbench_project::reverse_group_op(&p, &env(), "G").unwrap();
+                        let q = lensbench_project::doc_ops::apply(&p, &[op]).unwrap();
+                        let at = |p: &Project, s| faces(p, s).split_off(usize::from(mirror));
+                        for s in [None, Some("own"), Some("none")] {
+                            same_turned(
+                                &at(&p, s),
+                                &at(&q, s),
+                                &format!("{why} group {bare} {s:?}"),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 向きを変えた状態で面の種類だけを替える編集を書き戻しても、残る係数は編集した系と同じ
+#[test]
+fn a_type_change_in_a_turned_state_is_written_back() {
+    use lensbench_project::turn_edits::turned_ids;
+    use lensbench_project::writeback::{write_back, Edited};
+    let irregular = json!({ "decenter": [0.1, 0.2], "tilt": [0.3, 0.4], "zs": 1e-3, "za": 2e-3, "zc": 3e-3, "angle": 20 });
+    for (row, to) in [
+        (
+            json!({ "shape": "irregular", "irregular": irregular }),
+            "ODDASPHE",
+        ),
+        (
+            json!({ "shape": "irregular", "irregular": irregular }),
+            "EVENASPH",
+        ),
+        (json!({ "asph": [1e-3, 2e-3, 3e-3, 4e-3] }), "IRREGULA"),
+        (json!({ "asph": [1e-3, 2e-3, 3e-3, 4e-3] }), "TILTSURF"),
+        (
+            json!({ "shape": "odd_asphere", "asph": [1e-3, 2e-3] }),
+            "TILTSURF",
+        ),
+        (
+            json!({ "shape": "tilted", "tilted": { "tan": [0.01, 0.02] } }),
+            "EVENASPH",
+        ),
+        (
+            json!({ "shape": "tilted", "tilted": { "tan": [0.01, 0.02] } }),
+            "ODDASPHE",
+        ),
+        (
+            json!({ "shape": "tilted", "tilted": { "tan": [0.01, 0.02] } }),
+            "IRREGULA",
+        ),
+    ] {
+        let mut rows = rows();
+        rows["surfaces"][0] = json!({ "radius": 50, "t": 3, "medium": "N-BK7", "semi": 9 });
+        rows["surfaces"][0]
+            .as_object_mut()
+            .unwrap()
+            .extend(row.as_object().unwrap().clone());
+        for (name, k) in sources_of(rows) {
+            let p = doc(
+                k,
+                json!([{ "name": "back", "set": { "K": { "reversed": true } } }]),
+            );
+            let o = ExpandOpts {
+                state: Some("back"),
+                ..ExpandOpts::default()
+            };
+            let x = expand(&p, &env(), &o).unwrap();
+            let ops = serde_json::from_value::<Vec<lensbench_project::edit_ops::EditOp>>(
+                json!([{ "op": "set_surface", "surface": N + 1, "fields": { "type": to } }]),
+            )
+            .unwrap();
+            let mut want = x.system.clone();
+            lensbench_project::edit_ops::apply(&mut want, &ops).unwrap();
+            let map: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
+            let turned = turned_ids(&p, Some("back"));
+            let ed = Edited {
+                system: &want,
+                faces: &map,
+                before: &x.system,
+                turned: &turned,
+            };
+            let mut r = p.clone();
+            let notes = write_back(&mut r, ed, &ops, &|_| Ok(()));
+            assert!(notes.is_empty(), "{name} {to}: {notes:?}");
+            assert_eq!(
+                faces(&r, Some("back")),
+                want.surfaces[2..2 + N],
+                "{name} {to}"
+            );
+        }
+    }
+}
+
+/// 同じ面の種類を 2 回替える上書きで、前の種類が数を持てなければ、中身の数は戻らない。持てれば残る
+#[test]
+fn numbers_dropped_by_an_earlier_type_do_not_come_back() {
+    let tilted = json!({ "semi": 9, "shape": "tilted", "tilted": { "tan": [0.01, 0.02] } });
+    let asphere = json!({ "radius": 50, "semi": 9, "asph": [1e-3, 2e-3, 3e-3, 4e-3] });
+    let grating = json!({ "action": { "grating": { "lines_per_mm": 100, "order": -1 } } });
+    for (row, sets, left) in [
+        (
+            &tilted,
+            [json!({ "shape": "standard" }), json!({ "asph": [] })],
+            0,
+        ),
+        (&tilted, [grating, json!({ "asph": [] })], 0),
+        (
+            &asphere,
+            [json!({ "shape": null }), json!({ "shape": "irregular" })],
+            0,
+        ),
+        (
+            &asphere,
+            [
+                json!({ "shape": "tilted" }),
+                json!({ "shape": "irregular" }),
+            ],
+            2,
+        ),
+        (
+            &tilted,
+            [
+                json!({ "shape": "irregular" }),
+                json!({ "shape": "odd_asphere" }),
+            ],
+            2,
+        ),
+    ] {
+        let mut rows = rows();
+        rows["surfaces"][0] = row.clone();
+        rows["surfaces"][0]["t"] = json!(3);
+        rows["surfaces"][0]["medium"] = json!("N-BK7");
+        for (name, mut k) in sources_of(rows) {
+            let why = format!("{name} {row} {sets:?}");
+            k["surface_edits"] = sets
+                .iter()
+                .map(|s| json!({ "surface": 0, "set": s }))
+                .collect();
+            let p = doc(
+                k,
+                json!([{ "name": "back", "set": { "K": { "reversed": true } } }]),
+            );
+            let a = faces(&p, None);
+            let some = a[0].asph().iter().filter(|x| **x != 0.0).count();
+            assert_eq!(some, left, "{why}");
+            same_turned(&a, &faces(&p, Some("back")), &why);
         }
     }
 }

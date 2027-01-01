@@ -497,6 +497,7 @@ fn in_way_of_base(b: &Value) -> Result<Value, String> {
     let n = x
         .written_faces()
         .ok_or("the surface edits of a reversed catalog or file lens can't be read here")?;
+    x.keep_numbers();
     x.turn_edits(n)?;
     let mut out = b.clone();
     out["surface_edits"] =

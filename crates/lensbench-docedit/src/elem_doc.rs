@@ -4,7 +4,7 @@
 
 use crate::elem::prelude::*;
 use lensbench_project::doc_ops::DocOp;
-use lensbench_project::turn_edits::{turn_base, Coefs};
+use lensbench_project::turn_edits::{turn_base, FaceCoefs};
 use lensbench_project::{Block, Project};
 use serde_json::{json, Map, Value};
 
@@ -54,9 +54,9 @@ pub struct ElemDoc {
     pub locked: bool,
     /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない（`gui.view.lock_place`）
     pub lock_place: bool,
-    /// 見ている系での要素の面の読み方（文書に無い。基本の向きを替えるとき、面の数が読まないと分からない玉の上書きを
+    /// 見ている系での要素の面の係数の並び（文書に無い。基本の向きを替えるとき、面の数が読まないと分からない玉の上書きを
     /// 裏返すのに使う。[`turn_base`]）
-    pub faces: Option<Vec<Coefs>>,
+    pub faces: Option<Vec<FaceCoefs>>,
 }
 
 impl ElemDoc {
@@ -294,13 +294,13 @@ fn state_reversed(b: &Block, on: bool) -> Value {
 }
 
 /// 状態 state で見ている要素 id を反対に向ける操作。状態が向きを書いていればその状態の値を、いなければ基本の値を変える
-/// （状態の値が基本を隠すので、基本を変えても見ている向きは変わらない）。faces は見ている系での面の読み方
+/// （状態の値が基本を隠すので、基本を変えても見ている向きは変わらない）。faces は見ている系での面の係数の並び
 /// （[`turn_base`]）。操作にできなければ None
 pub fn reverse_ops(
     p: &Project,
     state: Option<&str>,
     id: &str,
-    faces: Option<&[Coefs]>,
+    faces: Option<&[FaceCoefs]>,
 ) -> Option<Result<Vec<DocOp>, String>> {
     let (Some(on), Some(n)) = (own_reversed(p, state, id), state) else {
         find_block(&p.blocks, id)?;

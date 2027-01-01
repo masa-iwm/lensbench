@@ -179,6 +179,29 @@ pub(crate) fn phase_type(field: &str) -> Option<&'static str> {
     }
 }
 
+/// 上書き `set` が面の種類を替えるなら、その種類の名前（`shape`・空の `asph`・種類の決まる `action`）
+pub(crate) fn type_in(set: &Map<String, Value>) -> Option<String> {
+    let only = |k: &str| Some(Map::from_iter([(k.to_string(), set.get(k)?.clone())]));
+    let of = |k: &str| {
+        let f = set_to_fields(&only(k)?, false, Signs::SAME).ok()?;
+        if let Some(t) = f.get("type") {
+            return t.as_str().map(str::to_string);
+        }
+        let t = f.keys().find_map(|k| match k.as_str() {
+            "focal" => Some("PARAXIAL"),
+            "jones" => Some("JONESMAT"),
+            k => phase_type(k),
+        });
+        t.map(str::to_string)
+    };
+    let empty = |v: &Value| v.as_array().is_some_and(Vec::is_empty);
+    let even = || {
+        let v = set.get("asph").filter(|v| empty(v));
+        v.map(|_| "EVENASPH".to_string())
+    };
+    of("shape").or_else(|| of("action")).or_else(even)
+}
+
 /// 面 surface の上書き edits に Binary 1 の位相の項があって、正規化半径がどこにも無いか
 pub(crate) fn lacks_norm(edits: &[SurfaceEdit], surface: usize) -> bool {
     let has = |k: &str| {

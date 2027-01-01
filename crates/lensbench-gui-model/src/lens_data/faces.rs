@@ -8,7 +8,7 @@ use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::{ElemKind, SurfEdit};
 use lensbench_docedit::face_edit::{FaceAt, FaceMap, PassRow};
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_project::turn_edits::Coefs;
+use lensbench_project::turn_edits::{Coefs, FaceCoefs};
 use lensbench_project::Project;
 
 use super::types::{phase_field, XY_NORM, ZERN_NORM};
@@ -382,11 +382,20 @@ pub fn face_counts(rows: &[Row], spans: &[Option<[usize; 2]>]) -> Vec<usize> {
     spans.iter().map(count).collect()
 }
 
-/// 経路に沿った要素 k の面（座標ブレークを除く）の、係数の並びの読み方（系に無ければ None）
-pub fn face_coefs(rows: &[Row], spans: &[Option<[usize; 2]>], k: usize) -> Option<Vec<Coefs>> {
+/// 経路に沿った要素 k の面（座標ブレークを除く）の、光が進む向きの係数の並び（系に無ければ None）
+pub fn face_coefs(rows: &[Row], spans: &[Option<[usize; 2]>], k: usize) -> Option<Vec<FaceCoefs>> {
     let [a, b] = (*spans.get(k)?)?;
-    let real = rows.get(a..=b)?.iter().filter(|r| !r.is_cb());
-    Some(real.map(|r| Coefs::of_type(&r.typ)).collect())
+    rows.get(a..=b)?;
+    let of = |j: usize| {
+        let kind = Coefs::of_type(&rows[j].typ);
+        let mirror = |r: &&Row| r.material.eq_ignore_ascii_case("MIRROR");
+        let back = rows[..j].iter().filter(mirror).count() % 2 == 1;
+        let mut v = rows[j].asph.clone();
+        kind.asph_signed(&mut v, if back { -1.0 } else { 1.0 });
+        (kind, v)
+    };
+    let real = (a..=b).filter(|&j| !rows[j].is_cb());
+    Some(real.map(of).collect())
 }
 
 /// 面 j の列 col に面の上書きがあるか（組合せの系）。edits は要素 k の基本の上書きと、見ている状態が向きを変えているか

@@ -782,14 +782,13 @@ fn typed_kind(x: Edited, run: Option<&System>, op: &EditOp) -> Option<Coefs> {
 }
 
 /// 種類だけを替える操作 op に、op までの操作を当てた系 run の `asph` を足す: 系の編集は数を残すが、文書の上書きは種類の
-/// 読み方（was から変わるもの）に合わせて鏡の後の符号を決め直す
+/// 読み方（was から変わるもの）に合わせて、鏡の後・向きを変えた状態の符号を決め直す
 fn own_asph(mut op: EditOp, x: Edited, run: Option<&System>, was: Option<Coefs>) -> EditOp {
     if let (EditOp::SetSurface { surface, fields }, Some(was)) = (&mut op, was) {
         let d = index_in(x, surface).and_then(|j| run?.surfaces.get(j));
         if let Some(d) = d.filter(|d| !d.asph().is_empty()) {
             let now = kind_of(d, Terms::Shape);
-            let mirrors = x.before.surfaces.iter().any(|d| d.is_mirror());
-            if mirrors && now != Some(was) && [now, Some(was)].contains(&Some(Coefs::Irregular)) {
+            if now != Some(was) {
                 fields.entry("asph").or_insert_with(|| d.asph().into());
             }
         }

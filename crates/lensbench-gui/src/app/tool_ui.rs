@@ -95,8 +95,8 @@ impl Core {
         }
     }
 
-    /// 今の系での、経路に沿った要素 k の面の読み方（[`lens_data::face_coefs`]）
-    fn face_coefs(&self, k: usize) -> Option<Vec<lensbench_project::turn_edits::Coefs>> {
+    /// 今の系での、経路に沿った要素 k の面の係数の並び（[`lens_data::face_coefs`]）
+    fn face_coefs(&self, k: usize) -> Option<Vec<lensbench_project::turn_edits::FaceCoefs>> {
         let view = self.d.doc.view();
         let rows = &self.d.sys.ld_rows;
         let blocks = &self.d.sys.elem_blocks;

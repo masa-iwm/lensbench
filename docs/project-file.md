@@ -197,6 +197,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   変える）。ガラスの名前・屈折率だけの媒質・空気の面に書くとエラー（GUI で基本の材料を実在のガラスに替えると、数だけを変えていた
   状態には、それまでの材料が `medium` として残る）。
   面の種類は `shape`（形の種類の名前）、偶数次非球面にするのは空の `asph`（`[]`。係数を消すのは `null`。係数も変えるなら `{"shape": "standard", "asph": [1e-5]}`）、paraxial・jones にするのは値の無い `action`（`{"paraxial": {}}`）で変える。
+  `asph` を書かずに種類だけを変えると、中身の面の係数の数（ブロックの基本の向きの値）が、新しい種類の並びとして残る。
   回折の面は `{"action": {"grating": {"lines_per_mm": 600}}}`・`{"action": {"binary1": {"phase": {"terms": […]}}}}`・`{"action": {"binary2": {"phase": {"order": -1}}}}` のように、
   書いた項目だけを変える（grating・binary1 は、ほかの種類の面もその種類にする。binary1 にする上書きに `terms` を書くなら `norm` も要る。反射型にするのは媒質 `MIRROR`）。
   Zernike の面にするのは `shape` と `zernike`（`{"shape": "zernike_fringe", "zernike": {"coef": [0, 0, 0, 0, 1e-4], "norm": 12, "extrapolate": true}}`）。

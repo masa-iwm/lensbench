@@ -47,9 +47,9 @@ pub enum FigEdit {
     /// 行 k の反転を変える
     Reverse {
         k: usize,
-        /// 見ている系での要素の面の読み方（面の数が読まないと分からない玉の、面の上書きを裏返すのに使う。
+        /// 見ている系での要素の面の係数の並び（面の数が読まないと分からない玉の、面の上書きを裏返すのに使う。
         /// [`lensbench_project::turn_edits::turn_base`]）
-        faces: Option<Vec<lensbench_project::turn_edits::Coefs>>,
+        faces: Option<Vec<lensbench_project::turn_edits::FaceCoefs>>,
     },
     /// 行 k の BS の反射の向きを変える
     Flip(usize),
