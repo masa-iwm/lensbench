@@ -252,6 +252,8 @@ impl Widget for Num<'_> {
         let editing = Cell::new(false);
         // このフレームに変わった字
         let changed = RefCell::new(None);
+        // 値を見せる字の長さ
+        let shown = Cell::new(0);
         let ctx = ui.ctx().clone();
         // 範囲は利用者が変えた値だけに効かせる。egui の既定は描くだけで今の値を範囲に丸めて書き戻し、欄を見せただけで文書が
         // 変わって元に戻すの段が積まれる（半直径 0 の要素の詳細で 0 → 0.001）
@@ -268,13 +270,15 @@ impl Widget for Num<'_> {
         }
         dv = dv.custom_formatter(|x, d| {
             editing.set(ctx.memory(|m| m.has_focus(id)));
-            nonzero(
+            let t = nonzero(
                 x,
                 match &fmt {
                     Some(f) => f(x, d),
                     None => plain.format(x, d),
                 },
-            )
+            );
+            shown.set(t.chars().count());
+            t
         });
         // DragValue が字を読ませるのは、書き換え中に字が変わったときと、欄を離れたとき。どちらも DragValue には書かせない
         dv = dv.custom_parser(|t| {
@@ -308,6 +312,12 @@ impl Widget for Num<'_> {
         }
         if let Some(t) = back {
             draft.text = t;
+        }
+        // 続けて 2 回・3 回押しても、全部を選ぶ。egui は単語を選ぶので、3.20 の小数点の後ろだけが選ばれ、続けて打った 12 が
+        // 3.12 になる
+        if active && (r.double_clicked() || r.triple_clicked()) {
+            let n = draft.text.as_ref().map(|t| t.chars().count());
+            super::cell::select(ui, id, 0, n.unwrap_or(shown.get()));
         }
         let esc = ui.input(|i| i.key_pressed(Key::Escape));
         let mut open = ui.memory(|m| m.has_focus(id));
@@ -423,6 +433,56 @@ mod tests {
     fn shown(h: &Harness<'static, f64>) -> String {
         let n = h.get_by_role(Role::SpinButton);
         n.accesskit_node().value().unwrap_or_default()
+    }
+
+    /// 欄を続けて何回押しても、次に打った字は数の全部と替わる（小数点の後ろだけでなく）。欄のどこを押しても、打ちかけの字でも
+    #[test]
+    fn clicking_again_keeps_the_whole_number_selected() {
+        let click = |h: &mut Harness<'static, f64>, at: egui::Pos2| {
+            for pressed in [true, false] {
+                h.event(egui::Event::PointerMoved(at));
+                h.event(egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                });
+                h.run_steps(1);
+            }
+        };
+        for clicks in 1..=3 {
+            for along in [0.1, 0.3, 0.5, 0.7, 0.9] {
+                for typing in [false, true] {
+                    // 続けて押したと数えられる速さのフレーム
+                    let mut h = Harness::builder().with_step_dt(0.02).build_ui_state(
+                        |ui, x: &mut f64| {
+                            ui.add(Num::new(x).range(0.0..=1e9).max_decimals(2).suffix(" mm"));
+                        },
+                        3.25,
+                    );
+                    h.run_steps(3);
+                    if typing {
+                        typed(&mut h, "47.625");
+                        h.run_steps(60);
+                    }
+                    let r = h.get_by_role(Role::SpinButton).rect();
+                    let at = egui::pos2(r.left() + along * r.width(), r.center().y);
+                    for _ in 0..clicks {
+                        click(&mut h, at);
+                    }
+                    if typing && clicks == 1 {
+                        continue; // 書き換え中の 1 回はカーソルを置くだけ
+                    }
+                    for c in ["1", "2"] {
+                        h.event(egui::Event::Text(c.into()));
+                        h.run_steps(1);
+                    }
+                    h.key_press(Key::Enter);
+                    h.run_steps(3);
+                    assert_eq!(*h.state(), 12.0, "{clicks} {along} {typing}");
+                }
+            }
+        }
     }
 
     const VALS: [f64; 7] = [

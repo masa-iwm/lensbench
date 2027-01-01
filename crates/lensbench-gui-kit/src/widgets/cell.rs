@@ -90,7 +90,7 @@ pub fn start(ui: &Ui, resp: &Response, text: &str, was: &str, select_all: bool) 
 }
 
 /// 欄 id の from から to までの字を選ぶ
-fn select(ui: &Ui, id: egui::Id, from: usize, to: usize) {
+pub(super) fn select(ui: &Ui, id: egui::Id, from: usize, to: usize) {
     if let Some(mut s) = egui::TextEdit::load_state(ui.ctx(), id) {
         s.cursor.set_char_range(Some(egui::text::CCursorRange::two(
             egui::text::CCursor::new(from),
