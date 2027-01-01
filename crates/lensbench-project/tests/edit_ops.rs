@@ -836,3 +836,30 @@ fn surface_data_makes_surfaces_with_their_own_values() {
         assert_eq!((&d["data"]["typ"], &d["data"][key]), (&json!(typ), &v));
     }
 }
+
+/// 浮動開口の半径を省けば面の半直径（黙って 0 にしない）。一緒に書いた半直径・自動の半直径も
+#[test]
+fn a_floating_aperture_defaults_to_the_semi_diameter() {
+    use lensbench_core::surface::Aperture;
+    let fl = json!({"type": "floating"});
+    let set = |ops: serde_json::Value| {
+        let mut s = a0();
+        edit_ops::apply_json(&mut s, &ops).unwrap();
+        (s.surfaces[1].ap, s.surfaces[1].semi)
+    };
+    let fixed = json!({"op": "set_surface", "surface": 1, "fields": {"semi": 7}});
+    let ap = |f: serde_json::Value| json!({"op": "set_surface", "surface": 1, "fields": f});
+    let want = |r: f64| (Aperture::Floating { semi: r }, r);
+    assert_eq!(set(json!([fixed, ap(json!({"aperture": fl}))])), want(7.0));
+    assert_eq!(
+        set(json!([fixed, ap(json!({"aperture": fl, "semi": 3}))])),
+        want(3.0)
+    );
+    let auto = set(json!([ap(json!({"aperture": fl}))]));
+    assert!(auto.1 > 0.0);
+    assert_eq!(auto, want(auto.1));
+    assert_eq!(
+        set(json!([{"op": "insert_surface", "at": 1, "surface": {"semi": 4, "aperture": fl}}])),
+        want(4.0)
+    );
+}

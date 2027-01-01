@@ -854,7 +854,8 @@ fn edit_fields(
     if let Some(a) = ap {
         let a: Option<crate::SurfAperture> =
             serde_json::from_value(a).map_err(|x| format!("aperture: {x}"))?;
-        let semi = named.get("semi").and_then(Value::as_f64).unwrap_or(0.0);
+        // 浮動開口の半径の省略は面の半直径（一緒に書いた値、無ければ今の値）
+        let semi = (named.get("semi").and_then(Value::as_f64)).unwrap_or(s.surfaces[j].semi);
         let ap =
             serde_json::to_value(crate::surf_ap(a, semi)).map_err(|x| format!("aperture: {x}"))?;
         data.insert("ap".into(), ap);

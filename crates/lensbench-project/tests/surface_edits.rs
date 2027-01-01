@@ -197,6 +197,69 @@ fn aperture_and_asphere_edits() {
     );
 }
 
+/// どの種類の開口も、上書きで書けば面に直接書いたのと同じになる（元の開口の種類によらない）
+#[test]
+fn every_aperture_kind_can_be_an_edit() {
+    let kinds = [
+        json!({"type": "circular", "min": 1, "max": 6, "dx": 1, "hole_dy": 2}),
+        json!({"type": "obscuration", "max": 2, "dy": 1}),
+        json!({"type": "rect", "hx": 4, "hy": 3, "dx": 1}),
+        json!({"type": "ellipse", "hx": 4, "hy": 3, "dy": 1}),
+        json!({"type": "spider", "width": 1, "arms": 3, "dx": 1}),
+        json!({"type": "spider", "width": 0.5, "arms": 4}),
+        json!({"type": "floating", "semi": 4}),
+        json!({"type": "floating"}),
+    ];
+    // semi は面の行の半直径（None は自動）、set は上書き
+    let system_of = |semi: Option<f64>, ap: Option<&serde_json::Value>, set: serde_json::Value| {
+        let mut front = json!({"radius": 50, "t": 4, "medium": "N-BK7"});
+        if let Some(x) = semi {
+            front["semi"] = json!(x);
+        }
+        if let Some(a) = ap {
+            front["aperture"] = a.clone();
+        }
+        let mut lens = json!({"type": "lens", "id": "L1",
+            "source": {"surfaces": [front, {"radius": -50, "semi": 10}]}});
+        if !set.is_null() {
+            lens["surface_edits"] = json!([{"surface": 0, "set": set}]);
+        }
+        let doc = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+            "aperture": {"type": "epd", "value": 5},
+            "blocks": [{"type": "stop", "semi": 2.5}, {"type": "air", "t": 2}, lens,
+                {"type": "air", "t": 30}]});
+        expand(
+            &Project::from_json(&doc.to_string()).unwrap(),
+            &env(),
+            &ExpandOpts::default(),
+        )
+        .unwrap_or_else(|e| panic!("{ap:?}: {e}"))
+        .system
+    };
+    let system = |ap: Option<&serde_json::Value>, edit: Option<&serde_json::Value>| {
+        system_of(
+            Some(10.0),
+            ap,
+            edit.map_or(json!(null), |a| json!({"aperture": a})),
+        )
+    };
+    for to in &kinds {
+        let want = system(Some(to), None);
+        for from in std::iter::once(None).chain(kinds.iter().map(Some)) {
+            let got = system(from, Some(to));
+            assert_eq!(got.surfaces, want.surfaces, "{from:?} → {to}");
+        }
+    }
+    // 半径を省いた浮動開口は面の半直径（一緒に書いた値、自動の値も）
+    let fl = json!({"type": "floating"});
+    let got = system_of(Some(10.0), None, json!({"semi": 6, "aperture": fl}));
+    let want = system_of(Some(6.0), Some(&fl), json!(null));
+    assert_eq!(got.surfaces, want.surfaces);
+    let got = system_of(None, None, json!({"aperture": fl}));
+    let want = system_of(None, Some(&fl), json!(null));
+    assert_eq!(got.surfaces, want.surfaces);
+}
+
 /// 面の種類を変える上書き: 形は shape、偶数次非球面は空の asph、paraxial・jones は値の無い action。
 /// 系の面の値の名前（type）から書いて読み直しても同じ種類になる
 #[test]

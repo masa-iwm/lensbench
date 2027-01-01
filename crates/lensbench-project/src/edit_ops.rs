@@ -215,7 +215,9 @@ fn aperture(v: &Value) -> lensbench_core::Result<Aperture> {
             dx,
             dy,
         },
-        "floating" => Aperture::Floating { semi: g("semi") },
+        "floating" => Aperture::Floating {
+            semi: need("semi")?,
+        },
         t => return Err(format!("aperture type {t}").into()),
     })
 }
@@ -254,6 +256,23 @@ pub fn surf_fields_map(m: &Map<String, Value>) -> lensbench_core::Result<Vec<(St
         out.push((k.clone(), val));
     }
     Ok(out)
+}
+
+/// 今の半直径が semi の面に当てる値の組。浮動開口の半径の省略は面の半直径（一緒に書いた値、無ければ今の値）
+fn fields_on(
+    m: &Map<String, Value>,
+    semi: f64,
+) -> lensbench_core::Result<Vec<(String, SurfValue)>> {
+    let mut m = m.clone();
+    let semi = m.get("semi").and_then(json_num).unwrap_or(semi);
+    if let Some(Value::Object(a)) = m.get_mut("aperture") {
+        let floating = (a.get("type").and_then(Value::as_str))
+            .is_some_and(|t| t.eq_ignore_ascii_case("floating"));
+        if floating && !a.contains_key("semi") {
+            a.insert("semi".into(), Value::from(semi));
+        }
+    }
+    surf_fields_map(&m)
 }
 
 /// 面の値を JSON に（inf は {"$f": "inf"}）
@@ -405,8 +424,10 @@ fn coerce(v: Value, tmpl: Option<&Value>, key: &str, in_phase: bool) -> Value {
             let int = match tmpl {
                 Some(Value::Number(t)) => !t.is_f64(),
                 _ => {
-                    matches!(key, "nx" | "ny" | "cap" | "cb_order" | "opd_mode" | "mode")
-                        || (key == "order" && !in_phase)
+                    matches!(
+                        key,
+                        "nx" | "ny" | "cap" | "cb_order" | "opd_mode" | "mode" | "arms"
+                    ) || (key == "order" && !in_phase)
                 }
             };
             if int {
@@ -762,8 +783,9 @@ fn apply_one(t: &mut System, op: &EditOp, notes: &mut Vec<String>) -> lensbench_
     let name = name.as_str();
     match op {
         O::InsertSurface { at, surface } => {
-            let f = surf_fields_map(surface)?;
-            t.insert_surface(*at, Surface::default()).map_err(e)?;
+            let d = Surface::default();
+            let f = fields_on(surface, d.semi)?;
+            t.insert_surface(*at, d).map_err(e)?;
             t.set_surface_fields(*at, &f).map_err(e)?;
         }
         O::DeleteSurface { surface } => {
@@ -772,7 +794,7 @@ fn apply_one(t: &mut System, op: &EditOp, notes: &mut Vec<String>) -> lensbench_
         }
         O::SetSurface { surface, fields } => {
             let j = surf(t, surface, name)?;
-            let f = surf_fields_map(fields)?;
+            let f = fields_on(fields, t.surfaces[j].semi)?;
             t.set_surface_fields(j, &f).map_err(e)?;
         }
         O::SetSurfaceType { surface, typ } => {
