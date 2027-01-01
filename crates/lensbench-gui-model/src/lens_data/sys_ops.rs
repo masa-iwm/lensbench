@@ -281,12 +281,14 @@ impl<'a> SysOps<'a> {
         de::face_count_ops(self.doc, self.gui.state.as_deref(), id, pos, remove)
     }
 
-    /// 面の並びを面 j の後の空気で 2 つに分ける
+    /// 面の並び・取り込んだ .zmx を面 j の後の空気で 2 つに分ける。取り込みの分は、当てる前に
+    /// [`lensbench_project::doc_ops::measured`] でファイルの面の番号を入れる
     pub fn split(&self, j: usize) -> Result<Vec<DocOp>, String> {
         let (k, after) = face_of(self.rows, self.spans, j).ok_or_else(outside)?;
         let id = self.id(k).ok_or_else(outside)?;
-        if self.view.kind(k) != ElemKind::Surfaces {
-            return Err(tr("Only a surface list can be split").into());
+        let import = self.view.kind(k) == ElemKind::ZmxRange;
+        if !import && self.view.kind(k) != ElemKind::Surfaces {
+            return Err(tr("Only a surface list or an imported .zmx can be split").into());
         }
         if self.gui.is_locked(id) || self.gui.place_locked(id) {
             return Err(locked());
@@ -297,9 +299,12 @@ impl<'a> SysOps<'a> {
             to: de::find_block(&self.doc.blocks, id)
                 .map(|b| lensbench_docedit::fig_edit::new_id(self.doc, b))
                 .unwrap_or_default(),
+            file: None,
         }];
-        lensbench_project::doc_ops::apply(self.doc, &ops)
-            .map_err(|e| lensbench_core::i18n::tr(&e).to_string())?;
+        if !import {
+            lensbench_project::doc_ops::apply(self.doc, &ops)
+                .map_err(|e| lensbench_core::i18n::tr(&e).to_string())?;
+        }
         Ok(ops)
     }
 

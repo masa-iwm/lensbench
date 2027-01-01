@@ -775,7 +775,7 @@ class System:
     def footprint(self, surface: int | str | None = None, field: int | None = None, wave: int | None = None, rays: int = 21, no_vignetting_factors: bool = False, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Footprint diagram: where the beam of each field and wavelength crosses a surface, against its aperture
 
-        Footprint diagram (OpticStudio's Footprint Diagram): the local intersections on a surface of a grid of pupil rays for each field and wavelength, with the outline of the surface aperture, the largest radius and its fraction of the semi-diameter, the fraction of rays that reach the image unvignetted and the fraction clipped at this surface. Rays clipped before the surface are not drawn. The vignetting factors of the fields are used unless no_vignetting_factors
+        Footprint diagram (OpticStudio's Footprint Diagram): the local intersections on a surface of a grid of pupil rays for each field and wavelength, with the outline of the surface aperture, the largest radius and its fraction of the semi-diameter (null where no semi-diameter is set or it is automatic), the fraction of rays that reach the image unvignetted and the fraction clipped at this surface. Rays clipped before the surface are not drawn. The vignetting factors of the fields are used unless no_vignetting_factors
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             surface: Surface (number or name; the stop surface if omitted)

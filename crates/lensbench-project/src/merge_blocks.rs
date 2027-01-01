@@ -1,5 +1,5 @@
 //! 続いたブロックを 1 つの面の並び（`surfaces`）にまとめる・1 つの面の並びを途中の空気で 2 つに分ける文書の操作。
-//! 系の面の並びは変えず、面・間隔を指す所（変数・公差・解析の設定・状態・機構部品など）は同じ面に付いて行かせる。
+//! 取り込んだ .zmx も同じように 2 つの取り込みに分ける。系の面の並びは変えず、面・間隔を指す所（変数・公差・解析の設定・状態・機構部品など）は同じ面に付いて行かせる。
 //! 直せない物（偏心・チルト、カタログの品、要素をまるごと指す設定など）があれば、理由を出して断る
 
 use std::cell::RefCell;
@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
+use crate::doc_ops::{DocOp, FileCut};
 use crate::refs::arr_mut;
-use crate::{Block, FaceMods, LensSource, Place, Semi, SurfSpec, SurfaceEdit};
+use crate::{Block, FaceMods, LensSource, Place, Project, Semi, SurfSpec, SurfaceEdit};
 
 type Res<T> = Result<T, String>;
 
@@ -554,6 +555,80 @@ fn take_gap(b: &mut Value, i: usize) -> Map<String, Value> {
 /// 面の欄のうち、面の後の間隔のもの（空気のブロックの項目と同じ名前）
 const GAP: [&str; 2] = ["t", "medium"];
 
+/// 前から cut 個を block に、残りを to に分けた n 個の番号の移り方
+fn two(block: &str, to: &str, cut: usize, n: usize) -> Vec<(String, usize)> {
+    (0..n)
+        .map(|k| match k.checked_sub(cut) {
+            Some(j) => (to.to_string(), j),
+            None => (block.to_string(), k),
+        })
+        .collect()
+}
+
+/// ブロック（か状態の変える値）x の、自分の面の番号を持つ設定を、面 at.0・座標ブレーク at.1 の前と後ろに分ける
+fn cut(x: &Value, at: (usize, usize)) -> (Value, Value) {
+    let (mut a, mut b) = (x.clone(), x.clone());
+    for (o, second) in [(&mut a, false), (&mut b, true)] {
+        let Some(o) = o.as_object_mut() else { continue };
+        let side = |i: usize, cut: usize| match (second, i.checked_sub(cut)) {
+            (true, Some(j)) => Some(j),
+            (false, None) => Some(i),
+            _ => None,
+        };
+        if let Some(Value::Array(es)) = o.get_mut("surface_edits") {
+            es.retain_mut(|e| {
+                let (k, c) = match e.get("surface").is_some() {
+                    true => ("surface", at.0),
+                    false => ("coordinate_break", at.1),
+                };
+                let j = e[k].as_u64().and_then(|i| side(i as usize, c));
+                j.map(|j| e[k] = Value::from(j)).is_some()
+            });
+        }
+        if let Some(Value::Array(os)) = o.get_mut("surface_ops") {
+            os.retain_mut(|e| {
+                let k = if e.get("dst").is_some() {
+                    "dst"
+                } else {
+                    "surface"
+                };
+                let j = e[k].as_u64().and_then(|i| side(i as usize, at.0));
+                j.map(|j| e[k] = Value::from(j)).is_some()
+            });
+        }
+        if let Some(s) = o.get("stop").and_then(Value::as_u64) {
+            match side(s as usize, at.0) {
+                Some(j) => o.insert("stop".into(), Value::from(j)),
+                None => o.remove("stop"),
+            };
+        }
+    }
+    (a, b)
+}
+
+/// 状態の変える値 x を [`cut`] で分ける。絞りをもう一方へ移した状態では、基本の絞り stop を外す
+fn cut_state(x: &Value, at: (usize, usize), stop: Option<usize>) -> (Value, Value) {
+    let (mut a, mut b) = cut(x, at);
+    if x["stop"].is_u64() {
+        let base = stop.map(|s| s >= at.0);
+        for (y, second) in [(&mut a, false), (&mut b, true)] {
+            if y.get("stop").is_none() && base == Some(second) {
+                y["stop"] = Value::Null;
+            }
+        }
+    }
+    (a, b)
+}
+
+/// 空になった面の上書き・操作の並びを消す
+fn drop_empty(x: &mut Value) {
+    for k in ["surface_edits", "surface_ops"] {
+        if x[k].as_array().is_some_and(Vec::is_empty) {
+            x.as_object_mut().map(|o| o.remove(k));
+        }
+    }
+}
+
 /// 面の並び block を、面 after（座標ブレークを除く番号）の後の空気で 2 つに分け、後ろの分を id to のブロックにする。間は
 /// 空気のブロックになり、その厚みを指す所（変数・状態の値など）は空気に付いて行く
 pub(crate) fn split(v: &mut Value, block: &str, after: usize, to: &str) -> Res<()> {
@@ -594,16 +669,8 @@ pub(crate) fn split(v: &mut Value, block: &str, after: usize, to: &str) -> Res<(
     let at = (after + 1, cb);
 
     let mut mv = Moves::default();
-    let two = |cut: usize, n: usize| -> Vec<(String, usize)> {
-        (0..n)
-            .map(|k| match k.checked_sub(cut) {
-                Some(j) => (to.to_string(), j),
-                None => (block.to_string(), k),
-            })
-            .collect()
-    };
-    mv.faces.insert(block.into(), two(at.0, n));
-    mv.cbs.insert(block.into(), two(at.1, ncb));
+    mv.faces.insert(block.into(), two(block, to, at.0, n));
+    mv.cbs.insert(block.into(), two(block, to, at.1, ncb));
     mv.views.insert(block.into(), vec![block.into(), to.into()]);
     mv.whole.insert(block.into());
     let mut taken = crate::refs::ids(v);
@@ -616,48 +683,8 @@ pub(crate) fn split(v: &mut Value, block: &str, after: usize, to: &str) -> Res<(
         );
     }
 
-    // 自分の面の番号を持つ設定を 2 つに分ける
-    let cut = |x: &Value| -> (Value, Value) {
-        let (mut a, mut b) = (x.clone(), x.clone());
-        for (o, second) in [(&mut a, false), (&mut b, true)] {
-            let Some(o) = o.as_object_mut() else { continue };
-            let side = |i: usize, cut: usize| match (second, i.checked_sub(cut)) {
-                (true, Some(j)) => Some(j),
-                (false, None) => Some(i),
-                _ => None,
-            };
-            if let Some(Value::Array(es)) = o.get_mut("surface_edits") {
-                es.retain_mut(|e| {
-                    let (k, c) = match e.get("surface").is_some() {
-                        true => ("surface", at.0),
-                        false => ("coordinate_break", at.1),
-                    };
-                    let j = e[k].as_u64().and_then(|i| side(i as usize, c));
-                    j.map(|j| e[k] = Value::from(j)).is_some()
-                });
-            }
-            if let Some(Value::Array(os)) = o.get_mut("surface_ops") {
-                os.retain_mut(|e| {
-                    let k = if e.get("dst").is_some() {
-                        "dst"
-                    } else {
-                        "surface"
-                    };
-                    let j = e[k].as_u64().and_then(|i| side(i as usize, at.0));
-                    j.map(|j| e[k] = Value::from(j)).is_some()
-                });
-            }
-            if let Some(s) = o.get("stop").and_then(Value::as_u64) {
-                match side(s as usize, at.0) {
-                    Some(j) => o.insert("stop".into(), Value::from(j)),
-                    None => o.remove("stop"),
-                };
-            }
-        }
-        (a, b)
-    };
     let (list, i) = crate::doc_ops::find_list(v, block).ok_or(format!("no block {block}"))?;
-    let (mut a, mut b) = cut(&list[i]);
+    let (mut a, mut b) = cut(&list[i], at);
     // 間の厚み・媒質: 面の行の値と、基本の上書きを当てた値
     let mut line = Map::new();
     if let Some(q) = a["surfaces"][row].as_object_mut() {
@@ -680,17 +707,7 @@ pub(crate) fn split(v: &mut Value, block: &str, after: usize, to: &str) -> Res<(
                 return Err(format!("state {state} changes {k} of {block}"));
             }
         }
-        let had_stop = x["stop"].is_u64();
-        let (mut a, mut b) = cut(&x);
-        // 絞りをもう一方へ移した状態では、基本の絞りを外す
-        if had_stop {
-            let base = faces.stop.map(|s| s >= at.0);
-            for (y, second) in [(&mut a, false), (&mut b, true)] {
-                if y.get("stop").is_none() && base == Some(second) {
-                    y["stop"] = Value::Null;
-                }
-            }
-        }
+        let (mut a, b) = cut_state(&x, at, faces.stop);
         // 状態の上書きの並びは基本の並びを丸ごと替えるので、書いていない欄は行の値に戻る
         let mut change = Map::new();
         if a["surface_edits"].is_array() {
@@ -712,11 +729,7 @@ pub(crate) fn split(v: &mut Value, block: &str, after: usize, to: &str) -> Res<(
         if let Some(Value::Array(q)) = x.get_mut("surfaces") {
             *q = q[r].to_vec();
         }
-        for k in ["surface_edits", "surface_ops"] {
-            if x[k].as_array().is_some_and(Vec::is_empty) {
-                x.as_object_mut().map(|o| o.remove(k));
-            }
-        }
+        drop_empty(x);
     }
     b["id"] = Value::from(to);
     air.insert("type".into(), Value::from("air"));
@@ -727,6 +740,241 @@ pub(crate) fn split(v: &mut Value, block: &str, after: usize, to: &str) -> Res<(
     now.remove(air_index(v, block)?);
     rename_airs(&mut mv, &names, &now);
     follow(v, &mv)
+}
+
+/// 取り込んだ .zmx（`source.file`）block を、面 after の後の空気で 2 つの取り込みに分け、後ろの分を id to のブロックにする。
+/// 文書の操作はファイルを読まないので、ファイルの中の場所 file は呼ぶ側が渡す（[`crate::doc_ops::measured`]）。間の空気は
+/// .zmx の面の厚さなので、前の取り込みの最後の面に付いたまま
+pub(crate) fn split_import(
+    v: &mut Value,
+    block: &str,
+    after: usize,
+    to: &str,
+    file: Option<&FileCut>,
+) -> Res<()> {
+    if to.is_empty() || crate::refs::ids(v).contains(to) {
+        return Err(format!("block id {to} is already used"));
+    }
+    let names = air_names(v)?;
+    let (list, i) = crate::doc_ops::find_list(v, block).ok_or(format!("no block {block}"))?;
+    let was: Block = serde_json::from_value(list[i].clone()).map_err(|e| e.to_string())?;
+    let (f, stop) = splittable(&was)?;
+    let file = file.ok_or("the surface numbers of the imported file are not given")?;
+    let at = (after + 1, file.coordinate_breaks[0]);
+
+    let mut mv = Moves::default();
+    let n = (
+        at.0 + file.faces_after,
+        file.coordinate_breaks.iter().sum::<usize>(),
+    );
+    mv.faces.insert(block.into(), two(block, to, at.0, n.0));
+    mv.cbs.insert(block.into(), two(block, to, at.1, n.1));
+    mv.views.insert(block.into(), vec![block.into(), to.into()]);
+    mv.whole.insert(block.into());
+
+    let source = |x: &mut Value, second: bool| {
+        let (k, j) = match second {
+            true => ("from", file.surface + 1),
+            false => ("to", file.surface),
+        };
+        x["source"]["file"][k] = Value::from(j);
+    };
+    let (mut a, mut b) = cut(&list[i], at);
+    for st in arr_mut(v, "states") {
+        let state = st["name"].as_str().unwrap_or_default().to_string();
+        let Some(set) = st.get_mut("set").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        let Some(x) = set.remove(block) else { continue };
+        for k in x.as_object().into_iter().flatten().map(|(k, _)| k) {
+            let ok = match k.as_str() {
+                "on" | "off" | "stop" | "surface_edits" | "surface_ops" => true,
+                // マルチコンフィグの番号だけを変える状態は、同じ面の範囲を分ける
+                "source" => {
+                    let y = x[k].get("file").cloned().unwrap_or_default();
+                    let y = serde_json::from_value::<crate::ImportFile>(y);
+                    y.is_ok_and(|y| (&y.path, y.from, y.to) == (&f.path, f.from, f.to))
+                }
+                _ => false,
+            };
+            if !ok {
+                return Err(format!("state {state} changes {k} of {block}"));
+            }
+        }
+        let (mut a, mut b) = cut_state(&x, at, stop);
+        for (name, y, second) in [(block, &mut a, false), (to, &mut b, true)] {
+            if y.get("source").is_some() {
+                source(y, second);
+            }
+            if y.as_object().is_some_and(|o| !o.is_empty()) {
+                set.insert(name.to_string(), y.take());
+            }
+        }
+    }
+    for (x, second) in [(&mut a, false), (&mut b, true)] {
+        source(x, second);
+        drop_empty(x);
+    }
+    b["id"] = Value::from(to);
+    let (list, i) = crate::doc_ops::find_list(v, block).ok_or(format!("no block {block}"))?;
+    list.splice(i..=i, [a, b]);
+    rename_airs(&mut mv, &names, &air_names(v)?);
+    follow(v, &mv)
+}
+
+/// 分けられる取り込みの、ファイルと絞りの面
+fn splittable(b: &Block) -> Res<(&crate::ImportFile, Option<usize>)> {
+    let Block::Import {
+        id,
+        source: crate::ImportSource::File(f),
+        groups,
+        place,
+        faces,
+        ..
+    } = b
+    else {
+        return Err(format!(
+            "{} is a {} (only a surface list or an imported .zmx can be split)",
+            b.id(),
+            b.type_name()
+        ));
+    };
+    // プロジェクトの取り込みは、中のブロックを道（`T/L2`）で指す所がどちらに付くか文書から決まらない
+    if std::path::Path::new(&f.path)
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("json"))
+    {
+        return Err(format!(
+            "{id} imports a .json file (only an imported .zmx can be split)"
+        ));
+    }
+    if !groups.is_empty() {
+        return Err(format!("{id} has groups"));
+    }
+    if place.moved() {
+        return Err(format!("{id} is decentered or tilted"));
+    }
+    Ok((f, faces.stop))
+}
+
+/// ブロック block を面 after の後の空気で分ける操作（[`DocOp::SplitBlock`]）。取り込んだ .zmx ならファイルを読み、
+/// 分ける場所を入れる。分けた文書の系の面が、基本とどの状態でも変わらないことも確かめる
+pub(crate) fn split_block_op(
+    p: &Project,
+    env: &crate::Env,
+    block: &str,
+    after: usize,
+    to: &str,
+) -> lensbench_core::Result<DocOp> {
+    let refuse = |e: String| format!("{block} can't be split: {e}");
+    let b =
+        crate::doc_ops::find_block(&p.blocks, block).ok_or_else(|| format!("no block {block}"))?;
+    let mut op = DocOp::SplitBlock {
+        block: block.to_string(),
+        after,
+        to: to.to_string(),
+        file: None,
+    };
+    if !matches!(b, Block::Import { .. }) {
+        return Ok(op);
+    }
+    let (f, _) = splittable(b).map_err(refuse)?;
+    if let DocOp::SplitBlock { file, .. } = &mut op {
+        *file = Some(file_cut(f, env, block, after)?);
+    }
+    let q = crate::doc_ops::apply(p, std::slice::from_ref(&op))?;
+    let states = p.states.iter().map(|s| Some(s.name.as_str()));
+    for state in std::iter::once(None).chain(states) {
+        let o = crate::ExpandOpts {
+            state,
+            ..crate::ExpandOpts::default()
+        };
+        // 前から組めない状態は比べない
+        let Ok(was) = crate::expand(p, env, &o) else {
+            continue;
+        };
+        let now = crate::expand(&q, env, &o).map_err(|e| refuse(e.to_string()))?;
+        if let Some(j) = first_change(&was.system, &now.system) {
+            let why =
+                format!("the two parts would not build the same system (surface {j} changes)");
+            return Err(refuse(why).into());
+        }
+    }
+    Ok(op)
+}
+
+/// 取り込み block のファイル f を、面 after の後で分ける場所
+fn file_cut(
+    f: &crate::ImportFile,
+    env: &crate::Env,
+    block: &str,
+    after: usize,
+) -> lensbench_core::Result<FileCut> {
+    let opt = lensbench_formats::zmx::LoadOptions {
+        cfg: f.config,
+        catalog_dirs: env.glass_dirs.clone(),
+        ..Default::default()
+    };
+    let s = lensbench_formats::zmx::load_with(&env.base.join(&f.path), &opt)
+        .map_err(|e| e.at(&f.path))?;
+    let (a, z) = (
+        f.from.unwrap_or(1),
+        f.to.unwrap_or(usize::MAX).min(s.image() - 1),
+    );
+    let cb = |j: &usize| s.surfaces[*j].is_coord_break();
+    let faces: Vec<usize> = (a..=z).filter(|j| !cb(j)).collect();
+    let refuse = |e: String| format!("{block} can't be split: {e}");
+    let surface = (faces.get(after).copied())
+        .filter(|_| after + 1 < faces.len())
+        .ok_or_else(|| refuse(format!("{block} has no surface after surface {after}")))?;
+    // 1 つの玉・貼り合わせの途中は分けられない
+    let inside = |e: &lensbench_core::elements::Element| {
+        e.from <= surface && surface + 1 < e.from + e.surfaces.len()
+    };
+    if lensbench_core::elements::split_any(&s).iter().any(inside) {
+        let why = format!("there is glass after surface {after} of {block}");
+        return Err(refuse(why).into());
+    }
+    // ミラーの後のファイルの厚さ・曲率は符号が逆で、取り込みは光の進む向きで始まるとみて置くので、同じ面にならない
+    let mirrors = (a..=surface).filter(|&j| s.surfaces[j].is_mirror());
+    if mirrors.count() % 2 == 1 {
+        let why = format!(
+            "light runs backwards after surface {after} of {block} (a mirror comes before it)"
+        );
+        return Err(refuse(why).into());
+    }
+    Ok(FileCut {
+        surface,
+        faces_after: faces.len() - after - 1,
+        coordinate_breaks: [
+            (a..=surface).filter(cb).count(),
+            (surface + 1..=z).filter(cb).count(),
+        ],
+    })
+}
+
+/// 系 b の面のうち、系 a と違う最初の面。つながり（ピックアップ・ソルブ・座標の戻り）が値になった分は最後の桁が変わりうるので、
+/// 厚さ・曲率・円錐係数・半直径・座標ブレークは 1e-9 まで、ほかの欄（係数・開口・膜など）はそのまま比べる
+fn first_change(a: &lensbench_core::System, b: &lensbench_core::System) -> Option<usize> {
+    let near = |x: f64, y: f64| x == y || (x - y).abs() <= 1e-9 * (1.0 + x.abs());
+    let (x, y) = (&a.surfaces, &b.surfaces);
+    (0..x.len().max(y.len())).find(|&j| {
+        let (Some(p), Some(q)) = (x.get(j), y.get(j)) else {
+            return true;
+        };
+        let close = near(p.t, q.t) && near(p.c, q.c) && near(p.k, q.k) && near(p.semi, q.semi);
+        if p.is_coord_break() && q.is_coord_break() {
+            return !(close && p.cb().iter().zip(q.cb()).all(|(x, y)| near(*x, y)));
+        }
+        let (mut p, mut q) = (p.clone(), q.clone());
+        for d in [&mut p, &mut q] {
+            (d.t, d.c, d.k, d.semi, d.coord_return) = (0.0, 0.0, 0.0, 0.0, None);
+            if let lensbench_core::surface::Aperture::Floating { semi } = &mut d.ap {
+                *semi = 0.0;
+            }
+        }
+        !close || format!("{p:?}") != format!("{q:?}")
+    })
 }
 
 impl Moves {

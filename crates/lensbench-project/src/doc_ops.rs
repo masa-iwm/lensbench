@@ -16,6 +16,41 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+/// 取り込んだ .zmx を 2 つに分ける場所（ファイルの面の番号。[`DocOp::SplitBlock`]）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FileCut {
+    /// 前の取り込みの最後の面の、ファイルの面の番号
+    pub surface: usize,
+    /// 後ろの取り込みに入る面の数（座標ブレークを除く）
+    pub faces_after: usize,
+    /// 前と後ろの取り込みに入る座標ブレークの数
+    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    pub coordinate_breaks: [usize; 2],
+}
+
+/// 系やファイルを読まないと当てられない操作に、読んだ値を入れる（群の反転の `sizes`、取り込みの分割の `file`）。もう
+/// 入っているもの・ほかの操作はそのまま。[`needs_measure`] が false なら env は使わない
+pub fn measured(p: &Project, env: &crate::Env, op: DocOp) -> lensbench_core::Result<DocOp> {
+    match &op {
+        o if !needs_measure(o) => Ok(op),
+        DocOp::ReverseGroup { group, .. } => crate::reverse_group_op(p, env, group),
+        DocOp::SplitBlock {
+            block, after, to, ..
+        } => crate::merge_blocks::split_block_op(p, env, block, *after, to),
+        _ => Ok(op),
+    }
+}
+
+/// [`measured`] で値を入れる操作か
+pub fn needs_measure(op: &DocOp) -> bool {
+    match op {
+        DocOp::ReverseGroup { sizes, .. } => sizes.is_empty(),
+        DocOp::SplitBlock { file, .. } => file.is_none(),
+        _ => false,
+    }
+}
+
 /// 文書の操作 1 つ
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -132,14 +167,20 @@ pub enum DocOp {
     },
     /// 面の並び（`surfaces`）`block` を、面 `after`（座標ブレークを除いて 0 から）の後の空気で 2 つの面の並びに分ける。後ろの
     /// 分の id は `to`。間は id のある空気のブロックになり、その厚さを指す所は空気に、面を指す所は同じ面に付いて行く。
-    /// `after` の後がガラスのとき、偏心・チルトのある並びは誤り
+    /// `after` の後がガラスのとき、偏心・チルトのある並びは誤り。取り込んだ .zmx（`import` の `source.file`）なら、ファイルの面の
+    /// 範囲（`from`・`to`）を分けた 2 つの取り込みにする。間の空気は .zmx の面の厚さなので、前の取り込みの最後の面に付いた
+    /// まま。分けた所をまたぐピックアップ・ソルブ・座標の戻りは値になり、システムの注意に出る。玉の群 `groups`・偏心・
+    /// チルトのある取り込みと、プロジェクト・システムの .json の取り込みは誤り
     SplitBlock {
-        /// 分ける面の並びのブロックの id
+        /// 分ける面の並び・取り込みのブロックの id
         block: String,
         /// この面の後で分ける
         after: usize,
         /// 後ろの分の id
         to: String,
+        /// 取り込んだ .zmx を分けるときの、ファイルの中の場所（ファイルを読むと分かる）
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<FileCut>,
     },
     /// 群 `group` を同じ場所で前後に裏返す（y 軸のまわりに 180°）: 中のブロックの順を逆にして、レンズ・品の `reversed`、
     /// 偏心・傾き、面の上書きを裏返した値に書き直し、中の面・値を指す所（状態・ピックアップ・範囲・設計の変数・`turn` など）も
@@ -973,9 +1014,18 @@ fn one(v: &mut Value, op: &DocOp) -> Result<(), String> {
             crate::merge_blocks::merge(v, first, last)
                 .map_err(|e| format!("{first} to {last} can't be merged: {e}"))?;
         }
-        DocOp::SplitBlock { block, after, to } => {
-            crate::merge_blocks::split(v, block, *after, to)
-                .map_err(|e| format!("{block} can't be split: {e}"))?;
+        DocOp::SplitBlock {
+            block,
+            after,
+            to,
+            file,
+        } => {
+            let import = find_list(v, block).is_some_and(|(l, i)| l[i]["type"] == "import");
+            let done = match import {
+                true => crate::merge_blocks::split_import(v, block, *after, to, file.as_ref()),
+                false => crate::merge_blocks::split(v, block, *after, to),
+            };
+            done.map_err(|e| format!("{block} can't be split: {e}"))?;
         }
         DocOp::AddState { state, from, after } => {
             with_states(v, None, |v| states::add(v, state, from, after))?

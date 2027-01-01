@@ -3430,7 +3430,7 @@ Ignore the vignetting factors of the fields (only the surface apertures clip the
 Replace the vignetting factors with floating apertures at the current semi-diameters (OpticStudio's default Remove Vignetting Factors)	ケラレ係数を今のクリア半径の浮動開口に置き換える（OpticStudio のデフォルトの Remove Vignetting Factors）
 Replace the vignetting factors with floating apertures at the current semi-diameters (OpticStudio's default Remove Vignetting Factors); off ignores the vignetting factors and keeps the surface apertures as they are	ケラレ係数を今のクリア半径の浮動開口に置き換える（OpticStudio のデフォルトの Remove Vignetting Factors）。切るとケラレ係数を使わず、面の開口はそのまま
 Footprint diagram: where the beam of each field and wavelength crosses a surface, against its aperture	フットプリント図: 各視野・波長の光束が面を通る範囲と面の開口
-Footprint diagram (OpticStudio's Footprint Diagram): the local intersections on a surface of a grid of pupil rays for each field and wavelength, with the outline of the surface aperture, the largest radius and its fraction of the semi-diameter, the fraction of rays that reach the image unvignetted and the fraction clipped at this surface. Rays clipped before the surface are not drawn. The vignetting factors of the fields are used unless no_vignetting_factors	フットプリント図（OpticStudio の Footprint Diagram）: 視野・波長ごとの瞳のグリッドの光線の面のローカル座標の交点と、面の開口の輪郭、最大の半径とそのクリア半径に対する割合、像面までケラレずに届く光線の割合、この面でケラレる光線の割合。面より前でケラレた光線は描かない。no_vignetting_factors でなければ視野のケラレ係数を使う
+Footprint diagram (OpticStudio's Footprint Diagram): the local intersections on a surface of a grid of pupil rays for each field and wavelength, with the outline of the surface aperture, the largest radius and its fraction of the semi-diameter (null where no semi-diameter is set or it is automatic), the fraction of rays that reach the image unvignetted and the fraction clipped at this surface. Rays clipped before the surface are not drawn. The vignetting factors of the fields are used unless no_vignetting_factors	フットプリント図（OpticStudio の Footprint Diagram）: 視野・波長ごとの瞳のグリッドの光線の面のローカル座標の交点と、面の開口の輪郭、最大の半径とそのクリア半径に対する割合（クリア半径を決めていない面と自動の面では null）、像面までケラレずに届く光線の割合、この面でケラレる光線の割合。面より前でケラレた光線は描かない。no_vignetting_factors でなければ視野のケラレ係数を使う
 Number of points on the rim of the beam (even, 8 or more)	光束の縁の点の数（偶数、8 以上）
 Include the coating transmission and Fresnel losses (the system input polarization, unpolarized by default, and coatings; the pupil-averaged transmission relative to the axis)	コーティングの透過とフレネル損失を入れる（システムの入射偏光（デフォルトは偏光なし）とコーティング。瞳で平均した透過率の軸上との比）
 Relative illumination versus field (image irradiance relative to the axis) and effective F-number	視野に対する相対照度（軸上に対する像面照度）と実効 F 値
@@ -4320,6 +4320,7 @@ Pupil coordinate	瞳の座標
 Real chief rays	実主光線
 Sagittal x	サジタル x
 Sagittal y	サジタル y
+Surface {} · no semi-diameter set · largest beam radius {} {}	面 {} · クリア半径の指定なし · 光束の最大半径 {} {}
 Surface {} · semi-diameter {} {} · largest beam radius {} {} ({} % of the semi-diameter)	面 {} · クリア半径 {} {} · 光束の最大半径 {} {}（クリア半径の {} %）
 Semi-diameter (does not clip)	クリア半径（光線は切らない）
 Nothing clips at the semi-diameter of this surface, so rays outside it also pass	この面はクリア半径では光線を切らないので、その外の光線も通ります
@@ -4792,6 +4793,12 @@ a beam turns back in {}	光束が {} の中で折り返しています
 state {state} changes {k} of {x}, which a surface list can't have	状態 {state} が {x} の {k} を変えていますが、面の並びには書けません
 block id {to} is already used	ブロックの id {to} はもう使われています
 {block} is a {} (only a surface list can be split)	{block} は {} です（分割できるのは面の並びだけです）
+{} is a {} (only a surface list or an imported .zmx can be split)	{} は {} です（分割できるのは面の並びとインポートした .zmx だけです）
+{id} imports a .json file (only an imported .zmx can be split)	{id} は .json のインポートです（分割できるのはインポートした .zmx だけです）
+light runs backwards after surface {after} of {block} (a mirror comes before it)	{block} の面 {after} の後は、ミラーで光が逆向きに進んでいます
+{id} has groups	{id} には群があります
+the surface numbers of the imported file are not given	インポートしたファイルの面の番号がありません
+the two parts would not build the same system (surface {j} changes)	分割した 2 つは同じシステムになりません（面 {j} が変わります）
 {block} is decentered or tilted	{block} は偏心かチルトしています
 {block} has no surface after surface {after}	{block} の面 {after} の後に面がありません
 there is glass after surface {after} of {block}	{block} の面 {after} の後はガラスです

@@ -63,7 +63,7 @@ pub struct FootprintRow {
     /// 面の頂点からの交点の距離の最大
     #[serde(deserialize_with = "crate::nan::f")]
     pub max_radius: f64,
-    /// max_radius の、面の半直径に対する割合（半直径が 0 なら null）
+    /// max_radius の、面の半直径に対する割合（半直径を決めていなければ null）
     #[serde(deserialize_with = "crate::nan::f")]
     pub fill: f64,
     /// 像面までけられずに通った光線の割合
@@ -80,7 +80,7 @@ pub struct FootprintOut {
     /// 面の番号
     pub surface: usize,
     pub unit: String,
-    /// 面の半直径
+    /// 面の半直径（決めていない・自動の面は null。光束の大きさは max_radius）
     #[serde(deserialize_with = "crate::nan::f")]
     pub semi: f64,
     /// 外の光線を切る縁のある開口か（false なら aperture の最初の輪郭は半直径の円で、光線を切らない）
@@ -106,7 +106,7 @@ impl Analysis for Footprint {
         Meta {
             name: "footprint",
             about: "Footprint diagram: where the beam of each field and wavelength crosses a surface, against its aperture",
-            help: "Footprint diagram (OpticStudio's Footprint Diagram): the local intersections on a surface of a grid of pupil rays for each field and wavelength, with the outline of the surface aperture, the largest radius and its fraction of the semi-diameter, the fraction of rays that reach the image unvignetted and the fraction clipped at this surface. Rays clipped before the surface are not drawn. The vignetting factors of the fields are used unless no_vignetting_factors",
+            help: "Footprint diagram (OpticStudio's Footprint Diagram): the local intersections on a surface of a grid of pupil rays for each field and wavelength, with the outline of the surface aperture, the largest radius and its fraction of the semi-diameter (null where no semi-diameter is set or it is automatic), the fraction of rays that reach the image unvignetted and the fraction clipped at this surface. Rays clipped before the surface are not drawn. The vignetting factors of the fields are used unless no_vignetting_factors",
         }
     }
     fn memory(&self, cx: &Cx<'_>, p: &FootprintParams) -> Vec<Load> {
@@ -131,8 +131,8 @@ impl Analysis for Footprint {
             Some(w) => vec![w],
             None => (0..s.wavelengths.len()).collect(),
         };
-        let semi = s.surfaces[j].semi.abs();
-        let frac = |r: f64| if semi > 0.0 { r / semi } else { f64::NAN };
+        let semi = footprint::set_semi(s, j).unwrap_or(f64::NAN);
+        let frac = |r: f64| r / semi;
         let mut rows = Vec::new();
         let mut warnings = Vec::new();
         for i in fields(s, p.field)? {
@@ -191,7 +191,7 @@ impl Analysis for Footprint {
             unit: "mm".into(),
             semi,
             rim: footprint::has_rim(s, j),
-            aperture: footprint::aperture_outline(s, j),
+            aperture: footprint::aperture_outline(s, j, max_radius),
             rows,
             max_radius,
             fill: frac(max_radius),

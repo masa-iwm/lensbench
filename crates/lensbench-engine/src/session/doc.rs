@@ -102,12 +102,12 @@ pub(super) fn doc_edit(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     Ok(out)
 }
 
-/// 文書 cur に操作を順に当てる。群の反転は、面の数・長さ（`sizes`）が無ければ系を組んで測る
+/// 文書 cur に操作を順に当てる。群の反転・取り込みの分割で、面の数など（`sizes`・`file`）が
+/// 無ければ、系を組む・ファイルを読んで入れる
 fn apply_ops(cur: &Project, spec: &LoadSpec, ops: Vec<DocOp>) -> Result<Project, RpcErr> {
-    let bare = |o: &DocOp| matches!(o, DocOp::ReverseGroup { sizes, .. } if sizes.is_empty());
     let apply =
         |p: &Project, ops: &[DocOp]| lensbench_project::doc_ops::apply(p, ops).map_err(RpcErr::app);
-    if !ops.iter().any(bare) {
+    if !ops.iter().any(lensbench_project::doc_ops::needs_measure) {
         return apply(cur, &ops);
     }
     let look = lensbench_project::Registered::load(&spec.lens_catalog)?;
@@ -119,13 +119,8 @@ fn apply_ops(cur: &Project, spec: &LoadSpec, ops: Vec<DocOp>) -> Result<Project,
     };
     let mut p = cur.clone();
     for o in ops {
-        let o = match o {
-            DocOp::ReverseGroup { group, sizes } if sizes.is_empty() => {
-                lensbench_project::reverse_group_op(&p, &env, &group)
-                    .map_err(|e| RpcErr::app(e.to_string()))?
-            }
-            o => o,
-        };
+        let o = lensbench_project::doc_ops::measured(&p, &env, o)
+            .map_err(|e| RpcErr::app(e.to_string()))?;
         p = apply(&p, &[o])?;
     }
     Ok(p)

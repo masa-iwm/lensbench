@@ -1417,3 +1417,38 @@ fn flow_elements_are_merged_and_split() {
     d.undo();
     assert!(*d.app().c.d.doc.truth_ref() == start);
 }
+
+/// インポートした .zmx の要素を、面の表の右クリックで空気の所で 2 つに分ける。系の面は変わらず、1 段で元に戻る
+#[test]
+fn flow_an_import_is_split() {
+    let dir = std::env::temp_dir().join(format!("lb-flow-split-import-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/projects/P0");
+    std::fs::copy(format!("{root}/expanded.zmx"), dir.join("a.zmx")).unwrap();
+    let file = dir.join("p.json");
+    let doc = json!({
+        "wavelengths": [{"um": 0.5876}], "glass_catalogs": ["SCHOTT"],
+        "aperture": {"type": "epd", "value": 5}, "fields": {"points": [[0, 0]]},
+        "blocks": [{"type": "import", "id": "Z", "stop": 0,
+            "source": {"file": {"path": "a.zmx"}}}]
+    });
+    std::fs::write(&file, doc.to_string()).unwrap();
+    let mut d = Drive::quiet("split import", open(&file.display().to_string()));
+    let start = d.app().c.d.doc.truth_ref().clone();
+    let faces = |d: &Drive| -> Vec<(f64, f64, String)> {
+        let rows = &d.app().c.d.sys.ld_rows;
+        rows.iter()
+            .map(|r| (r.r, r.t, r.material.clone()))
+            .collect()
+    };
+    let was = faces(&d);
+    d.press_row("Z");
+    let j = d.app().c.d.sys.elem_blocks[0].1[0][0];
+    d.right_click(&format!("Surface {} Radius", j + 2));
+    d.press("Split the element after this surface");
+    assert_eq!(d.ids().len(), 2, "{}", d.app().c.d.status.text);
+    assert_eq!(d.block_of("Z")["source"]["file"]["to"], 3);
+    assert_eq!(faces(&d), was);
+    d.undo();
+    assert!(*d.app().c.d.doc.truth_ref() == start);
+}

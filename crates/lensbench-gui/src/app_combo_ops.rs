@@ -2,7 +2,7 @@
 //! （app.rs から分けた）
 
 use super::*;
-use lensbench_project::doc_ops::DocOp;
+use lensbench_project::doc_ops::{measured, needs_measure, DocOp};
 use lensbench_project::edit_ops::{EditOp, Ref};
 
 impl Core {
@@ -107,6 +107,14 @@ impl Core {
         if let Some(row) = row {
             self.d.p.ld.insert_lands_at(row);
         }
+        // ファイルの面の番号が要る操作（取り込みの分割）
+        let ops = match ops.iter().any(needs_measure) {
+            true => self.with_env(|p, env| {
+                let fill = |o| measured(p, env, o).map_err(|e| e.to_string());
+                ops.into_iter().map(fill).collect::<Result<Vec<_>, _>>()
+            })?,
+            false => ops,
+        };
         self.apply_doc_ops(&ops)
     }
 
@@ -138,7 +146,7 @@ impl Core {
                 self.sys_ops(spans, ids, |s| Ok((s.delete(&js)?, None)))?;
                 continue;
             }
-            // 面の並びを面の後で分ける（GUI だけの操作）
+            // 面の並び・取り込みを面の後で分ける（GUI だけの操作）
             if op["op"] == "split_after" {
                 let j = op["surface"].as_u64().ok_or_else(outside)? as usize;
                 self.sys_ops(spans, ids, |s| Ok((s.split(j)?, None)))?;

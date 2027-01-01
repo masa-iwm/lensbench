@@ -318,17 +318,26 @@ pub fn footprint(o: &FootprintOut, fx: &FigureCx) -> Option<Figure> {
     if !p.has_content() {
         return None;
     }
-    let mut f = Figure::new(Text::new("Footprint"), fx, vec![View::single(p)]).note(Text::with(
-        "Surface {} · semi-diameter {} {} · largest beam radius {} {} ({} % of the semi-diameter)",
-        &[
-            &o.surface,
-            &sig(o.semi, 4),
-            &o.unit,
-            &sig(o.max_radius, 4),
-            &o.unit,
-            &sig(100.0 * o.fill, 3),
-        ],
-    ));
+    let (surf, largest) = (o.surface.to_string(), sig(o.max_radius, 4));
+    let size = if o.semi.is_finite() {
+        Text::with(
+            "Surface {} · semi-diameter {} {} · largest beam radius {} {} ({} % of the semi-diameter)",
+            &[
+                &surf,
+                &sig(o.semi, 4),
+                &o.unit,
+                &largest,
+                &o.unit,
+                &sig(100.0 * o.fill, 3),
+            ],
+        )
+    } else {
+        Text::with(
+            "Surface {} · no semi-diameter set · largest beam radius {} {}",
+            &[&surf, &largest, &o.unit],
+        )
+    };
+    let mut f = Figure::new(Text::new("Footprint"), fx, vec![View::single(p)]).note(size);
     if !o.rim && o.fill > 1.0 {
         f = f.note(Text::new(
             "Nothing clips at the semi-diameter of this surface, so rays outside it also pass",

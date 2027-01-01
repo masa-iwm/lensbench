@@ -79,20 +79,24 @@ pub fn has_rim(s: &System, j: usize) -> bool {
     }
 }
 
-/// 面 j の開口の輪郭（面の局所座標の閉じた折れ線の並び）。開口の無い面・自動の半径は半直径の円
-pub fn aperture_outline(s: &System, j: usize) -> Vec<Vec<[f64; 2]>> {
+/// 面 j の、決めてある半直径。書いていない面（0）と、光線から求めた自動の半直径は None（光束の大きさそのもので、面の縁では
+/// ないため）。自動でも、光線をける浮動開口の半径と、系の開口を決める絞り（Float By Stop Size）の半径は縁として返す
+pub fn set_semi(s: &System, j: usize) -> Option<f64> {
+    let d = &s.surfaces[j];
+    let sizes_beam = s.aperture.0 == lensbench_core::system::ApertureKind::Float && j == s.stop();
+    let edge =
+        !d.semi_auto || sizes_beam || has_rim(s, j) && matches!(d.ap, Aperture::Floating { .. });
+    Some(d.semi.abs()).filter(|r| edge && *r > 0.0 && r.is_finite())
+}
+
+/// 面 j の開口の輪郭（面の局所座標の閉じた折れ線の並び）。開口の無い面は決めてある半直径（[`set_semi`]）の円、それも
+/// 無ければ空。reach は光束の最大の半径（半直径の無い面でスパイダーの腕を描く長さ）
+pub fn aperture_outline(s: &System, j: usize, reach: f64) -> Vec<Vec<[f64; 2]>> {
     let f = &s.surfaces[j];
-    let semi = f.semi.abs();
-    let clear = || -> Vec<Vec<[f64; 2]>> {
-        if semi > 0.0 && semi.is_finite() {
-            vec![circle(semi, 0.0, 0.0)]
-        } else {
-            Vec::new()
-        }
-    };
+    let semi = set_semi(s, j);
+    let clear = || -> Vec<Vec<[f64; 2]>> { semi.iter().map(|r| circle(*r, 0.0, 0.0)).collect() };
     match f.ap {
-        Aperture::None => clear(),
-        Aperture::Floating { semi: r } => vec![circle(r.abs(), 0.0, 0.0)],
+        Aperture::None | Aperture::Floating { .. } => clear(),
         Aperture::Circular {
             min,
             max,
@@ -135,7 +139,8 @@ pub fn aperture_outline(s: &System, j: usize) -> Vec<Vec<[f64; 2]>> {
             dy,
         } => {
             let mut v = clear();
-            let len = if semi > 0.0 { semi + dx.hypot(dy) } else { 1.0 };
+            let size = semi.unwrap_or(if reach > 0.0 { reach } else { 1.0 });
+            let len = size + dx.hypot(dy);
             for k in 0..arms.max(1) {
                 let a = 2.0 * std::f64::consts::PI * k as f64 / arms.max(1) as f64;
                 let (c, sn) = (a.cos(), a.sin());

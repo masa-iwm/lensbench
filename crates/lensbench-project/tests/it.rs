@@ -47,6 +47,7 @@ mod scene;
 mod schema;
 mod solve;
 mod spacer;
+mod split_import;
 mod splitter;
 mod splitter_hex;
 mod state_diff;

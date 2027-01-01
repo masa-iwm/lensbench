@@ -1797,7 +1797,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "面の並び（`surfaces`）`block` を、面 `after`（座標ブレークを除いて 0 から）の後の空気で 2 つの面の並びに分ける。後ろの\n分の id は `to`。間は id のある空気のブロックになり、その厚さを指す所は空気に、面を指す所は同じ面に付いて行く。\n`after` の後がガラスのとき、偏心・チルトのある並びは誤り",
+          "description": "面の並び（`surfaces`）`block` を、面 `after`（座標ブレークを除いて 0 から）の後の空気で 2 つの面の並びに分ける。後ろの\n分の id は `to`。間は id のある空気のブロックになり、その厚さを指す所は空気に、面を指す所は同じ面に付いて行く。\n`after` の後がガラスのとき、偏心・チルトのある並びは誤り。取り込んだ .zmx（`import` の `source.file`）なら、ファイルの面の\n範囲（`from`・`to`）を分けた 2 つの取り込みにする。間の空気は .zmx の面の厚さなので、前の取り込みの最後の面に付いた\nまま。分けた所をまたぐピックアップ・ソルブ・座標の戻りは値になり、システムの注意に出る。玉の群 `groups`・偏心・\nチルトのある取り込みと、プロジェクト・システムの .json の取り込みは誤り",
           "properties": {
             "after": {
               "description": "この面の後で分ける",
@@ -1806,8 +1806,19 @@
               "type": "integer"
             },
             "block": {
-              "description": "分ける面の並びのブロックの id",
+              "description": "分ける面の並び・取り込みのブロックの id",
               "type": "string"
+            },
+            "file": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/FileCut"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "取り込んだ .zmx を分けるときの、ファイルの中の場所（ファイルを読むと分かる）"
             },
             "op": {
               "const": "split_block",
@@ -2258,6 +2269,44 @@
           "description": "Zernike の項（係数は mm）"
         }
       },
+      "type": "object"
+    },
+    "FileCut": {
+      "additionalProperties": false,
+      "description": "取り込んだ .zmx を 2 つに分ける場所（ファイルの面の番号。[`DocOp::SplitBlock`]）",
+      "properties": {
+        "coordinate_breaks": {
+          "default": [
+            0,
+            0
+          ],
+          "description": "前と後ろの取り込みに入る座標ブレークの数",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "faces_after": {
+          "description": "後ろの取り込みに入る面の数（座標ブレークを除く）",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "surface": {
+          "description": "前の取り込みの最後の面の、ファイルの面の番号",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "surface",
+        "faces_after"
+      ],
       "type": "object"
     },
     "FileLens": {
