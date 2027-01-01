@@ -1222,7 +1222,8 @@ fn flow_system_input_polarization() {
     d.type_into("Jy", 0, "0");
     let p = d.app().c.d.doc.truth_ref().input_pol;
     assert!(!p.unpolarized && p.jx == 1.0 && p.jy == 0.0, "{p:?}");
-    d.settle();
+    // 編集の後に待ってから始まる計算し直しまで
+    d.settle_rest();
     let now = input(&d);
     assert!(
         now["unpolarized"] == false && now["jx"] == 1.0 && now["jy"] == 0.0,
