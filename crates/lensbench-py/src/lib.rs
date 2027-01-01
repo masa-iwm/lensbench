@@ -908,8 +908,7 @@ impl PySystem {
 
     /// Lenses and groups: dicts of name, spans (list of surface ranges [first, last]), pivot, motion (dx dy tx ty tz), shift and auto
     fn units<'py>(&self, gil: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
-        let s = self.sys();
-        s.units.iter().map(|u| surfs::unit_dict(gil, u)).collect()
+        surfs::unit_dicts(gil, &self.sys())
     }
 
     /// Define a lens or group. spans is a list of surface ranges (first, last) (two when the same lens is passed twice, such as the way out

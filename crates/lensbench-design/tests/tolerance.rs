@@ -1173,8 +1173,8 @@ fn vendors_and_reversed_lenses_are_found_in_splitter_arms() {
 
 /// 2 回通る BS は 1 つの部品: 形・分ける面・透過と反射の組み合わせ・書き方（口の先のブロックか、BS の後ろの並び）に
 /// よらず、公差は面・間隔・ガラスごとに 1 つずつで、端を与えた系では同じ面が同じ所に、同じガラスが同じ屈折率になる
-#[test]
-fn a_splitter_passed_twice_moves_as_one_body() {
+/// BS を通る系（口 b・c の先は戻りミラー。ports が偽なら続きのブロックで往復する）
+fn splitter_system(mut bs: Value, ports: bool, path: &str) -> System {
     let env = Env {
         step_files: None,
         base: root(),
@@ -1186,36 +1186,37 @@ fn a_splitter_passed_twice_moves_as_one_body() {
             {"type": "lens", "id": id, "source": {"surfaces": [{"radius": 200, "t": 3, "medium": "N-BK7"}, {"radius": 0}]}},
             {"type": "air", "t": 5}, {"type": "mirror", "back": true, "surface": {"semi": 12}}])
     };
-    let sys = |mut bs: Value, ports: bool, path: &str| {
-        let mut v = vec![
-            json!({"type": "stop", "semi": 1}),
-            json!({"type": "air", "t": 20}),
-        ];
-        for (k, x) in json!({"type": "splitter", "id": "BS", "glass": "N-BK7", "semi": 12})
-            .as_object()
-            .unwrap()
-        {
-            bs[k] = x.clone();
-        }
-        if ports {
-            bs["ports"] =
-                json!({"b": arm("B", 30.0), "c": arm("C", 40.0), "d": [{"type": "air", "t": 25}]});
-            v.push(bs);
-        } else {
-            v.push(bs);
-            v.extend(arm("B", 30.0).as_array().unwrap().iter().cloned());
-        }
-        let p = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
+    let mut v = vec![
+        json!({"type": "stop", "semi": 1}),
+        json!({"type": "air", "t": 20}),
+    ];
+    for (k, x) in json!({"type": "splitter", "id": "BS", "glass": "N-BK7", "semi": 12})
+        .as_object()
+        .unwrap()
+    {
+        bs[k] = x.clone();
+    }
+    if ports {
+        bs["ports"] =
+            json!({"b": arm("B", 30.0), "c": arm("C", 40.0), "d": [{"type": "air", "t": 25}]});
+        v.push(bs);
+    } else {
+        v.push(bs);
+        v.extend(arm("B", 30.0).as_array().unwrap().iter().cloned());
+    }
+    let p = json!({"glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.5875618}],
             "aperture": {"type": "epd", "value": 1}, "blocks": v});
-        let p = Project::from_json(&p.to_string()).unwrap();
-        let opts = ExpandOpts {
-            path: Some(path),
-            ..Default::default()
-        };
-        expand(&p, &env, &opts).unwrap().system
+    let p = Project::from_json(&p.to_string()).unwrap();
+    let opts = ExpandOpts {
+        path: Some(path),
+        ..Default::default()
     };
-    // 形ごとのガラスの数（キューブ・六角柱は貼り合わせた 2 つ）
-    let forms = [
+    expand(&p, &env, &opts).unwrap().system
+}
+
+/// BS の形と、ガラスの数（キューブ・六角柱は貼り合わせた 2 つ）
+fn splitter_forms() -> [(&'static str, Value, usize); 4] {
+    [
         ("cube", json!({"form": "cube", "size": 20}), 2),
         (
             "hex",
@@ -1232,9 +1233,79 @@ fn a_splitter_passed_twice_moves_as_one_body() {
             json!({"form": "plate", "thickness": 3, "wedge": [0.4, 0.2], "split_face": "back"}),
             1,
         ),
-    ];
+    ]
+}
+
+/// 反射で出る BS・往復する BS の軸方向の移動は、BS だけを入口の軸に沿って動かす。ほかの面は動かない
+#[test]
+fn a_shifted_splitter_moves_alone_along_the_entrance_axis() {
+    for (form, bs, _) in splitter_forms() {
+        for (ports, path) in [
+            (true, "T"),
+            (true, "R"),
+            (true, "TT"),
+            (true, "TR"),
+            (true, "RT"),
+            (true, "RR"),
+            (false, "TT"),
+            (false, "TR"),
+        ] {
+            let mut s = splitter_system(bs.clone(), ports, path);
+            let what = format!("{form} {path} ports {ports}");
+            let u = match s.units.iter().position(|u| u.splitter) {
+                Some(u) => u,
+                // 表の反射だけの平板には自動のレンズが無い
+                None => {
+                    let m: Vec<[usize; 2]> = (1..s.image())
+                        .filter(|&j| s.surfaces[j].is_mirror())
+                        .map(|j| [j, j])
+                        .collect();
+                    let spans = if path == "RR" {
+                        vec![m[0], m[2]]
+                    } else {
+                        vec![m[0]]
+                    };
+                    s.define_unit("BS1", &spans, [0.0; 3]).unwrap()
+                }
+            };
+            let p = Param::unit(u, lensbench_core::units::UnitKind::Shift);
+            let q = s.with_params(&[(p, 0.3)]).unwrap();
+            assert!((q.get_param(p).unwrap() - 0.3).abs() < 1e-14, "{what}");
+            let (f, g) = (s.frames(), q.frames());
+            // 入口の軸: 範囲の前の面の z（平板の範囲は 45° の座標ブレークの後から始まるので、板の法線）
+            let axis = f.surf[s.units[u].spans[0][0] - 1].unwrap().r;
+            for j in (1..s.surfaces.len()).filter(|&j| !s.surfaces[j].is_coord_break()) {
+                let (a, b) = (f.surf[j].unwrap(), g.surf[j].unwrap());
+                let d = if s.units[u].contains(j) { 0.3 } else { 0.0 };
+                for i in 0..3 {
+                    let d = d * axis[i][2];
+                    assert!(
+                        (b.o[i] - a.o[i] - d).abs() < 1e-12,
+                        "{what}: {j} {:?} {:?}",
+                        a.o,
+                        b.o
+                    );
+                    for k in 0..3 {
+                        assert!((a.r[i][k] - b.r[i][k]).abs() < 1e-13, "{what}: {j}");
+                    }
+                }
+            }
+            // 重ねて動かしても、戻しても同じ
+            let r = q.with_params(&[(p, -0.2)]).unwrap();
+            assert!((r.get_param(p).unwrap() + 0.2).abs() < 1e-14, "{what}");
+            let r = r.with_params(&[(p, 0.0)]).unwrap();
+            for (a, b) in f.surf.iter().zip(r.frames().surf.iter()).skip(1) {
+                let (a, b) = (a.unwrap(), b.unwrap());
+                assert!((0..3).all(|i| (a.o[i] - b.o[i]).abs() < 1e-12), "{what}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_splitter_passed_twice_moves_as_one_body() {
     let mut cases = 0;
-    for (form, bs, glasses) in forms {
+    for (form, bs, glasses) in splitter_forms() {
         for (ports, path) in [
             (true, "TT"),
             (true, "TR"),
@@ -1244,7 +1315,7 @@ fn a_splitter_passed_twice_moves_as_one_body() {
             (false, "TR"),
         ] {
             let what = format!("{form} {path} ports {ports}");
-            let s = sys(bs.clone(), ports, path);
+            let s = splitter_system(bs.clone(), ports, path);
             let u = s.units.iter().find(|u| u.splitter);
             // ガラスを通らず表の反射だけなら、ミラーと同じで既定の公差は無い
             if (form, path) == ("plate", "RR") {
@@ -1371,4 +1442,66 @@ fn a_splitter_passed_twice_moves_as_one_body() {
         }
     }
     assert_eq!(cases, 23);
+}
+
+/// 輪になる光路（サニャック）の公差: 輪の中の間隔の公差は 2 回目の BS を 1 回目と違う所へ動かすので、結果の注意に
+/// 名前を出す。BS 全体の動き・輪の前の間隔・ただの往復には出さない
+#[test]
+fn tolerances_that_open_a_ring_are_reported() {
+    let env = Env {
+        step_files: None,
+        base: root(),
+        glass_dirs: vec![root().join("tests/glass")],
+        catalog: None,
+    };
+    let notes = |p: &Project, path: &str, tols: Value| -> Vec<String> {
+        let opts = ExpandOpts {
+            path: Some(path),
+            ..Default::default()
+        };
+        let s = expand(p, &env, &opts).unwrap().system;
+        let m = spec_from_json(
+            &json!({"trials": 0, "preset": "none", "tols": tols}),
+            vec![s],
+            &HashMap::new(),
+        )
+        .unwrap();
+        lensbench_design::montecarlo::pass_notes(&m)
+    };
+    let mirror =
+        |id: &str| json!({"type": "mirror", "id": id, "fold": [45, 0], "surface": {"semi": 15}});
+    let air = |id: &str, t: f64| json!({"type": "air", "id": id, "t": t});
+    let p = json!({"wavelengths": [{"um": 0.6328}], "glass_catalogs": ["SCHOTT"],
+        "aperture": {"type": "epd", "value": 4},
+        "blocks": [{"type": "stop", "semi": 2}, air("d0", 20.0),
+            {"type": "splitter", "id": "BS", "form": "cube", "size": 10, "thickness": 3, "glass": "N-BK7", "semi": 12,
+             "ports": {
+                "b": [air("d1", 45.0), mirror("M1"), air("d2", 50.0), mirror("M2"), air("d3", 50.0), mirror("M3"),
+                      air("d4", 45.0), {"type": "join", "splitter": "BS", "port": "c"}],
+                "c": [air("e", 20.0)], "d": [air("f", 20.0)]}}]});
+    let p = Project::from_json(&p.to_string()).unwrap();
+    let tol = |name: &str| json!({"param": name, "pm": 0.05, "label": name});
+    let got = notes(
+        &p,
+        "TT",
+        json!([
+            tol("d0.t"),
+            tol("d2.t"),
+            tol("lens1.dy"),
+            tol("lens1.tx"),
+            tol("d4.t")
+        ]),
+    );
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(
+        got[0].starts_with("2 tolerances move the later pass of "),
+        "{got:?}"
+    );
+    assert!(got[0].contains("(d2.t, d4.t)"), "{got:?}");
+    // 往復は、間隔の公差が往きと戻りに同じに効くので閉じたまま
+    let s = splitter_system(json!({"form": "cube", "size": 20}), true, "TT");
+    let m = spec_from_json(&json!({}), vec![s], &HashMap::new()).unwrap();
+    assert!(m.tols.len() > 10);
+    let got = lensbench_design::montecarlo::pass_notes(&m);
+    assert!(got.is_empty(), "{got:?}");
 }

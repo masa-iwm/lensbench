@@ -458,29 +458,6 @@ impl<'a, 'b> Ctx<'a, 'b> {
         self.note_to(id, faces, start, self.sf.len());
     }
 
-    /// [`Self::note`] と同じ。範囲は sf の start から end の手前まで（光束の turn で前へ出た群は、その後に足した
-    /// 群の前のブロックの戻りの面を入れない）
-    pub(crate) fn note_to(&mut self, id: &str, faces: Option<&FaceMods>, start: usize, end: usize) {
-        if let Some(k) = faces.map(|f| f.site).filter(|&k| k > 0) {
-            let k = k - 1;
-            for o in &mut self.map[start..end] {
-                if !o.mods.contains(&k) {
-                    o.mods.push(k);
-                }
-            }
-        }
-        if !id.is_empty() && end > start {
-            for o in &mut self.map[start..end] {
-                if !o.blocks.iter().any(|b| b == id) {
-                    o.blocks.push(id.to_string());
-                }
-            }
-            if !self.noted.iter().any(|b| b == id) {
-                self.noted.push(id.to_string());
-            }
-        }
-    }
-
     /// 往路のブロックを復路でたどる（鏡のあと）
     pub(crate) fn back_block(&mut self, b: &Block) -> lensbench_core::Result<()> {
         let start = self.sf.len();
@@ -1492,6 +1469,10 @@ impl<'a, 'b> Ctx<'a, 'b> {
                     return Err("a group with a mirror can't be moved (set shift to 0)".into());
                 }
                 self.note_group_ret(b, place);
+                // 移動で引く分は群の外
+                if self.sf.len() > start {
+                    self.note_end(block_id(b), b.faces(), self.sf.len());
+                }
                 self.gap(-shift);
             }
         }

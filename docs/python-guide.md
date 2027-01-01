@@ -34,7 +34,8 @@ j = s.trace(2, px, py, waves=[1], pol=True)["jones"]       # (光線, 2, 2) comp
 - レンズ・群の単位のパラメータ: `"lens2.tx"`・`"G.shift"` のように `名前.種類`（dx dy tx ty tz shift dn disp）。
   レンズは読込で `lens1`・`lens2` …（レンズモードの番号）、群は `s.define_unit("G", [(3, 7)], pivot=(0, 0, 1))`
   （ダブルパスなら往きと戻りの範囲を 2 つ）、プロジェクトではブロック・群の id。`s.units()` で一覧。偏心・チルトは
-  レンズ・群を剛体として回転の中心 pivot のまわりに動かす（範囲の外は動かない）。`grad=` でも同じ名前
+  レンズ・群を剛体として回転の中心 pivot のまわりに動かす（範囲の外は動かない）。`shift` は前の間隔に足して後の間隔から引く移動で、
+  ミラーかビームスプリッターで光が折れる部品では、部品だけを入口の軸に沿って動かす（面の厚みは変わらず、近軸量に効かない）。`grad=` でも同じ名前
 - システムの編集: `s.insert_surface(4, r=50, t=5, material="N-BK7", semi=8, comment="L1")`（面 4 の前に入れる。
   値は `s.surface(4)` の dict と同じ名前: type comment t c r k asph cx material coating semi ignore aperture cb cb_order cb_return focal jones dn disp）、
   `s.set_surface(j, ...)`、`s.delete_surface(j)`（外したピックアップ・ソルブの説明を返す）、`s.set_surface_type(j, "COORDBRK")`、

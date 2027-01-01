@@ -585,6 +585,7 @@ pub(crate) fn expand_body(
         }
     });
     crate::faces::name_faces(&mut map, &sf, &c.nodes);
+    crate::replace_ret::air_after_blocks(&sf, &mut map);
     // 面の後の媒質が決まるか（屈折率は系を作るときに解く。GRIN の面の材料名は分布の名前でガラスではない）
     let envr = p.environment;
     // 名前@カタログ のガラス（同じ名前の別のガラスと分けた名前）は、そのカタログから引く

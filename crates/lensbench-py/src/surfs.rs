@@ -92,11 +92,21 @@ pub(crate) fn image_at_of(
     })
 }
 
-/// レンズ・群 u の dict（System.units の 1 件）
-pub(crate) fn unit_dict<'py>(
+/// レンズ・群の dict の一覧（System.units）
+pub(crate) fn unit_dicts<'py>(
     gil: Python<'py>,
-    u: &lensbench_core::units::Unit,
+    s: &lensbench_core::System,
+) -> PyResult<Vec<Bound<'py, PyDict>>> {
+    (0..s.units.len()).map(|i| unit_dict(gil, s, i)).collect()
+}
+
+/// レンズ・群 i の dict
+fn unit_dict<'py>(
+    gil: Python<'py>,
+    s: &lensbench_core::System,
+    i: usize,
 ) -> PyResult<Bound<'py, PyDict>> {
+    let u = &s.units[i];
     let d = PyDict::new(gil);
     d.set_item("name", &u.name)?;
     d.set_item(
@@ -105,7 +115,7 @@ pub(crate) fn unit_dict<'py>(
     )?;
     d.set_item("pivot", u.pivot.to_vec())?;
     d.set_item("motion", u.motion.to_vec())?;
-    d.set_item("shift", u.shift)?;
+    d.set_item("shift", s.unit_shift(i))?;
     d.set_item("auto", u.auto)?;
     Ok(d)
 }

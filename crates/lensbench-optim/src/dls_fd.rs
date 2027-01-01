@@ -33,7 +33,7 @@ pub(super) fn columns(
         {
             return None;
         }
-        let noisy = noisy_fd(&sys[t.config], &t.kind, p.vars[q].param.kind);
+        let noisy = noisy_fd(&sys[t.config], &t.kind, p.vars[q].param);
         let h = steps[q]
             * if noisy {
                 p.fd_rel_noisy / p.fd_rel

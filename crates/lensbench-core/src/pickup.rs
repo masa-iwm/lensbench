@@ -436,6 +436,9 @@ impl System {
             (self.solves.iter()).any(|q| q.surf == j && q.kind.param_kind() == k)
         };
         if let (Some(u), Kind::Unit(UnitKind::Shift)) = (p.unit_index(), p.kind) {
+            if self.shift_is_rigid(u) {
+                return false;
+            }
             let spans = &self.units[u].spans;
             let own = |j: usize| spans.iter().any(|s| s[0] == j + 1 || s[1] == j);
             return spans.iter().any(|s| {
@@ -561,7 +564,7 @@ impl System {
     /// 2 回出たら倍率は和）。
     /// ピックアップ先の量が Param で表せない（トロイダルのパラメータなど）なら未対応
     pub(crate) fn pickup_chain(&self, p: Param) -> Result<Vec<(Param, f64)>> {
-        if p.kind.is_unit() && !p.kind.is_unit_motion() {
+        if p.kind.is_unit() && !self.is_rigid_motion(p) {
             // 面のパラメータの組合せ（それぞれのピックアップの先も）
             let mut out = Vec::new();
             for (q, f) in self.unit_linear(p)? {

@@ -522,7 +522,16 @@ pub(crate) fn apply_surface_edits(
         }
         let here = |o: &SurfOrigin| o.mods.contains(&site);
         add_named_glasses(s, &f.surface_edits, dirs);
-        apply_block_edits(s, map, blocks, label, *kind, here, &f.surface_edits)?;
+        apply_block_edits(
+            s,
+            map,
+            blocks,
+            label,
+            &BlockKey::Site(site),
+            *kind,
+            here,
+            &f.surface_edits,
+        )?;
     }
     Ok(())
 }
@@ -631,7 +640,16 @@ fn apply_picked_face(
     let e = p.edit(s, j)?;
     add_named_glasses(s, std::slice::from_ref(&e), dirs);
     let kind = block.map_or(SiteKind::Other, SiteKind::of);
-    apply_block_edits(s, map, blocks, id, kind, here, &[e])
+    apply_block_edits(
+        s,
+        map,
+        blocks,
+        id,
+        &BlockKey::Id(id.to_string()),
+        kind,
+        here,
+        &[e],
+    )
 }
 
 /// 面の種類（`shape`）と Zernike の項（`zernike`）を分けて書いた同じ面の上書きを、後の方の 1 つにまとめる（別々に当てると、
@@ -673,12 +691,14 @@ fn joined_zernike(edits: &[SurfaceEdit]) -> std::borrow::Cow<'_, [SurfaceEdit]> 
     out.into()
 }
 
-/// ブロック・群（here の面）の面の上書き edits を当てる。label は誤りの文で示す名前
+/// ブロック・群 key（here の面）の面の上書き edits を当てる。label は誤りの文で示す名前
+#[allow(clippy::too_many_arguments)]
 fn apply_block_edits(
     s: &mut System,
     map: &[SurfOrigin],
     blocks: &[Block],
     label: &str,
+    key: &BlockKey,
     kind: SiteKind,
     here: impl Fn(&SurfOrigin) -> bool + Copy,
     edits: &[SurfaceEdit],
@@ -720,7 +740,7 @@ fn apply_block_edits(
             continue;
         } else if n > 0 {
             let bare = crate::surface_edit::lacks_norm(&edits, e.surface);
-            apply_surface_edit(s, map, blocks, label, e, n, &fwd, &back, turned, bare)?;
+            apply_surface_edit(s, map, blocks, label, key, e, n, &fwd, &back, turned, bare)?;
         }
     }
     Ok(())
@@ -898,15 +918,25 @@ fn back_gap(s: &System, map: &[SurfOrigin], j: usize) -> Option<usize> {
 struct GapRest {
     /// 置き方の戻りの座標ブレークと、その厚さに入っている戻りの分（残りは後ろの空気）
     rets: Vec<(usize, f64)>,
+    /// ブロックの最後の面の厚さに入っている、ブロックの後ろの空気
+    after: f64,
     /// 次に置いた群の頭の空気の和（入口の座標ブレークの厚さ。置いた群と一緒に傾くので、そのまま残す）
     lead: f64,
 }
 
 impl GapRest {
-    /// 往路の範囲 v の i 番目の面 j から、範囲の次の面まで
-    fn new(s: &System, map: &[SurfOrigin], v: &[Option<usize>], i: usize, j: usize) -> GapRest {
+    /// ブロック key の往路の範囲 v の i 番目の面 j から、範囲の次の面まで。最後の面ならブロックの終わりまで（後ろの空気は
+    /// ブロックの外）
+    fn new(
+        s: &System,
+        map: &[SurfOrigin],
+        v: &[Option<usize>],
+        i: usize,
+        j: usize,
+        key: &BlockKey,
+    ) -> GapRest {
         let Some(next) = v.get(i + 1).copied().flatten() else {
-            return GapRest::default();
+            return GapRest::to_end(s, map, j, key).unwrap_or_default();
         };
         let enters = crate::replace_ret::entrances(map);
         let ret = |k: usize| {
@@ -914,6 +944,7 @@ impl GapRest {
             Some((k, r.t2))
         };
         GapRest {
+            after: 0.0,
             rets: (j + 1..next).filter_map(ret).collect(),
             lead: (j + 1..next)
                 .filter(|k| enters.contains(k))
@@ -922,10 +953,35 @@ impl GapRest {
         }
     }
 
+    /// ブロック key の最後の面 j から、ブロックの終わりまで
+    fn to_end(s: &System, map: &[SurfOrigin], j: usize, key: &BlockKey) -> Option<GapRest> {
+        let inside = |o: &SurfOrigin| match key {
+            BlockKey::Id(id) => o.is_in(id),
+            BlockKey::Site(k) => o.mods.contains(k),
+        };
+        let air =
+            |k: usize| crate::surface_edit::signs_at(s, k).1 * map[k].edit.after(|x| x == key);
+        let first = map.get(j).filter(|o| !o.back)?;
+        let run = (j + 1..map.len())
+            .take_while(|&k| inside(&map[k]) && map[k].back == first.back)
+            .take_while(|&k| s.surfaces[k].is_coord_break());
+        // 戻りの後ろのうちブロックの中の空気だけを除く（無ければ触らない）
+        let rets = run.filter_map(|k| {
+            let r = map[k].ret.as_ref().filter(|r| r.tail.is_some())?;
+            let (t, keep) = (s.surfaces[k].t, r.t2 + air(k));
+            ((t - keep).abs() > 1e-12 * (1.0 + t.abs())).then_some((k, keep))
+        });
+        Some(GapRest {
+            after: air(j),
+            rets: rets.collect(),
+            lead: 0.0,
+        })
+    }
+
     /// 間隔のうち、面の厚さのほかの分
     fn sum(&self, s: &System) -> f64 {
         let behind = self.rets.iter().map(|&(k, t2)| s.surfaces[k].t - t2);
-        behind.sum::<f64>() + self.lead
+        behind.sum::<f64>() + self.lead - self.after
     }
 }
 
@@ -936,6 +992,7 @@ fn apply_surface_edit(
     map: &[SurfOrigin],
     blocks: &[Block],
     label: &str,
+    key: &BlockKey,
     e: &SurfaceEdit,
     n: usize,
     fwd: &[Vec<Option<usize>>],
@@ -974,7 +1031,7 @@ fn apply_surface_edit(
         };
         let mut t0 = s.surfaces[j0].t;
         if let Some(v) = fwd.iter().find(|v| v.get(i) == Some(&Some(j0))) {
-            t0 += GapRest::new(s, map, v, i, j0).sum(s);
+            t0 += GapRest::new(s, map, v, i, j0, key).sum(s);
         }
         // 正規化半径を省くと項の大きさが決まらない（面の行に書くときと同じく誤り）
         let binary1 = e.set.get("action").and_then(|a| a.get("binary1"));
@@ -1032,19 +1089,22 @@ fn apply_surface_edit(
             if !f.is_empty() {
                 // 反射する面に媒質を入れると屈折の面になり、後ろの面が反射した向きのまま残る
                 let mirror = s.surfaces[j].is_mirror();
-                s.set_surface_fields(j, &f).map_err(err)?;
-                // 厚さはブロックの次の面までの間隔の全部。傾けた範囲の後ろの空気は戻りの座標ブレークにあるので除き、次の
-                // 傾けた群の頭の空気は面の厚さから引く
-                if f.iter().any(|(k, _)| k == "t") {
-                    let rest = GapRest::new(s, map, v, i, j);
-                    if !rest.rets.is_empty() || rest.lead != 0.0 {
+                // 厚さはブロックの次の面までの間隔の全部（最後の面ならブロックの終わりまで）。傾けた範囲の後ろの空気は戻りの
+                // 座標ブレークにあるので除き、次の傾けた群の頭の空気は面の厚さから引き、ブロックの後ろの空気は足す。面の値を
+                // 書くとソルブを解くので、書く前に直す
+                let mut own = f.clone();
+                let t = own.iter_mut().find(|(k, _)| k == "t").map(|x| &mut x.1);
+                if let Some(lensbench_core::edit::SurfValue::Num(t)) = t {
+                    let rest = GapRest::new(s, map, v, i, j, key);
+                    *t += rest.after - rest.lead;
+                    if !rest.rets.is_empty() {
                         s.edit_raw(|rx| {
                             rest.rets.iter().for_each(|&(k, t2)| rx.surfaces[k].t = t2);
-                            rx.surfaces[j].t -= rest.lead;
                             Ok(())
                         })?;
                     }
                 }
+                s.set_surface_fields(j, &own).map_err(err)?;
                 if mirror && !s.surfaces[j].is_mirror() {
                     return Err(err(
                         "the medium of a mirror can't be changed (change the block instead)".into(),

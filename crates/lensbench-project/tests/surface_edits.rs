@@ -1352,3 +1352,91 @@ fn thickness_edits_in_front_of_a_tilted_group_count_its_first_air() {
         }
     }
 }
+
+/// ブロック・群の最後の面の `t` の上書きは、中身の最後の面の `t` を書き換えたのと同じ: ブロックの後ろの空気は残り、次の面までの
+/// 間隔は偏心・チルト・群の移動・入れ子によらない。状態のピックアップも同じ値を読み書きする
+#[test]
+fn last_thickness_edits_keep_the_air_after_the_block() {
+    let places = [
+        "",
+        r#""decenter": [0.3, -0.2],"#,
+        r#""tilt": [5, 0, 0],"#,
+        r#""decenter": [0.3, 0], "tilt": [4, -3, 10],"#,
+    ];
+    let edit = |t: f64| format!(r#""surface_edits": [{{"surface": 1, "set": {{"t": {t}}}}}],"#);
+    // 面の並び S（最後の面の t）と、S の後ろに空気 air のある群 G
+    let surfs = |place: &str, more: &str, t: f64| {
+        format!(
+            r#"{{"type": "surfaces", "id": "S", {place} {more} "surfaces": [
+            {{"radius": 50, "t": 4, "medium": "N-BK7", "semi": 10}}, {{"radius": -50, "semi": 10, "t": {t}}}]}}"#
+        )
+    };
+    let group = |place: &str, more: &str, inner: &str, air: f64, shift: f64| {
+        format!(
+            r#"{{"type": "group", "id": "G", "shift": {shift}, {place} {more}
+            "blocks": [{inner}, {{"type": "air", "t": {air}}}]}}"#
+        )
+    };
+    let run = |block: &str, pick: Option<(&str, f64)>| {
+        let states = pick.map_or(String::new(), |(id, by)| {
+            format!(
+                r#", "states": [{{"name": "a"}}, {{"name": "b", "picks": [
+                {{"to": {{"block": "{id}", "surface": 1, "field": "t"}}, "scale": 1, "offset": {by}}}]}}]"#
+            )
+        });
+        let p = Project::from_json(&format!(
+            r#"{{"glass_catalogs": ["SCHOTT"], "wavelengths": [{{"um": 0.5875618}}],
+            "aperture": {{"type": "epd", "value": 5}},
+            "blocks": [{{"type": "stop", "semi": 2.5}}, {{"type": "air", "t": 2}}, {block},
+              {{"type": "air", "t": 7}}, {{"type": "surfaces", "surfaces": [{{"semi": 20}}]}}, {{"type": "air", "t": 30}}]{states}}}"#
+        ))
+        .unwrap();
+        let opts = ExpandOpts {
+            state: pick.map(|_| "b"),
+            ..Default::default()
+        };
+        expand(&p, &env(), &opts)
+            .unwrap_or_else(|e| panic!("{block}: {e}"))
+            .system
+    };
+    let same = |a: &System, b: &System, what: &str| {
+        let (x, y) = (vertices(a), vertices(b));
+        assert_eq!(x.len(), y.len(), "{what}");
+        for (p, q) in x.iter().zip(&y) {
+            assert!(
+                (0..3).all(|i| (p[i] - q[i]).abs() < 1e-9),
+                "{what}: {x:?} {y:?}"
+            );
+        }
+    };
+    for place in places {
+        for t in [5.9, 0.0] {
+            let what = format!("[{place}] t {t}");
+            let want = run(&surfs(place, "", t), None);
+            same(&run(&surfs(place, &edit(t), 1.5), None), &want, &what);
+            same(
+                &run(&surfs(place, "", 1.5), Some(("S", t - 1.5))),
+                &want,
+                &format!("{what} ピックアップ"),
+            );
+            for (inner, shift) in [("", 0.0), (places[3], 0.0), ("", 0.4), (places[2], 0.4)] {
+                let what = format!("{what} 群の中 [{inner}] 移動 {shift}");
+                let s = |t| surfs(inner, "", t);
+                // 群の中の間隔（面の 1.5 と空気の 2.3）の全部が上書きの値になる
+                let want = run(&group(place, "", &s(t), 0.0, shift), None);
+                let edited = run(&group(place, &edit(t), &s(1.5), 2.3, shift), None);
+                same(&edited, &want, &what);
+                let picked = group(place, "", &s(1.5), 2.3, shift);
+                same(
+                    &run(&picked, Some(("G", t - 3.8))),
+                    &want,
+                    &format!("{what} ピックアップ"),
+                );
+                // 中のブロックの上書きは、群の中の空気を残す
+                let want = run(&group(place, "", &s(t), 2.3, shift), None);
+                let edited = group(place, "", &surfs(inner, &edit(t), 1.5), 2.3, shift);
+                same(&run(&edited, None), &want, &format!("{what} 中のブロック"));
+            }
+        }
+    }
+}

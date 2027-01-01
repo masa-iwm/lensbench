@@ -54,6 +54,7 @@ use std::sync::Mutex;
 mod changes;
 mod inverse;
 mod lenses;
+mod passes;
 mod surrogate;
 pub use crate::tol_report::{SurrogateCheck, SurrogateInfo};
 pub use changes::perturbed;
@@ -62,6 +63,7 @@ use inverse::run_inverse;
 pub use inverse::{GlassShift, Inverse, InverseTarget, InverseTol};
 use lenses::{lens_links, lens_units_in, splitter, LinkSpan};
 pub use lenses::{lens_units, LensUnit};
+pub use passes::pass_notes;
 
 /// 分布。設定の JSON では名前の文字列（"uniform"・"normal"・"normal:σの数"・"end"・"disc_x"・"disc_y:normal" など）
 #[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize, schemars::JsonSchema)]

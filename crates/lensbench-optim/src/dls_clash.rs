@@ -22,6 +22,9 @@ impl Problem {
                         continue;
                     };
                     let unit = &s.units[u];
+                    if s.shift_is_rigid(u) {
+                        continue;
+                    }
                     if unit.spans.iter().any(|r| r[0] == j + 1 || r[1] == j) {
                         return Some(format!(
                             "the shift of {} also moves the thickness of surface {j}; vary either the shift or the thicknesses on both sides",

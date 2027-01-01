@@ -620,7 +620,7 @@ impl System {
                 return Ok(u.motion[i]);
             }
             return Ok(match k {
-                UnitKind::Shift => u.shift,
+                UnitKind::Shift => self.unit_shift(p.index()),
                 _ => {
                     let v: Vec<f64> = self
                         .unit_media(p.index())
@@ -804,9 +804,14 @@ impl System {
         let mut s = self.clone_keep(keep);
         s.apply(&flat)?;
         for &(u, k, v) in &motions {
+            // 移動は、剛体の動きで持つ玉・群ならその分を、ほかは厚さに入った分を変える
+            let dir = self.unit_light_dir(u);
+            let rigid = k == UnitKind::Shift && self.shift_is_rigid(u);
             let x = &mut s.rx_mut().units[u];
             match k.motion_index() {
                 Some(i) => x.motion[i] = v,
+                None if rigid => x.along = dir * (v - x.shift),
+                None if x.along != 0.0 => x.shift = v - dir * x.along,
                 None => x.shift = v,
             }
         }
@@ -860,8 +865,11 @@ impl System {
                 invalid!("{} = {v}", self.param_name(p));
             }
             match k {
+                UnitKind::Shift if self.shift_is_rigid(p.index()) => {
+                    motions.push((p.index(), k, v));
+                }
                 UnitKind::Shift => {
-                    let d = v - self.units[p.index()].shift;
+                    let d = v - self.unit_shift(p.index());
                     for (q, f) in self.unit_terms(p, false)? {
                         match shifted.iter_mut().find(|x| x.0 == q.index()) {
                             Some(x) => x.1 += f * d,
@@ -912,7 +920,7 @@ impl System {
 
     /// 玉・群の shift・dn・disp を、面のパラメータの組合せ（パラメータ, 係数）にする。
     /// shift: 範囲ごとに前の間隔 +1・後の間隔 −1（最初の範囲が奇数回の反射の後なら符号を逆に。無限遠の物体距離・厚さのソルブの面・ピックアップ先で元も
-    /// 組合せに入る面は除く）。dn・disp: 範囲の中の媒質ごとに +1
+    /// 組合せに入る面は除く。剛体の動きの移動は p のまま）。dn・disp: 範囲の中の媒質ごとに +1
     pub(crate) fn unit_linear(&self, p: Param) -> Result<Vec<(Param, f64)>> {
         self.unit_terms(p, true)
     }
@@ -930,11 +938,14 @@ impl System {
                     Some(x) => x.1 += f,
                     None => out.push((Param::new(j, Kind::Thick), f)),
                 };
+                let Some(signs) = self.shift_signs(p.index()) else {
+                    return Ok(vec![(p, 1.0)]);
+                };
                 // 光の進む向きを正に（奇数回の反射の後は光が −z へ進む）
-                let d = u.spans.first().map_or(1.0, |s| self.light_dir(s[0]));
-                for s in &u.spans {
-                    add(s[0] - 1, d);
-                    add(s[1], -d);
+                let d = self.unit_light_dir(p.index());
+                for (s, [front, back]) in u.spans.iter().zip(signs) {
+                    add(s[0] - 1, d * front);
+                    add(s[1], d * back);
                 }
                 out.retain(|(q, f)| {
                     *f != 0.0

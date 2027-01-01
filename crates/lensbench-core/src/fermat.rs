@@ -181,7 +181,7 @@ pub(crate) fn raw_frames_d(sys: &System, p: Param) -> Vec<Option<DFrame>> {
     }
     // 玉・群の剛体の動き（units::apply_frames と同じ順）と、その微分
     let dp = match p.kind {
-        Kind::Unit(k) => k.motion_index().map(|i| (p.index(), i)),
+        Kind::Unit(k) if sys.is_rigid_motion(p) => Some((p.index(), k)),
         _ => None,
     };
     let mut ord = crate::units::order(&sys.units);
@@ -208,7 +208,11 @@ pub(crate) fn raw_frames_d(sys: &System, p: Param) -> Vec<Option<DFrame>> {
         let unit = &sys.units[u];
         let (rm, t) = unit.local();
         let (drm, dt) = match dp {
-            Some((v, i)) if v == u => unit.local_d(i),
+            Some((v, k)) if v == u => match k.motion_index() {
+                Some(i) => unit.local_d(i),
+                // 軸方向の移動（光の進む向きが正）
+                None => (Z3, [0.0, 0.0, sys.unit_light_dir(u)]),
+            },
             _ => (Z3, [0.0; 3]),
         };
         // Q = E R Eᵀ、c = Eo + E t − Q Eo とその微分
@@ -298,7 +302,7 @@ impl System {
             k if k.is_system_value() || k.is_table_only() => {
                 invalid!("no derivative by {}", p.kind.name());
             }
-            Kind::Unit(k) if k.motion_index().is_none() => {
+            Kind::Unit(k) if !self.is_rigid_motion(p) => {
                 invalid!(
                     "internal error: lens or group {} must be expanded to surface parameters first",
                     k.name()
@@ -399,7 +403,7 @@ impl System {
         let bases: Vec<Vec<(Param, f64)>> = params
             .iter()
             .map(|&p| {
-                if p.kind.is_unit() && !p.kind.is_unit_motion() && !self.solves.is_empty() {
+                if p.kind.is_unit() && !self.is_rigid_motion(p) && !self.solves.is_empty() {
                     self.unit_linear(p)
                 } else {
                     Ok(vec![(p, 1.0)])
@@ -523,7 +527,7 @@ impl System {
     /// params の微分にピックアップ・ソルブ・玉や群の組合せの分を足す必要がない（[`System::grad_with_pickups`] が
     /// raw をそのまま返す。ZPL マクロのソルブがある系は誤りになるので false）
     pub(crate) fn grads_plain(&self, params: &[Param]) -> bool {
-        let linear_unit = |p: &Param| p.kind.is_unit() && !p.kind.is_unit_motion();
+        let linear_unit = |p: &Param| p.kind.is_unit() && !self.is_rigid_motion(*p);
         self.macro_parms.is_empty()
             && self.pickups.is_empty()
             && self.place_returns.is_empty()
@@ -537,7 +541,7 @@ impl System {
         rows: usize,
         raw: impl Fn(&[Param]) -> Result<Vec<f64>>,
     ) -> Result<Vec<f64>> {
-        let linear_unit = |p: &Param| p.kind.is_unit() && !p.kind.is_unit_motion();
+        let linear_unit = |p: &Param| p.kind.is_unit() && !self.is_rigid_motion(*p);
         if !self.macro_parms.is_empty() {
             crate::notimpl!("analytic derivatives of a system with ZPL macro solves on parameters");
         }

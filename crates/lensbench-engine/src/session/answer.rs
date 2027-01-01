@@ -139,7 +139,7 @@ pub(super) fn surfaces_view(sess: &Session) -> Result<SurfacesView, RpcErr> {
                 spans: u.spans.clone(),
                 auto: u.auto,
                 motion: u.motion,
-                shift: u.shift,
+                shift: s.unit_shift(i),
                 dn: get(lensbench_core::units::UnitKind::Dn),
                 disp: get(lensbench_core::units::UnitKind::Disp),
                 lens: lens.get(&i).cloned(),

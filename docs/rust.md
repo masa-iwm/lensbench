@@ -231,7 +231,7 @@ let p = psf::psf(&sys, FieldSel::Index(0), Waves::All, PsfOpts::default())?;
   値をそのまま置く `edit_raw`。文書から作るのは `Prescription::build`・`build_raw`。媒質の約束は OpticStudio と同じ
   （面の後ろは面の材料、ミラー・座標ブレークは前の媒質）
 - `lensbench_core::units`: レンズ・群（面の範囲の組）の単位のパラメータ `lens2.tx`・`G.shift` など。剛体の偏心・チルトは
-  座標系にかけ、`shift`・`dn`・`disp` は面のパラメータの組合せ。`flatten_units` で座標ブレークに展開（.zmx のエクスポートで使う）
+  座標系にかけ、`shift`・`dn`・`disp` は面のパラメータの組合せ（光を折る部品の `shift` は剛体の動き）。`flatten_units` で座標ブレークに展開（.zmx のエクスポートで使う）
 - `lensbench_core::fermat`: `opl_grad`・`trace_grad` で、1 回の追跡の交点から光線ごとの dOPL/dp を全パラメータ分まとめて
   求める（フェルマーの原理。始点と最後の面の交点を固定した微分）。物点の移動 `objx`・`objy` も
 - `lensbench_core::solve`: `solve_ray` で、未知数 2 つ（物点の x・y か瞳座標）を、残差 2 つ（面での位置と目標の差、

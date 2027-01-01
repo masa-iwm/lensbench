@@ -17,6 +17,51 @@ pub(crate) struct PlacedRet {
 }
 
 impl Ctx<'_, '_> {
+    /// sf の end の手前で終わるブロックの、最後の面のブロックの中までの厚さを覚える（後ろの空気と分ける。前に覚えた
+    /// ブロックはそのまま）
+    pub(crate) fn note_end(&mut self, id: &str, faces: Option<&FaceMods>, end: usize) {
+        let Some(t) = self.sf.get(end - 1).map(|s| s.t) else {
+            return;
+        };
+        let site = faces.map(|f| f.site).filter(|&k| k > 0);
+        let keys = [
+            (!id.is_empty()).then(|| BlockKey::Id(id.to_string())),
+            site.map(|k| BlockKey::Site(k - 1)),
+        ];
+        let ends = &mut self.map[end - 1].edit.ends;
+        for k in keys.into_iter().flatten() {
+            if !ends.iter().any(|x| x.0 == k) {
+                ends.push((k, t));
+            }
+        }
+    }
+
+    /// [`Self::note`] と同じ。範囲は sf の start から end の手前まで（光束の turn で前へ出た群は、その後に足した
+    /// 群の前のブロックの戻りの面を入れない）
+    pub(crate) fn note_to(&mut self, id: &str, faces: Option<&FaceMods>, start: usize, end: usize) {
+        if let Some(k) = faces.map(|f| f.site).filter(|&k| k > 0) {
+            let k = k - 1;
+            for o in &mut self.map[start..end] {
+                if !o.mods.contains(&k) {
+                    o.mods.push(k);
+                }
+            }
+        }
+        if end > start {
+            self.note_end(id, faces, end);
+        }
+        if !id.is_empty() && end > start {
+            for o in &mut self.map[start..end] {
+                if !o.blocks.iter().any(|b| b == id) {
+                    o.blocks.push(id.to_string());
+                }
+            }
+            if !self.noted.iter().any(|b| b == id) {
+                self.noted.push(id.to_string());
+            }
+        }
+    }
+
     /// 取り込み inst の系にある偏心・傾けた範囲の戻り list のうち、面 start から後ろに範囲の全部を足したものを、置き方の
     /// 戻りにする（展開の終わりに [`replace_returns`] が今の向き・長さで置き直す）。sign は取り込んだ向き
     pub(crate) fn carry_returns(
@@ -63,6 +108,13 @@ impl Ctx<'_, '_> {
 pub(crate) struct EditShift {
     /// 傾けた置き方の中身の最後の面から、戻りの座標ブレークの後へ回した厚さ（光が進む向きの符号。面の上書きの `t` と同じ）
     pub(crate) moved: f64,
+    /// 展開中だけ: この面を最後の面（かその後の戻りの座標ブレーク）に持つブロックごとの、ブロックの中までの厚さ
+    /// （[`crate::blocks::Ctx::note_end`]、展開の終わりに after にする）
+    pub(crate) ends: Vec<(BlockKey, f64)>,
+    /// この面の厚さに入っている、ブロックの後ろの（外の）空気。光が進む向きの符号。0 なら無い
+    pub(crate) after: Vec<(BlockKey, f64)>,
+    /// 取り込んだプロジェクトの中のブロック `T/G` の最後の面なら、中の展開での、ブロックの終わりまでの間隔
+    pub(crate) inner_end: Vec<(String, f64)>,
     /// 取り込んだプロジェクトの面なら、取り込みの道（`T/`・`T/U/`、外から内へ）と、中の展開でのこの面の `t`。取り込みの
     /// 中のブロックの上書きは中の展開で当てるので、外で足した後ろの空気は入れない
     pub(crate) inner_t: Vec<(String, f64)>,
@@ -75,6 +127,15 @@ pub(crate) struct EditShift {
     pub(crate) placed_inside: bool,
     /// 取り込んだプロジェクトの中で、光束がこの面のブロックを通る回数
     pub(crate) inside: Inside,
+}
+
+/// 面の上書きを持つブロック・群の指し方
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum BlockKey {
+    /// id（取り込みの中は `T/L2`）
+    Id(String),
+    /// 展開の番号（[`SurfOrigin::mods`]、id が無くても付く）
+    Site(usize),
 }
 
 /// 取り込んだプロジェクトの中のブロックを、光束が中で通る回数。外からは、通るたびの別の面に見える
@@ -97,7 +158,17 @@ impl EditShift {
     /// ブロック block（`T/L2` は取り込みの中）の面の上書きに書く厚さ。t は展開した系の面の厚さ（光が進む向きの符号）
     pub(crate) fn t(&self, block: &str, t: f64) -> f64 {
         let inner = self.inner_t.iter().rev();
-        (inner.into_iter().find(|x| block.starts_with(&x.0))).map_or(t + self.moved, |x| x.1)
+        let t =
+            (inner.into_iter().find(|x| block.starts_with(&x.0))).map_or(t + self.moved, |x| x.1);
+        match self.after(|k| matches!(k, BlockKey::Id(id) if id == block)) {
+            0.0 => t,
+            air => t - air,
+        }
+    }
+
+    /// 面の厚さのうち、own のブロックの後ろの空気の分
+    pub(crate) fn after(&self, own: impl Fn(&BlockKey) -> bool) -> f64 {
+        self.after.iter().find(|x| own(&x.0)).map_or(0.0, |x| x.1)
     }
 
     /// ブロックの道 block の面のうち、取り込みの範囲より前の数
@@ -129,6 +200,13 @@ impl EditShift {
         if id.is_empty() {
             return;
         }
+        for (k, air) in &q.edit.after {
+            if let BlockKey::Id(b) = k {
+                (self.after).push((BlockKey::Id(format!("{id}/{b}")), *air));
+            }
+        }
+        let inside = q.edit.inner_end.iter();
+        (self.inner_end).extend(inside.map(|(b, t)| (format!("{id}/{b}"), *t)));
         let inside = q.edit.inner_t.iter();
         (self.inner_t).extend(inside.map(|(at, t)| (format!("{id}/{at}"), *t)));
         for b in &q.blocks {
@@ -142,8 +220,47 @@ impl EditShift {
     }
 }
 
+/// ブロックの中までの厚さの記録（[`EditShift::ends`]）を、面の厚さに入った後ろの空気（[`EditShift::after`]）にする。t は
+/// ソルブを解く前の系の面の厚さ
+pub(crate) fn air_after_blocks(sf: &[lensbench_core::surface::Surface], map: &mut [SurfOrigin]) {
+    // 置き方の戻りの後へ回した厚さは、中身の最後の面に戻して比べる（[`unplace_returns`] と同じ順）
+    let mut t: Vec<f64> = sf.iter().map(|d| d.t).collect();
+    let mut tails = vec![0.0; map.len()];
+    for (j, r) in returns(map).into_iter().rev() {
+        if let Some(tail) = r.tail.filter(|_| j > 0) {
+            t[j - 1] += tail;
+            t[j] -= tail;
+            tails[j] = tail;
+        }
+    }
+    let mut dir = 1.0;
+    for (j, o) in map.iter_mut().enumerate() {
+        if sf[j].is_mirror() {
+            dir = -dir;
+        }
+        let ends = std::mem::take(&mut o.edit.ends).into_iter();
+        let air = ends.map(|(k, own)| (k, dir * (t[j] - (own - tails[j]))));
+        o.edit.after.extend(air.filter(|x| x.1 != 0.0));
+    }
+}
+
 /// 取り込むプロジェクトの展開 s の面ごとに、外から見たときの違いを map に残す（[`EditShift::inherit`] が引き継ぐ）
 pub(crate) fn seen_from_outside(s: &System, map: &mut [SurfOrigin], blocks: &[Block]) {
+    let ends: Vec<Vec<(String, f64)>> = (0..map.len())
+        .map(|j| {
+            if s.surfaces[j].is_coord_break() {
+                return Vec::new();
+            }
+            let next = (j + 1..map.len()).find(|&k| !s.surfaces[k].is_coord_break());
+            (map[j].blocks.iter())
+                .filter(|b| !next.is_some_and(|k| map[k].is_in(b) && map[k].back == map[j].back))
+                .filter_map(|b| Some((b.clone(), gap_to_next_face(s, map, j, b)?)))
+                .collect()
+        })
+        .collect();
+    for (o, e) in map.iter_mut().zip(ends) {
+        o.edit.inner_end.extend(e);
+    }
     for (j, o) in map.iter_mut().enumerate() {
         let (_, st) = crate::surface_edit::signs_at(s, j);
         let t = o.edit.t("", st * s.surfaces[j].t);
@@ -205,9 +322,23 @@ pub(crate) fn gap_to_next_face(
     j: usize,
     block: &str,
 ) -> Option<f64> {
+    if let Some(x) = map[j].edit.inner_end.iter().find(|x| x.0 == block) {
+        return Some(x.1);
+    }
     let runs = crate::block_runs(map, block, Some(false));
     let [_, end] = runs.into_iter().find(|r| r[0] <= j && j <= r[1])?;
-    let next = (j + 1..=end).find(|&k| !s.surfaces[k].is_coord_break())?;
+    let st = crate::surface_edit::signs_at(s, j).1;
+    let Some(next) = (j + 1..=end).find(|&k| !s.surfaces[k].is_coord_break()) else {
+        // 最後の面: 戻りの座標ブレークにあるブロックの中の空気まで
+        let own = |k: usize| {
+            let air = map[k]
+                .edit
+                .after(|x| matches!(x, BlockKey::Id(id) if id == block));
+            st * s.gap_thickness(k) - air
+        };
+        let rets: Vec<usize> = (j + 1..=end).filter(|&k| map[k].ret.is_some()).collect();
+        return (!rets.is_empty()).then(|| own(j) + rets.into_iter().map(own).sum::<f64>());
+    };
     let enters = entrances(map);
     let air: Vec<usize> = (j + 1..next)
         .filter(|&k| map[k].ret.is_some() || enters.contains(&k))
@@ -219,7 +350,7 @@ pub(crate) fn gap_to_next_face(
         .chain(air)
         .map(|k| s.gap_thickness(k))
         .sum();
-    Some(crate::surface_edit::signs_at(s, j).1 * gap)
+    Some(st * gap)
 }
 
 fn returns(map: &[SurfOrigin]) -> Vec<(usize, PlacedRet)> {

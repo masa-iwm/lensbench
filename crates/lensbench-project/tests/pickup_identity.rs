@@ -114,10 +114,17 @@ fn sweep(name: &str, doc: &Value, env: &Env, path: Option<&str>, bad: &mut Vec<S
             if !b.id.starts_with('W') {
                 continue;
             }
-            let inner = (spans.iter().filter(|x| x.id != b.id))
-                .find_map(|x| Some((&x.id, own(&base, x).iter().position(|&k| k == j)?)));
-            let Some((id, i)) = inner else { continue };
+            let inner = (spans.iter().filter(|x| x.id != b.id)).find_map(|x| {
+                let v = own(&base, x);
+                let i = v.iter().position(|&k| k == j)?;
+                Some((&x.id, i, i + 1 == v.len()))
+            });
+            let Some((id, i, last)) = inner else { continue };
             for (field, v) in [("radius", 41.0), ("semi", 6.0), ("conic", 0.3), ("t", 7.0)] {
+                // 中の要素の最後の面の厚さは、要素の後ろの空気を含まない
+                if field == "t" && last {
+                    continue;
+                }
                 let to = json!({"block": id, "surface": i, "field": field});
                 let a = pick(&doc, env, path, at(field), Some(v));
                 let b = pick(&doc, env, path, to, Some(v));
@@ -423,7 +430,7 @@ fn edits_of_imported_faces_match_the_written_values_or_are_refused() {
     let pick = |block: &str, surface: usize, field: &str, v: f64| json!({"name": "s", "picks": [{"to": {"block": block, "surface": surface, "field": field}, "scale": 0, "offset": v}]});
     let edit = |block: &str, key: &str, v: Value| json!({"name": "s", "set": {block: {"surface_edits": [{"surface": 0, "set": {key: v}}]}}});
     let same = |a: &[String], b: &[String]| assert_eq!(differ(a, b), Vec::<usize>::new());
-    // 取り込みの範囲の最後の群: 後ろの空気（中 5・外 10）のうち、中の分だけ（群の最後の空気 3 と 5）を読み書きする
+    // 取り込みの範囲の最後の群: 後ろの空気（群の中 3、取り込みの中 5、外 10）のうち、群の中の分だけを読み書きする
     let grouped = |t: f64| {
         let g = json!({"type": "group", "id": "G", "blocks": [lens(0.0, "", Value::Null), air(t)]});
         [g, air(5.0)]
@@ -435,7 +442,7 @@ fn edits_of_imported_faces_match_the_written_values_or_are_refused() {
         &open(&grouped(3.0), plain.clone()).unwrap().0,
     );
     same(
-        &open(&grouped(3.0), pick("T/G", 1, "t", 12.0)).unwrap().0,
+        &open(&grouped(3.0), pick("T/G", 1, "t", 7.0)).unwrap().0,
         &open(&grouped(7.0), plain.clone()).unwrap().0,
     );
     // 取り込みの面: 中の玉がまっすぐなら書いたのと同じ、傾いていれば厚さは変えられない

@@ -992,7 +992,7 @@ pub(crate) struct Jac {
 }
 
 /// 差分が射出瞳の揺れに負ける組（回転対称でない系か、対称を崩す変数での波面の項）
-fn noisy_fd(s: &System, k: &TermKind, v: Kind) -> bool {
+fn noisy_fd(s: &System, k: &TermKind, v: Param) -> bool {
     if let TermKind::Calc { args, .. } = k {
         return args
             .iter()
@@ -1002,8 +1002,8 @@ fn noisy_fd(s: &System, k: &TermKind, v: Kind) -> bool {
         k,
         TermKind::Wavefront { .. } | TermKind::Opd { .. } | TermKind::Zernike { .. }
     ) && (!s.symmetric()
-        || matches!(v, Kind::Dx | Kind::Dy | Kind::Tx | Kind::Ty | Kind::Tz)
-        || v.is_unit_motion())
+        || matches!(v.kind, Kind::Dx | Kind::Dy | Kind::Tx | Kind::Ty | Kind::Tz)
+        || s.is_rigid_motion(v))
 }
 
 /// v のそれぞれに f をかける（[`par::try_map`]。誤りが出たら残りは始めない）

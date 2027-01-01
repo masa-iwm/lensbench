@@ -6377,6 +6377,18 @@
     "Unit": {
       "description": "玉・群: 面の範囲の組と、その剛体の動き・移動",
       "properties": {
+        "along": {
+          "anyOf": [
+            {
+              "format": "double",
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/NonFinite"
+            }
+          ],
+          "description": "群の移動のうち、厚さでなく剛体の動きで持つ分 [mm]（最初の範囲の入口の座標の z）"
+        },
         "auto": {
           "description": "読込で作った玉（lens1 …）",
           "type": "boolean"
@@ -6494,7 +6506,7 @@
         },
         {
           "const": "Shift",
-          "description": "群の移動（前の間隔に足し、後の間隔から引く）",
+          "description": "群の移動（前の間隔に足し、後の間隔から引く。光を折る部品は剛体の動き）",
           "type": "string"
         },
         {

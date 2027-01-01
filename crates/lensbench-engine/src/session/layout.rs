@@ -692,7 +692,8 @@ fn points_json(s: &System, r: &LayoutReq) -> Vec<Value> {
 pub(super) fn units_json(s: &System) -> Vec<Value> {
     s.units
         .iter()
-        .map(|u| json!({ "name": u.name, "spans": u.spans, "motion": u.motion, "shift": u.shift, "auto": u.auto }))
+        .enumerate()
+        .map(|(i, u)| json!({ "name": u.name, "spans": u.spans, "motion": u.motion, "shift": s.unit_shift(i), "auto": u.auto }))
         .collect()
 }
 

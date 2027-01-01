@@ -651,3 +651,93 @@ fn flattened_units_keep_the_surfaces_other_values_point_at() {
         f.field_type
     );
 }
+
+/// 45° のミラーで折れる系（ミラーの群の前に別のミラー pre を置ける。奇数回の反射の後の群）
+fn folded(pre: &str, sign: f64) -> System {
+    let t = |v: f64| v * sign;
+    let cb = |n: usize, d: f64| {
+        format!("SURF {n}\n  TYPE COORDBRK\n  CURV 0.0\n  DISZ {d}\n  PARM 1 0\n  PARM 2 0\n  PARM 3 45\n  PARM 4 0\n  PARM 5 0\n  PARM 6 0\n")
+    };
+    text(&format!(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 2 1 0 0 0\n\
+         XFLN 0 0\nYFLN 0 1.5\nFWGN 1 1\nWAVM 1 0.5876 1\nPWAV 1\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ {}\n{pre}\
+         {}\
+         SURF 4\n  TYPE STANDARD\n  CURV 0.002\n  DISZ 0\n  GLAS MIRROR\n\
+         {}\
+         SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ {}\n\
+         SURF 7\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+        t(20.0),
+        cb(3, 0.0),
+        cb(5, t(-15.0)),
+        t(-12.0),
+    ))
+}
+
+/// 光が折れて出る群の移動: 群だけが入口の軸に沿って、光の進む向きに動く。座標ブレークの系・差分の微分とも合う
+#[test]
+fn the_shift_of_a_folding_group_is_a_rigid_motion() {
+    for (pre, sign) in [("", 1.0), ("  GLAS MIRROR\n", -1.0)] {
+        let mut s = folded(pre, sign);
+        let u = s.define_unit("M", &[[3, 5]], [0.0, 0.0, 1.0]).unwrap();
+        assert!(s.shift_is_rigid(u));
+        let p = s.param("M.shift").unwrap();
+        let a = s.with_params(&[(p, 0.4)]).unwrap();
+        assert!((a.get_param(p).unwrap() - 0.4).abs() < 1e-15);
+        let t = |x: &System| -> Vec<f64> { x.surfaces.iter().map(|d| d.t).collect() };
+        assert_eq!(t(&a), t(&s));
+        let (f, g) = (s.frames(), a.frames());
+        for j in 1..s.surfaces.len() {
+            let (x, y) = (f.surf[j].unwrap(), g.surf[j].unwrap());
+            let d = if (3..=5).contains(&j) {
+                0.4 * sign
+            } else {
+                0.0
+            };
+            for i in 0..3 {
+                let d = if i == 2 { d } else { 0.0 };
+                assert!((y.o[i] - x.o[i] - d).abs() < 1e-13, "{sign} {j}");
+            }
+        }
+        // ほかの動きと一緒でも
+        let b = s
+            .with_params(&[(p, 0.4), (s.param("M.tx").unwrap(), 0.3)])
+            .unwrap();
+        for (q, what) in [(&a, "移動"), (&b, "移動とチルト")] {
+            let fl = q.flatten_units().unwrap();
+            same_frames(q, &fl, what);
+            close(q, &fl, 1e-11, what);
+        }
+        same_bits(&a.with_params(&[(p, 0.0)]).unwrap(), &s, "戻す");
+        let ps = ["M.shift", "M.tx", "M.dy", "2.t"].map(|n| s.param(n).unwrap());
+        check("折れる群", &s, 1, 0, 6, &ps);
+        check("動かした折れる群", &b, 1, 0, 6, &ps);
+    }
+}
+
+/// 向きが逆の範囲（ミラーの後に 180° の座標変換がある往復）の移動は、空間で同じ向きに動く
+#[test]
+fn the_shift_of_a_turned_pass_goes_the_same_way_in_space() {
+    let mut s = text(
+        "VERS 260327 42\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 4\nFTYP 0 0 1 1 0 0 0\n\
+         XFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.5876 1\nPWAV 1\n\
+         SURF 0\n  TYPE STANDARD\n  CURV 0.0\n  DISZ INFINITY\n\
+         SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 10\n\
+         SURF 2\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 4\n  GLAS ___BLANK 1 0 1.5168 64.17 0 0 0 0 0\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 30\n\
+         SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n  GLAS MIRROR\n\
+         SURF 5\n  TYPE COORDBRK\n  CURV 0.0\n  DISZ 30\n  PARM 1 0\n  PARM 2 0\n  PARM 3 180\n  PARM 4 0\n  PARM 5 0\n  PARM 6 0\n\
+         SURF 6\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 4\n  GLAS ___BLANK 1 0 1.5168 64.17 0 0 0 0 0\n\
+         SURF 7\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 5\n\
+         SURF 8\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n",
+    );
+    let u = s.define_unit("L", &[[2, 3], [6, 7]], [0.0; 3]).unwrap();
+    assert!(!s.shift_is_rigid(u));
+    let a = s
+        .with_params(&[(s.param("L.shift").unwrap(), 0.5)])
+        .unwrap();
+    let t: Vec<f64> = a.surfaces.iter().map(|d| d.t).collect();
+    assert_eq!(&t[1..8], &[10.5, 4.0, 29.5, 0.0, 29.5, 4.0, 5.5]);
+}

@@ -13,9 +13,12 @@
 //!   後の間隔（範囲の最後の面の厚さ）から引く。厚さは鏡のあとで負になるので、共軸のダブルパスの戻りの範囲でも
 //!   同じ式で空間の同じ向きに動く。後の間隔が厚さのソルブならソルブに任せる。物体が無限遠で範囲が面 1 からなら、
 //!   前の間隔は表さないので後の間隔だけが変わる。
+//!   ミラーか BS を含み、光が折れて出るか範囲ごとに入る向きが違う（反射で出る BS・折り曲げミラーの群・別の口から入る BS）なら、
+//!   厚さの足し引きでは後ろの部品まで動くので、`dx` `dy` と同じ剛体の動きとして入口の軸に沿って動かす
+//!   （[`Unit::along`]、[`System::shift_is_rigid`]。近軸量は動きを見ない）。
 //! - `dn` `disp`: 範囲の中の媒質（ガラス）すべての屈折率のずれ・分散の相対変化（面ごとの `dn` `disp` と同じ意味）。
 //!
-//! 面ごとの変更との関係: `shift` `dn` `disp` は範囲の面々のパラメータの組合せそのもので、同じ値を面ごとに与えた系と
+//! 面ごとの変更との関係: 剛体の動きでない `shift` と、`dn` `disp` は範囲の面々のパラメータの組合せそのもので、同じ値を面ごとに与えた系と
 //! ビット一致する。偏心・傾きは座標ブレークを範囲の前後に入れた系（[`System::flatten_units`]、.zmx への書き出しで使う）と
 //! 丸め誤差の範囲で一致する。dOPL/dp（[`crate::fermat`]）・着地点の微分（[`crate::landing`]）も同じ名前で返す。
 //!
@@ -26,6 +29,7 @@
 
 use crate::error::Result;
 use crate::math::*;
+use crate::param::{Kind, Param};
 use crate::surface::{After, Surface, Tilt};
 use crate::system::{Frame, System};
 use crate::{invalid, notimpl};
@@ -53,7 +57,7 @@ pub enum UnitKind {
     Ty,
     /// z 軸まわりの傾き [deg]
     Tz,
-    /// 群の移動（前の間隔に足し、後の間隔から引く）
+    /// 群の移動（前の間隔に足し、後の間隔から引く。光を折る部品は剛体の動き）
     Shift,
     /// 範囲の中の媒質の屈折率のずれ
     Dn,
@@ -118,6 +122,10 @@ pub struct Unit {
     pub motion: [f64; 5],
     /// 群の移動 [mm]（今の厚さに入っている分）
     pub shift: f64,
+    /// 群の移動のうち、厚さでなく剛体の動きで持つ分 [mm]（最初の範囲の入口の座標の z）
+    // 移動の値は System::unit_shift（shift と、光の進む向きを正にしたこの値の和）
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub along: f64,
     /// 読込で作った玉（lens1 …）
     pub auto: bool,
     /// 玉をもとの向き（カタログ・.zmx の向き）から裏返して置いた（プロジェクトの `reversed` の玉）。
@@ -131,9 +139,23 @@ pub struct Unit {
     pub splitter: bool,
 }
 
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+/// 移動を厚さの足し引きで表してよい、最初の範囲の入口の軸からの向きの違い [rad]（座標ブレークの三角関数の丸めの分）
+const COLLINEAR: f64 = 1e-9;
+
 impl Unit {
+    /// 剛体の動きがあるか
     pub fn moved(&self) -> bool {
-        self.motion.iter().any(|&v| v != 0.0)
+        self.along != 0.0 || self.motion.iter().any(|&v| v != 0.0)
+    }
+
+    /// 剛体の動きを 0 にする
+    fn clear_motion(&mut self) {
+        self.motion = [0.0; 5];
+        self.along = 0.0;
     }
 
     /// 範囲の面の数の合計（入れ子の順を決める）
@@ -150,7 +172,7 @@ impl Unit {
         let [dx, dy, tx, ty, tz] = self.motion;
         let r = mm(&mm(&rot(0, tx), &rot(1, ty)), &rot(2, tz));
         let p = self.pivot;
-        (r, sub(add(p, [dx, dy, 0.0]), mv(&r, p)))
+        (r, sub(add(p, [dx, dy, self.along]), mv(&r, p)))
     }
 
     /// 剛体の動きの、motion[i] による微分（dR と dt）
@@ -215,6 +237,68 @@ impl System {
         self.units
             .iter()
             .position(|u| u.name.eq_ignore_ascii_case(t))
+    }
+
+    /// 玉・群 u の移動 `shift` の今の値 [mm]
+    pub fn unit_shift(&self, u: usize) -> f64 {
+        let x = &self.units[u];
+        match x.along {
+            0.0 => x.shift,
+            z => x.shift + self.unit_light_dir(u) * z,
+        }
+    }
+
+    /// 玉・群 u の最初の範囲に入る光の、入口の座標の z での向き（1 か −1）
+    pub(crate) fn unit_light_dir(&self, u: usize) -> f64 {
+        (self.units[u].spans.first()).map_or(1.0, |s| self.light_dir(s[0]))
+    }
+
+    /// 玉・群 u の移動 `shift` が、間隔の足し引きでなく剛体の動きか（ミラーか BS を含み、光が折れて出るか、範囲ごとに
+    /// 入る向きが違う）
+    pub fn shift_is_rigid(&self, u: usize) -> bool {
+        self.shift_signs(u).is_none()
+    }
+
+    /// 玉・群 u を最初の範囲の入口の z へ動かすときの、範囲ごとの [前の間隔, 後の間隔] の係数（±1）。
+    /// 剛体の動きにするなら None
+    pub(crate) fn shift_signs(&self, u: usize) -> Option<Vec<[f64; 2]>> {
+        let unit = &self.units[u];
+        let folds = |s: &[usize; 2]| {
+            (self.surfaces[s[0]..=s[1]].iter()).any(|d| d.is_mirror() && !d.ignore)
+        };
+        let body = unit.splitter || unit.spans.iter().any(folds);
+        let plain = || vec![[1.0, -1.0]; unit.spans.len()];
+        if unit.spans.len() == 1 && !body {
+            return Some(plain());
+        }
+        let fr = raw_frames(self);
+        let axis = |f: &Option<Frame>| f.as_ref().map(|f| col(&f.r, 2));
+        let first = axis(&fr.entry[u][0]);
+        let sign = |f: &Option<Frame>| {
+            let (a, e) = (axis(f)?, first?);
+            (norm(cross(a, e)) <= COLLINEAR).then_some(dot(a, e).signum())
+        };
+        let signs: Option<Vec<[f64; 2]>> = (unit.spans.iter().enumerate())
+            .map(|(k, s)| {
+                let front = sign(&fr.entry[u][k])?;
+                let back = match fr.post[s[0]..=s[1]].iter().rev().find(|f| f.is_some()) {
+                    Some(f) if body => sign(f)?,
+                    _ => front,
+                };
+                Some([front, -back])
+            })
+            .collect();
+        // ミラーも BS も無ければ、軸の向きが違っても厚さで動かす（近軸量とソルブが移動に付いてくる。プロジェクトの
+        // 群の `shift` とも同じ）
+        signs.or_else(|| (!body).then(plain))
+    }
+
+    /// p が玉・群の剛体の動きか（座標系を動かす。面のパラメータの組合せにならない）
+    pub fn is_rigid_motion(&self, p: Param) -> bool {
+        match p.kind {
+            Kind::Unit(UnitKind::Shift) => self.shift_is_rigid(p.index()),
+            k => k.is_unit_motion(),
+        }
     }
 
     /// 玉・群を定義する。同じ名前の自動の玉は、空いている名前（[`System::free_lens_name`]）に変えて残す（公差は自動の玉を
@@ -295,6 +379,7 @@ impl System {
             pivot,
             motion: [0.0; 5],
             shift: 0.0,
+            along: 0.0,
             auto: false,
             flipped: false,
             splitter: false,
@@ -413,6 +498,7 @@ impl System {
                 pivot: [0.0; 3],
                 motion: [0.0; 5],
                 shift: 0.0,
+                along: 0.0,
                 auto: true,
                 flipped: false,
                 splitter: false,
@@ -446,11 +532,7 @@ impl System {
             let ord = order(&s.units);
             let Some(&u) = ord.first() else { break };
             let mut still = s.clone();
-            still
-                .rx_mut()
-                .units
-                .iter_mut()
-                .for_each(|x| x.motion = [0.0; 5]);
+            still.rx_mut().units.iter_mut().for_each(Unit::clear_motion);
             let fr = raw_frames(&still);
             let unit = s.units[u].clone();
             let (r, t) = unit.local();
@@ -553,7 +635,7 @@ impl System {
                 }
                 insert_surfaces(&mut s, a, go, InsertAt::Before);
             }
-            s.rx_mut().units[u].motion = [0.0; 5];
+            s.rx_mut().units[u].clear_motion();
         }
         // 座標ブレークの媒質は前の媒質（changed が媒質を解き直す）
         s.changed()?;

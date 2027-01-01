@@ -1296,6 +1296,7 @@ pub fn report(spec: &McSpec, r: &McResult, o: &OutOpts) -> ToleranceReport {
             notes.push(n);
         }
     }
+    notes.extend(tolerance::pass_notes(spec));
     if let Some(e) = &r.no_surrogate {
         notes.push(format!(
             "the surrogate model can't be used ({e}), so every trial was traced"

@@ -393,6 +393,7 @@ removed the coordinate return of surface {k} (to surface {j})	面 {k} の座標�
 removed the parameter names {} (surface {j} was deleted)	パラメータの名前 {} を外しました（面 {j} を消したため）
 removed the macro solve of surface {j} ({})	面 {j} のマクロのソルブ（{}）を外しました
 the {what} solve {kind} of surface {k} is solved again in every trial, so it acts as a compensator (to hold the nominal value or to put a tolerance on it, remove the solve; a tolerance on a solved value makes the trials fail)	面 {k} の{what}のソルブ {kind} は試行ごとに解き直すので、コンペンセータとして働きます（公称の値で止めるときと、その値に公差を付けるときは、ソルブを外します。付いたまま公差を付けると試行がエラーになります）
+{n} tolerances move the later pass of {parts} away from the first pass, although it is one part ({names}): the light comes back to it around a ring, and an error of a gap in the ring moves everything after it, so their effect differs from the real system	{parts} は 1 つの部品なのに、2 回目に通る位置が 1 回目とずれる公差が {n} 個あります（{names}）。光が輪を回って同じ部品へ戻るシステムでは、輪の中の間隔の誤差が後ろの面を全部動かすので、効き方が実物と違います
 the macro solve of surface {k} ({what}) is solved again in every trial, so it acts as a compensator (to hold the nominal value or to put a tolerance on it, remove the solve; a tolerance on a solved value makes the trials fail)	面 {k} のマクロのソルブ（{what}）は試行ごとに解き直すので、コンペンセータとして働きます（公称の値で止めるときと、その値に公差を付けるときは、ソルブを外します。付いたまま公差を付けると試行がエラーになります）
 removed the finish of surface {j}	面 {j} の仕上げを外しました
 the surfaces after the decentered or tilted surfaces {} to {} no longer follow the thicknesses inside	偏心・チルトした面 {}〜{} の後ろの面は、中の厚みに従わなくなりました

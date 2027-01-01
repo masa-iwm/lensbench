@@ -616,7 +616,7 @@ fn identity_state_picks_inside_an_import_keep_the_system() {
     let mut n = 0;
     for lt in ["", r#""tilt": [3, 0, 0],"#] {
         for it in ["", r#""tilt": [0, 2, 0],"#] {
-            // 群の最後の間隔は、中の玉の最後の面の厚さ（傾けた玉なら玉の戻りの厚さ）
+            // 群の最後の間隔は、中の玉を傾けても群の中の空気 3
             let a = format!(
                 r#"{{ {HEAD} "blocks": [{stop}, {{"type": "group", "id": "G", "tilt": [2, 1, 0],
                   "blocks": [{}, {{"type": "air", "t": 3}}]}}, {{"type": "air", "t": 5}}, {}, {{"type": "air", "t": 6}}] }}"#,
@@ -637,12 +637,6 @@ fn identity_state_picks_inside_an_import_keep_the_system() {
                 (fold, &plain, "T/"),
             ] {
                 for (id, i, t) in [("G", 0, 4.0), ("G", 1, 3.0), ("L", 0, 4.0), ("K", 0, 4.0)] {
-                    // 傾けた玉の後の空気は玉の戻りの厚さで、玉の最後の面の厚さは 0
-                    let t = if id == "G" && i == 1 && !lt.is_empty() {
-                        0.0
-                    } else {
-                        t
-                    };
                     let to = format!(r#"{{"block": "{at}{id}", "surface": {i}, "field": "t"}}"#);
                     let txt = format!(
                         r#"{{ {HEAD} "blocks": [{{"type": "stop", "semi": 2}}, {{"type": "air", "t": 10}}, {pre} {block},
