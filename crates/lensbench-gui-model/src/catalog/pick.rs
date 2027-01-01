@@ -29,17 +29,8 @@ pub fn pick_from(r: &LensRow) -> (Block, f64, bool) {
         return (p, air, false);
     }
     if r.kind == RowKind::Prism {
-        // 登録されたカタログで引ければメーカーと型番、ほかはカタログのファイルの項目
-        let src = match &r.source {
-            Some(f) if !f.is_empty() && !registered(&r.vendor, &r.part, f) => {
-                PartSource::User(lensbench_project::UserRef {
-                    path: f.to_string(),
-                    item: r.part.clone(),
-                })
-            }
-            _ => src(),
-        };
-        let p = Block::catalog_prism(src);
+        let known = (r.source.as_ref()).is_some_and(|f| registered(&r.vendor, &r.part, f));
+        let p = prism_from(r, known);
         let air = p.kind().new_air();
         return (p, air, false);
     }
@@ -73,6 +64,28 @@ pub fn pick_from(r: &LensRow) -> (Block, f64, bool) {
         _ => Block::new_catalog(&r.vendor, &r.part),
     };
     (p, air, true)
+}
+
+/// カタログのプリズムの行の要素。出どころは、登録されたカタログで引ければ（known）メーカーと型番、ほかはカタログのファイルの
+/// 項目。形は一覧が読んだファイルから見る（登録されたカタログは計算のたびに読み直され、確かめた後に替わることがある）
+pub fn prism_from(r: &LensRow, known: bool) -> Block {
+    let named = PartSource::Catalog(PartRef {
+        vendor: r.vendor.clone(),
+        part: r.part.clone(),
+    });
+    let Some(f) = r.source.as_ref().filter(|f| !f.is_empty()) else {
+        return Block::catalog_prism(named);
+    };
+    let mut p = Block::catalog_prism(PartSource::User(lensbench_project::UserRef {
+        path: f.to_string(),
+        item: r.part.clone(),
+    }));
+    if let Block::Prism { source, .. } = &mut p {
+        if known {
+            *source = Some(named);
+        }
+    }
+    p
 }
 
 /// 登録されたカタログで vendor の part を引くとファイル file か

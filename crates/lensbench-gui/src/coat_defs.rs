@@ -4,12 +4,12 @@
 use std::collections::BTreeMap;
 
 use egui::{RichText, Ui};
-use egui_plot::{Legend, Line, LineStyle, Plot};
+use egui_plot::{Legend, LineStyle, Plot};
 use lensbench_project::filter::CoatSpec;
 
 use lensbench_gui_base::i18n::{tr, trf};
-use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields;
+use lensbench_gui_kit::{plot_tools, theme};
 use lensbench_gui_model::definitions::{
     self, kind_label, kind_of, name_error, with_kind, CurveSheet, SysTable, KINDS,
 };
@@ -324,11 +324,11 @@ fn curve_plot(ui: &mut Ui, id: egui::Id, spec: &CoatSpec, height: f32) {
         .include_x(hi)
         .x_axis_label(tr("Wavelength [nm]"))
         .y_axis_label(tr("Transmission"));
-    lensbench_gui_kit::plot_tools::nav(ui, plot, true, |pl| {
-        pl.line(Line::new(trf("{}°", &[&0]), p0).color(theme::series(0)));
+    plot_tools::nav(ui, plot, true, |pl| {
+        pl.line(plot_tools::line(trf("{}°", &[&0]), p0).color(theme::series(0)));
         if !p45.is_empty() {
             pl.line(
-                Line::new(trf("{}°", &[&45]), p45)
+                plot_tools::line(trf("{}°", &[&45]), p45)
                     .color(theme::series(1))
                     .style(LineStyle::Dashed { length: 6.0 }),
             );

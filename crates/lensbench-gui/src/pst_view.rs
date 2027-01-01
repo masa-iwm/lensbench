@@ -1,13 +1,13 @@
 //! 迷光の PST（`pst`）の図: 入射角ごとの PST の対数グラフと、選んだ角度の経路ごとのパワーの表
 
 use egui::Ui;
-use egui_plot::{Line, Plot, Points};
+use egui_plot::{Plot, Points};
 use serde_json::Value;
 
 use crate::figures::weak;
 use lensbench_core::text::fmt_sig;
 use lensbench_gui_base::i18n::tr;
-use lensbench_gui_kit::theme;
+use lensbench_gui_kit::{plot_tools, theme};
 use lensbench_gui_model::pst;
 
 /// PST の図。sel は経路の表を出す角度の番号（0 始まり。図の見方として選ぶ）
@@ -45,13 +45,13 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
         .y_axis_label(tr("PST (log scale)"))
         .y_axis_formatter(|m, _| pst::log_tick(m.value));
     let accent = theme::series(0);
-    lensbench_gui_kit::plot_tools::show(ui, plot, "°", |p, reg| {
-        reg.push(lensbench_gui_kit::plot_tools::Series::new(
-            "PST".to_string(),
-            accent,
-            &pts,
-        ));
-        p.line(Line::new("PST", pts.clone()).color(accent).width(1.6_f32));
+    plot_tools::show(ui, plot, "°", |p, reg| {
+        reg.push(plot_tools::Series::new("PST".to_string(), accent, &pts));
+        p.line(
+            plot_tools::line("PST", pts.clone())
+                .color(accent)
+                .width(1.6_f32),
+        );
         p.points(Points::new("", pts.clone()).color(accent).radius(3.0));
         if let Some(c) = chosen {
             p.points(Points::new("", vec![c]).color(theme::series(1)).radius(5.5));

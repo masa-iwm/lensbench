@@ -4,7 +4,7 @@ use crate::draw_egui as de;
 use egui::{RichText, Ui};
 use egui_plot::{GridInput, GridMark};
 use lensbench_gui_base::i18n::tr;
-use lensbench_gui_kit::theme;
+use lensbench_gui_kit::{plot_tools, theme};
 use lensbench_gui_model::run_out::{Cell, Grid, Look, Part, Plot};
 
 /// 並びを上から描く。表の「使う」を押したらその行の番号
@@ -150,7 +150,7 @@ fn x_text(m: GridMark) -> String {
 }
 
 fn plot(ui: &mut Ui, p: &Plot) {
-    use egui_plot::{Bar, BarChart, HoverPosition, Legend, Line, LineStyle, Points, VLine};
+    use egui_plot::{Bar, BarChart, HoverPosition, Legend, LineStyle, Points, VLine};
     if let Some(t) = &p.title {
         ui.label(RichText::new(t).small().weak());
     }
@@ -173,9 +173,9 @@ fn plot(ui: &mut Ui, p: &Plot) {
         e = e.y_axis_label(y.clone());
     }
     let dark = ui.visuals().clone();
-    let r = lensbench_gui_kit::plot_tools::nav(ui, e, true, |pu| {
+    let r = plot_tools::nav(ui, e, true, |pu| {
         for (i, l) in p.lines.iter().enumerate() {
-            let line = Line::new(&l.name, l.points.clone());
+            let line = plot_tools::line(&l.name, l.points.clone());
             if l.dots {
                 let c = theme::series(i);
                 pu.line(line.color(c));
@@ -334,5 +334,41 @@ mod tests {
                 assert!(marks.iter().all(|m| (a..=b).contains(&m.value)));
             }
         }
+    }
+
+    /// 細かい段の続く累積分布も 1 本の線で描く（塗りつぶしの帯に替えない）
+    #[test]
+    fn a_dense_cumulative_curve_stays_a_line() {
+        // 横の 1 点の間に何点も入る所と、離れる所がある
+        let points: Vec<_> = (0..200)
+            .map(|i| [(f64::from(i) / 200.0).powi(4), f64::from(i + 1) / 2.0])
+            .collect();
+        let p = Plot {
+            id: "dense",
+            height: 180.0,
+            lines: vec![lensbench_gui_model::run_out::Line {
+                name: "Cumulative distribution".into(),
+                points,
+                dots: false,
+                cumulative: true,
+            }],
+            ..Plot::default()
+        };
+        let ctx = egui::Context::default();
+        let raw = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(420.0, 200.0),
+            )),
+            ..Default::default()
+        };
+        // 1 フレーム目は軸の範囲が決まらない
+        let _ = ctx.run_ui(raw(), |ui| plot(ui, &p));
+        let out = ctx.run_ui(raw(), |ui| plot(ui, &p));
+        let shapes: Vec<_> = out.shapes.iter().map(|s| &s.shape).collect();
+        let band = |s: &&&egui::Shape| matches!(s, egui::Shape::Band(_));
+        assert_eq!(shapes.iter().filter(band).count(), 0);
+        let whole = |s: &&egui::Shape| matches!(s, egui::Shape::Path(l) if l.points.len() == 200);
+        assert!(shapes.iter().any(whole));
     }
 }

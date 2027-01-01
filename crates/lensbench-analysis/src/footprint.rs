@@ -259,8 +259,8 @@ const OVERFILL_SHARE: f64 = 0.2;
 
 /// 光束が玉や鏡より太く、光線の多く（[`OVERFILL_SHARE`] より多く）が像面へ届かないときの注意（英語）。軸に一番近い視野の
 /// 主波長で見る。わざと切る所（空気の中の絞り・開口・遮蔽）で止まる光線は
-/// 数えない（玉や鏡の面が絞りなら、その縁で止まる分も数える）。追跡できない系は None
-/// （解析そのものが誤りを出す）
+/// 数えない（玉や鏡の面が絞りなら、その縁で止まる分も数える）。一番多く止める面で、多くが全反射か伝わらない回折の次数で
+/// 止まるなら、面の大きさでなくその理由を言う。追跡できない系は None（解析そのものが誤りを出す）
 pub fn overfill_note(s: &System) -> Option<String> {
     let far = |i: &usize| s.fields[*i].x.hypot(s.fields[*i].y);
     let f = (0..s.fields.len()).min_by(|a, b| far(a).total_cmp(&far(b)))?;
@@ -271,37 +271,55 @@ pub fn overfill_note(s: &System) -> Option<String> {
         let d = &s.surfaces[k];
         edge[k] || d.is_mirror() || d.typ() == SurfType::Paraxial
     };
-    let mut lost = vec![0usize; s.surfaces.len()];
+    // 面ごとの止まる光線の数: 縁の外（面に当たらないものも）・全反射・伝わらない次数
+    let mut lost = vec![[0usize; 3]; s.surfaces.len()];
     for r in &t.rays {
         match r.status {
-            RayStatus::Ok if r.vig > 0 && part(r.vig) => lost[r.vig] += 1,
+            RayStatus::Ok if r.vig > 0 && part(r.vig) => lost[r.vig][0] += 1,
             // 先に開口でけられた光線は、その開口で数える
             RayStatus::Missed { surf }
             | RayStatus::Tir { surf }
             | RayStatus::Evanescent { surf } => {
-                let k = if r.vig > 0 { r.vig } else { surf };
+                let (k, why) = match r.status {
+                    _ if r.vig > 0 => (r.vig, 0),
+                    RayStatus::Tir { .. } => (surf, 1),
+                    RayStatus::Evanescent { .. } => (surf, 2),
+                    _ => (surf, 0),
+                };
                 if r.vig == 0 || part(k) {
-                    lost[k] += 1;
+                    lost[k][why] += 1;
                 }
             }
             _ => {}
         }
     }
-    let share = lost.iter().sum::<usize>() as f64 / px.len() as f64;
+    let share = lost.iter().flatten().sum::<usize>() as f64 / px.len() as f64;
     if share <= OVERFILL_SHARE {
         return None;
     }
-    let k = (0..lost.len()).max_by_key(|&k| (lost[k], std::cmp::Reverse(k)))?;
+    let k =
+        (0..lost.len()).max_by_key(|&k| (lost[k].iter().sum::<usize>(), std::cmp::Reverse(k)))?;
+    let (pct, f) = (format!("{:.0}", share * 100.0), f + 1);
+    let [edge, tir, order] = lost[k];
+    if order > edge.max(tir) {
+        return Some(format!(
+            "{pct} % of the rays of field {f} at the primary wavelength don't get through the lenses and mirrors; surface {k} stops the most, because its diffraction order does not propagate at this wavelength and angle (evanescent)"
+        ));
+    }
+    if tir > edge {
+        return Some(format!(
+            "{pct} % of the rays of field {f} at the primary wavelength don't get through the lenses and mirrors; surface {k} stops the most, by total internal reflection"
+        ));
+    }
     let d = &s.surfaces[k];
     let size = match d.ap {
         Aperture::Circular { max, .. } => max,
         Aperture::Floating { semi } => semi,
         _ => d.semi,
     } * 2.0;
-    let (pct, epd) = (format!("{:.0}", share * 100.0), s.paraxial().epd);
+    let epd = s.paraxial().epd;
     Some(format!(
-        "{pct} % of the rays of field {f} at the primary wavelength don't get through the lenses and mirrors; surface {k} (diameter {size:.4} mm) stops the most, and the entrance pupil diameter is {epd:.4} mm",
-        f = f + 1,
+        "{pct} % of the rays of field {f} at the primary wavelength don't get through the lenses and mirrors; surface {k} (diameter {size:.4} mm) stops the most, and the entrance pupil diameter is {epd:.4} mm"
     ))
 }
 

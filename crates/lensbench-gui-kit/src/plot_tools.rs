@@ -1,7 +1,7 @@
 //! 解析グラフの操作（図と同じ拡大・移動・囲んで拡大・全体、目盛りの上でその軸だけ）と、カーソルの横軸の値での各曲線の値。
 
 use egui::{Color32, Ui};
-use egui_plot::{Plot, PlotBounds, PlotPoint, PlotResponse, PlotUi};
+use egui_plot::{Line, Plot, PlotBounds, PlotPoint, PlotResponse, PlotUi};
 
 /// カーソルの値を出す曲線
 pub struct Series {
@@ -18,6 +18,12 @@ impl Series {
             pts: pts.to_vec(),
         }
     }
+}
+
+/// グラフの折れ線。egui_plot の既定は、横の 1 点の間に 2 つ以上の点がある所を、縦の下端から上端までの塗りつぶしの帯に
+/// 替える。公差の累積分布のように細かく登る曲線では、そこだけ太く塗りつぶされて見えるので、いつも線で描く
+pub fn line(name: impl Into<String>, pts: Vec<[f64; 2]>) -> Line<'static> {
+    Line::new(name, pts).allow_band(false)
 }
 
 /// 折れ線 pts の横軸 x での値（線形補間）。x が曲線の範囲の外なら None

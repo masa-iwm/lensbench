@@ -574,6 +574,48 @@ fn a_beam_wider_than_the_lens_is_noted() {
     assert_eq!(found(&sv), None);
 }
 
+/// 光線が縁でなく、伝わらない回折の次数か全反射で止まる系の注意は、面の大きさ（光線が届かないと 0）でなくその理由を言う
+#[test]
+fn a_note_on_lost_rays_names_the_reason() {
+    lensbench_lang::register();
+    let sv = Session::new();
+    let text = |surfaces: Value| {
+        let doc = json!({
+            "wavelengths": [{"um": 0.8}],
+            "aperture": {"type": "epd", "value": 4},
+            "glass_catalogs": ["SCHOTT"],
+            "blocks": [
+                {"type": "stop"},
+                {"type": "air", "t": 5},
+                {"type": "surfaces", "id": "G", "surfaces": surfaces},
+                {"type": "air", "t": 10}
+            ]
+        });
+        open(&sv, doc);
+        let n = (notices(&sv).into_iter())
+            .find(|n| n.kind == "overfill")
+            .expect("a note");
+        assert_eq!(n.target, Some(Target::Block("G".into())));
+        assert!(!n.text.contains("diameter"), "{}", n.text);
+        let v = call(&sv, "analyze", json!({"cmd": "spot"}));
+        assert!(v["warnings"].to_string().contains(&n.text), "{v}");
+        (lensbench_core::i18n::translate(&n.text), n.text)
+    };
+    // 1.3 本/µm × 0.8 µm > 1: 垂直に当てると 1 次は出ない
+    let (ja, en) = text(json!([
+        {"c": 0, "action": {"grating": {"lines_per_mm": 1300, "order": 1}}}
+    ]));
+    assert!(en.starts_with("100 %") && en.contains("evanescent"), "{en}");
+    assert!(ja.contains("回折の次数が伝わりません"), "{ja}");
+    // 平らな面から入り、出る面が 50° 傾いている（N-BK7 の臨界角は約 41°）
+    let (ja, en) = text(json!([
+        {"c": 0, "t": 5, "medium": "N-BK7"},
+        {"c": 0, "shape": "tilted", "tilted": {"tan": [0, 1.19]}}
+    ]));
+    assert!(en.contains("total internal reflection"), "{en}");
+    assert!(ja.contains("全反射します"), "{ja}");
+}
+
 /// 室温から遠い温度では、屈折率が外挿になる注意を注意の一覧と解析の結果に出す。ふつうの温度と、屈折率を環境に合わせない系には出さない
 #[test]
 fn a_far_temperature_is_noted() {

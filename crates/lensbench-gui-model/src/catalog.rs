@@ -36,7 +36,7 @@ pub use list::List;
 pub use near::{
     field_surface, merit_params, model_count, near_heads, near_merit_hint, Near, Swap, Swaps,
 };
-pub use pick::{off_axis_of, pick_from, same_file};
+pub use pick::{off_axis_of, pick_from, prism_from, same_file};
 pub use preview::{negative_preview_focus, preview_project};
 pub use refs::{
     channel_name, not_listed_text, sensor_ref_text, sensor_text, unknown_text, CHANNELS,

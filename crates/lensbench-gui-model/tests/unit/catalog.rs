@@ -246,6 +246,27 @@ fn preview_project_has_one_lens() {
     );
 }
 
+/// メーカーと型番で引くナイフエッジも、稜をずらす量は一覧が読んだファイルから決める（登録されたカタログが、確かめた後に
+/// 別の計算で替わっていても、稜が光軸に残らない）
+#[test]
+fn a_named_knife_edge_does_not_need_the_registered_catalog() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let r = LensRow {
+        vendor: "Not Registered".into(),
+        part: "KEM-10".into(),
+        kind: RowKind::Prism,
+        source: Some(format!("{root}/examples/lenses/LBP/parts.json").into()),
+        ..Default::default()
+    };
+    let p = serde_json::to_value(prism_from(&r, true)).unwrap();
+    assert_eq!(p["source"]["catalog"]["part"], "KEM-10", "{p}");
+    let y = p["offset"][1].as_f64().expect("offset");
+    assert!(
+        (y + 10.0 * std::f64::consts::SQRT_2 / 4.0).abs() < 1e-12,
+        "{p}"
+    );
+}
+
 #[test]
 fn glass_filter() {
     let g = |n: &str, nd: f64, vd: f64| GlassRow {
