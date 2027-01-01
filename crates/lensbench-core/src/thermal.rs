@@ -118,9 +118,10 @@ fn lens_surface(s: &System, j: usize) -> bool {
     d.is_mirror() || glass(&d.mat) || (j > 0 && glass(&s.surfaces[j - 1].mat))
 }
 
-/// 面 j の y = h の矢高（形の外は NaN）
+/// 面 j の y = h の矢高（面の無い所では、面がある所の終わりの矢高）
 fn sag(s: &System, j: usize, h: f64) -> f64 {
-    s.surfaces[j].nominal().sag(0.0, h).0
+    let d = &s.surfaces[j];
+    d.nominal().sag(0.0, d.formed_to(h)).0
 }
 
 /// 空気の間隔のスペーサーが当たる縁（OpticStudio 2026 R1.01 で確かめた）。高さはクリア半径と円形の開口の大きい方 + チップゾーン。

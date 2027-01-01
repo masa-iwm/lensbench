@@ -1288,8 +1288,8 @@ impl System {
         self.edge_radius(j).max(fixed.unwrap_or(0.0))
     }
 
-    /// 面 j の形が終わる縁の半径: 円形の開口の面は開口の最大の半径（クリア半径より小さくても）、ほかはクリア半径。
-    /// どちらもチップゾーンを足す。機械半径がこれより大きい面は、外が平らな輪になる
+    /// 面 j の縁の半径: 円形の開口の面は開口の最大の半径（クリア半径より小さくても。偏心は見ない）、ほかはクリア半径。どちらも
+    /// チップゾーンを足す。機械半径と Make Thermal の間隔が使う（OpticStudio 26.1 で確認）。形が終わる所は [`System::shape_radius`]
     pub fn edge_radius(&self, j: usize) -> f64 {
         let d = &self.surfaces[j];
         let open = match d.ap {
@@ -1297,6 +1297,20 @@ impl System {
             _ => d.semi,
         };
         open + d.chip_zone
+    }
+
+    /// 面 j の形が終わって平らになる半径（縁の厚み・体積の項、場面の玉の縁）:
+    /// - 中心の合った円形の開口の面は開口の最大の半径、ほかはクリア半径。chip ならチップゾーンを足す。
+    ///   zone は縁に対する割合（縁そのものは 1）
+    /// - 偏心した円形の開口は、頂点のまわりの縁を決めないので見ない（OpticStudio の縁の厚みは偏心を捨てた開口の半径で測る）
+    /// - 面の無い所（球の半径の外など）までは伸びず、面がある所の終わりで止まる（OpticStudio 26.1 で確認）
+    pub fn shape_radius(&self, j: usize, chip: bool, zone: f64) -> f64 {
+        let d = &self.surfaces[j];
+        let open = match d.ap {
+            crate::surface::Aperture::Circular { max, dx, dy, .. } if dx == 0.0 && dy == 0.0 => max,
+            _ => d.semi,
+        };
+        d.formed_to(zone * (open + if chip { d.chip_zone } else { 0.0 }))
     }
 
     /// 面 j の機械半径（OpticStudio の Mech Semi-Dia、.zmx の MEMA。固定した値が自動より小さければ自動のまま）:
@@ -1355,11 +1369,5 @@ impl System {
             b += 1;
         }
         (a..=b).filter(move |&i| !self.surfaces[i].ignore)
-    }
-
-    /// 面 j の形が終わって平らになる半径（クリア半径 + チップゾーン）
-    pub fn flat_from(&self, j: usize) -> f64 {
-        let d = &self.surfaces[j];
-        d.semi + d.chip_zone
     }
 }

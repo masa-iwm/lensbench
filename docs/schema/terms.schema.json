@@ -1356,7 +1356,7 @@
               "description": "和でなく面ごとに min・max と比べ、はみ出しを足す（その媒質の面だけ。OpticStudio の MNCT・MNCA・MNEG など）"
             },
             "edge": {
-              "description": "縁の厚み（面とその次の面の矢高を、それぞれの面の形が終わる半径（クリア半径 + チップゾーン）× zone の高さで測る）",
+              "description": "縁の厚み（面とその次の面の矢高を、それぞれの面の形が終わる半径（開口の半径かクリア半径 + チップゾーン）× zone の高さで測る）",
               "type": [
                 "boolean",
                 "null"

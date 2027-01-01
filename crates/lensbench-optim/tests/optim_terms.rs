@@ -842,3 +842,64 @@ fn a_nan_derivative_falls_back_to_differences() {
     assert!(r.inactive.is_empty(), "{:?}", r.inactive);
     assert!(r.merit < 1e-6 * r.merit0, "{} {}", r.merit0, r.merit);
 }
+
+/// 円形の開口のある面の縁の厚みと体積: 中心の合った開口は開口の半径で面を終わらせ、球の半径より大きい開口は面のある所
+/// （球の半径）で終わらせる。偏心した開口は縁とみない
+#[test]
+fn edge_and_volume_end_at_a_centred_aperture() {
+    use lensbench_core::surface::Aperture;
+    let values = |ap: Option<(f64, f64)>| {
+        let mut rx = load("A0").into_prescription();
+        if let Some((max, dx)) = ap {
+            rx.surfaces[1].ap = Aperture::Circular {
+                min: 0.0,
+                max,
+                dx,
+                dy: 0.0,
+                hdx: 0.0,
+                hdy: 0.0,
+            };
+        }
+        let s = rx.build_raw().unwrap();
+        let edge = TermKind::Thickness {
+            surf: 1,
+            to: 1,
+            target: 0.0,
+            edge: Some(1.0),
+            clear: false,
+            axis: Default::default(),
+            each: None,
+        };
+        let volume = TermKind::Volume {
+            surf: 1,
+            to: 1,
+            mass: false,
+            clear: true,
+            cylinder: false,
+            target: 0.0,
+        };
+        let [e, v] = [edge, volume].map(|k| one(&s, k).term_values(&[]).unwrap()[0].value());
+        (e, v, s)
+    };
+    let (plain, volume, s) = values(None);
+    let sag = |r: f64| s.surfaces[1].nominal().sag(0.0, r).0;
+    let semi = s.surfaces[1].semi;
+    for max in [5.0, 12.0] {
+        let e = values(Some((max, 0.0))).0;
+        assert!(
+            (e - (plain + sag(semi) - sag(max))).abs() < 1e-12,
+            "{max} {e}"
+        );
+    }
+    let radius = 1.0 / s.surfaces[1].c;
+    for max in [radius * 1.1, 1000.0] {
+        let (e, v, _) = values(Some((max, 0.0)));
+        assert!(
+            (e - (plain + sag(semi) - radius)).abs() < 1e-11,
+            "{max} {e}"
+        );
+        assert!(v.is_finite(), "{max}");
+    }
+    let (e, v, _) = values(Some((4.0, 5.0)));
+    assert_eq!((e, v), (plain, volume));
+}

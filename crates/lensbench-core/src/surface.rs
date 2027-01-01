@@ -538,10 +538,13 @@ impl Surface {
         }
     }
 
-    /// クリア半径の外に平らな輪を持てる面か（標準面・回転対称な非球面・Binary 1・2。複屈折の面は除く）。自由曲面・回折格子などは自分の縁で
+    /// クリア半径の外に平らな輪を持てる面か（標準面・回転対称な非球面・Binary 1・2。複屈折の面と、偏心した円形の開口の面は除く）。自由曲面・回折格子などは自分の縁で
     /// 終わり、機械半径を玉のほかの面にそろえない（OpticStudio と同じ。[`System::mech_radius`](crate::system::System::mech_radius)）
     pub fn has_flat_rim(&self) -> bool {
-        self.bire.is_none()
+        let centred =
+            !matches!(self.ap, Aperture::Circular { dx, dy, .. } if dx != 0.0 || dy != 0.0);
+        centred
+            && self.bire.is_none()
             && matches!(
                 self.typ(),
                 SurfType::Standard
@@ -552,6 +555,34 @@ impl Surface {
                     | SurfType::Gradium
                     | SurfType::Gradient5
             )
+    }
+
+    /// 頂点から半径 r までのうち、面のある半径（r まで面があれば r のまま、球の半径の外など面の無い所があれば、面がある所の
+    /// 終わり）。OpticStudio も、そこから先を縁の高さのまま平らとみる
+    pub fn formed_to(&self, r: f64) -> f64 {
+        let sh = self.nominal();
+        let there = |r: f64| {
+            (0..8).all(|i| {
+                let (y, x) = (std::f64::consts::FRAC_PI_4 * f64::from(i)).sin_cos();
+                sh.sag(r * x, r * y).0.is_finite()
+            })
+        };
+        if !r.is_finite() || there(r) || !there(0.0) {
+            return r;
+        }
+        // 面のある最大の半径（2 分法で丸めまで）。縁の上の点を組み直した丸めで外へ出ないよう、わずかに内へ寄せる
+        let (mut lo, mut hi) = (0.0, r);
+        loop {
+            let m = 0.5 * (lo + hi);
+            if m <= lo || m >= hi {
+                return lo * (1.0 - 1e-15);
+            }
+            if there(m) {
+                lo = m;
+            } else {
+                hi = m;
+            }
+        }
     }
 
     /// 鏡（材料が [`Material::Mirror`]）

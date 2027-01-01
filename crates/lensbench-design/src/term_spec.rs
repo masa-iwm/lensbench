@@ -271,7 +271,7 @@ pub struct ThickSpec {
     pub to: Option<SurfSel>,
     /// 目標 [レンズ単位]
     pub target: Option<f64>,
-    /// 縁の厚み（面とその次の面の矢高を、それぞれの面の形が終わる半径（クリア半径 + チップゾーン）× zone の高さで測る）
+    /// 縁の厚み（面とその次の面の矢高を、それぞれの面の形が終わる半径（開口の半径かクリア半径 + チップゾーン）× zone の高さで測る）
     pub edge: Option<bool>,
     /// 縁の厚みを測る高さ（面の形が終わる半径に対する割合、既定 1）
     pub zone: Option<f64>,

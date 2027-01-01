@@ -44,7 +44,7 @@ pub enum SurfQ {
     Cost,
     Tce,
     /// 点 (x, y) の向き（(0, 0) は +y）の、包む厚み: 中心の厚み + max(0, 次の面の矢高) − min(0, 面の矢高)。矢高は
-    /// それぞれの面の形が終わる半径（クリア半径 + チップゾーン、その外で面は平ら）の点（OpticStudio の TTVA・TTGT・TTLT の
+    /// それぞれの面の形が終わる半径（円形の開口の半径かクリア半径 + チップゾーン、その外で面は平ら）の点（OpticStudio の TTVA・TTGT・TTLT の
     /// Mode 0）
     Total,
     /// Total の矢高をクリア半径の点で測る（チップゾーンを入れない。TTVA の Mode 1）
@@ -199,7 +199,7 @@ pub(super) fn surface_value(
             let edge = |i: usize| {
                 let f = &s.surfaces[i];
                 let r = if q == SurfQ::Total {
-                    s.flat_from(i)
+                    s.shape_radius(i, true, 1.0)
                 } else {
                     f.semi
                 };
@@ -438,11 +438,11 @@ pub(super) fn thickness_term(s: &System, k: &TermKind) -> Result<TermOut> {
             let (ux, uy) = axis.unit();
             let sag = |i: usize| {
                 let r = if *clear {
-                    s.surfaces[i].semi
+                    z * s.surfaces[i].semi
                 } else {
-                    s.flat_from(i)
+                    s.shape_radius(i, true, *z)
                 };
-                s.surfaces[i].nominal().sag(ux * z * r, uy * z * r).0
+                s.surfaces[i].nominal().sag(ux * r, uy * r).0
             };
             s.surfaces[i].t - sag(i) + sag(i + 1)
         }

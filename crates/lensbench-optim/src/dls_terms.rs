@@ -392,7 +392,7 @@ pub enum TermKind {
         target: f64,
     },
     /// 面 surf から to までの中心の厚みの和 [レンズ単位] − target（surf == to なら 1 面の厚み。OpticStudio の CTVA・TTHI）。
-    /// edge が Some(z) なら縁の厚み（面 i と i + 1 の矢高を、それぞれの面の形が終わる半径（クリア半径 + チップゾーン）× z
+    /// edge が Some(z) なら縁の厚み（面 i と i + 1 の矢高を、それぞれの面の形が終わる半径（円形の開口の半径かクリア半径 + チップゾーン）× z
     /// の高さで。OpticStudio の ETVA の Mode 0）。clear なら矢高をクリア半径 × z で測る（ETVA の Mode 1）。axis は矢高を
     /// 測る向き（面の局所座標、ETVA の Code）。each なら面ごとの厚みを target と比べたはみ出しの和（[`Each`]）。面の番号は System の面の番号（物体面 0）
     Thickness {
@@ -496,8 +496,8 @@ pub enum TermKind {
     /// 面 surf の形の量 − target（[`ShapeQ`]: 傾けた向きの矢高・最適球・断面の局所の曲率。OpticStudio の TSAG・BFSD）。微分は差分
     Shape { surf: usize, q: ShapeQ, target: f64 },
     /// 面 surf から to までの要素の体積 [cm³]（mass ならガラスの要素だけの質量 [g]、密度はカタログ）− target。面 i の要素は
-    /// 面 i と i + 1 の間（空気の間も含む）。外径は 2 面の半径の大きい方（clear ならクリア半径、でなければ玉の半径
-    /// [`SurfQ::MechDiam`] の半分）で、面はクリア半径の外で縁の高さのまま平ら。面の局所座標で数値積分（OpticStudio の
+    /// 面 i と i + 1 の間（空気の間も含む）。外径は 2 面の半径の大きい方（clear なら縁の半径（円形の開口の半径かクリア半径）、でなければ玉の半径
+    /// [`SurfQ::MechDiam`] の半分）で、面は縁の外で縁の高さのまま平ら。面の局所座標で数値積分（OpticStudio の
     /// VOLU・TMAS）。微分は差分
     Volume {
         surf: usize,

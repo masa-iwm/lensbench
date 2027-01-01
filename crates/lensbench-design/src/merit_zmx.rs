@@ -398,7 +398,7 @@ fn kind_of(
             m.insert(key.into(), json!(target * unit));
         }
         // ETGT・ETLT・ETVA: Int1 の面の縁の厚み ≥・≤・＝ 目標。Int2 の Code は測る向き（0 +y・1 +x・2 −y・3 −x、面の局所座標）。
-        // Data2 の Mode 0 は矢高を面の形が終わる半径（クリア半径 + チップゾーン）で、1 はクリア半径で測る（OpticStudio 26.1 で実測）
+        // Data2 の Mode 0 は矢高を面の形が終わる半径（縁の半径 + チップゾーン。円形の開口があれば縁は開口の半径）で、1 はクリア半径で測る（OpticStudio 26.1 で実測）
         "ETGT" | "ETLT" | "ETVA" => {
             let j = int(INT1)?;
             if j < 1 || j as usize >= image {

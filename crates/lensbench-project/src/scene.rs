@@ -6,7 +6,7 @@
 //!   働きの違う面（理想レンズとダミー面など）と、向きの違う開口は、同じ所にあっても別の面。
 //!   同じ系の中で反射を挟まずに続く面（間隔 0 で重ねた ND・開口、接したレンズ）は、同じ所にあっても別の面のまま
 //! - 玉は、ガラスを挟む 2 面ごとの区間（[`Region`]）でつながった面の集まり。区間の縁は OpticStudio の玉の形と同じ:
-//!   面の形はクリア半径＋チップゾーン（[`System::flat_from`]）まで、その外は玉の半径（[`System::lens_radius`]）まで
+//!   面の形は縁の半径（[`System::shape_radius`]）まで、その外は玉の半径（[`System::lens_radius`]）まで
 //!   平らな輪、側面は玉の半径の円柱。2 面の軸がそろわない区間（偏心した玉）と、円でない開口の面（BS のキューブ）の
 //!   区間は縁を作らない（[`Object::closed`] が false）
 //! - 空気中の鏡は鏡、空気中で開口を持つ面と絞りは絞り、像面は検出器、理想レンズなど空気中の働きのある面と、空気中の
@@ -51,7 +51,7 @@ pub enum Shape {
     /// 順次の系の面の形（矢高・開口は面のまま。形は `extent` の半径まで）
     Optical {
         surface: Box<Surface>,
-        /// 面の形の及ぶ半径（玉の面はクリア半径＋チップゾーン、ほかは半直径）
+        /// 面の形の及ぶ半径（玉の面は縁の半径、ほかは半直径）
         extent: f64,
     },
     /// z = 一定の平らな輪（内側の半径〜外側の半径）
@@ -186,7 +186,7 @@ pub struct Scene {
     pub wavelengths: Vec<f64>,
     /// 縁を作れなかった区間などの注意
     pub notes: Vec<String>,
-    /// 面ごとの玉の縁の値（光学面だけ）: (クリア半径＋チップゾーン, 玉の半径)
+    /// 面ごとの玉の縁の値（光学面だけ）: (縁の半径, 玉の半径)
     edge: Vec<Option<(f64, f64)>>,
     /// 足した機構部品（同じ部品を 2 回足さない）
     mech_keys: Vec<Vec<i64>>,
@@ -289,6 +289,18 @@ fn same_mat(a: &Material, b: &Material) -> bool {
     match (a, b) {
         (Material::Glass(x), Material::Glass(y)) => x.eq_ignore_ascii_case(y),
         _ => a == b,
+    }
+}
+
+/// 玉の面 j の範囲（頂点からの半径）。中心の合った円の開口の面は形の終わる半径。偏心した円の開口の面は、開口の全部を含む半径
+/// （開口の中の光がすり抜けないように。開口の外は開口で切る）
+fn reach(s: &System, j: usize) -> f64 {
+    let d = &s.surfaces[j];
+    match d.ap {
+        Aperture::Circular { max, dx, dy, .. } if dx != 0.0 || dy != 0.0 => {
+            d.semi.max(max + dx.hypot(dy)) + d.chip_zone
+        }
+        _ => s.shape_radius(j, true, 1.0),
     }
 }
 
@@ -427,7 +439,7 @@ fn passes(s: &System, md: &[(Material, Material)], ix: &Indices) -> Vec<Pass> {
             kind,
             frame,
             extent: if kind == ObjectKind::Lens {
-                s.flat_from(j)
+                reach(s, j)
             } else {
                 d.semi
             },
@@ -643,8 +655,12 @@ impl Scene {
             let j = pass.surf;
             let d = &s.surfaces[j];
             let extent = pass.extent;
-            let edge = (pass.kind == ObjectKind::Lens)
-                .then(|| (s.flat_from(j), s.lens_radius(j).max(s.flat_from(j))));
+            let edge = (pass.kind == ObjectKind::Lens).then(|| {
+                (
+                    s.shape_radius(j, true, 1.0),
+                    s.lens_radius(j).max(s.shape_radius(j, true, 1.0)),
+                )
+            });
             let face = map.and_then(|m| m[j].face.clone());
             let k = match self.find_same(&pass, d, &walk) {
                 Some((k, flipped)) => {

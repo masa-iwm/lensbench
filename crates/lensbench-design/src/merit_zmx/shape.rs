@@ -36,7 +36,7 @@ pub(super) fn kind(r: &MeritRow, unit: f64, image: usize) -> Result<Map<String, 
     let op = r.op.as_str();
     match op {
         // TTGT・TTLT・TTVA: Int1 の面の包む厚み（Int2 の Code 0〜3 = +y・+x・−y・−x の向き。Data2 の Mode 0 は矢高を面の形
-        // が終わる半径（クリア半径 + チップゾーン）で、1 はクリア半径で測る。OpticStudio 26.1 で実測）
+        // が終わる半径（円形の開口の半径かクリア半径 + チップゾーン）で、1 はクリア半径で測る。OpticStudio 26.1 で実測）
         "TTGT" | "TTLT" | "TTVA" => {
             let j = int(INT1)?;
             if j < 1 || j as usize >= image {

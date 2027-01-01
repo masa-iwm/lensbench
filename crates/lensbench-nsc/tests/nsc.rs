@@ -1694,3 +1694,64 @@ fn detector_pixels_stay_on_the_memory_budget() {
     let e = run(4000, 2, 64 * mem::MIB).unwrap_err();
     assert_eq!(e.code(), lensbench_core::error::code::MEMORY, "{e}");
 }
+
+/// 円形の開口（偏心した物・小さい物・クリア半径より大きい物）の中を順次で通る光線は、場面でも面をすり抜けずに同じ所へ着く
+#[test]
+fn light_inside_an_aperture_meets_the_surface() {
+    use lensbench_core::surface::Aperture;
+    for (max, dx) in [
+        (5.0, 0.0),
+        (3.0, 4.0),
+        (5.0, 3.0),
+        (12.0, 0.0),
+        (1000.0, 0.0),
+    ] {
+        let mut rx = load("A0").into_prescription();
+        rx.surfaces[1].ap = Aperture::Circular {
+            min: 0.0,
+            max,
+            dx,
+            dy: 0.0,
+            hdx: 0.0,
+            hdy: 0.0,
+        };
+        let s = rx.build_raw().unwrap();
+        let coat = Coatings::for_system(&s).unwrap();
+        let mut sc = Scene::new();
+        sc.add_system("system", &s, None).unwrap();
+        sc.finish().unwrap();
+        let tr = Tracer::new(&sc, &[&s], &coat, &wide()).unwrap();
+        let r = s.frames().obj.r;
+        let mut n = 0;
+        // 後ろの玉の径で切れない 5 mm まで
+        for i in -10..=10 {
+            let (p, k) = ([f64::from(i) * 0.5, 0.0, -100.0], [0.0, 0.0, 1.0]);
+            let j = [C64::new(1.0, 0.0), C64::new(0.0, 0.0)];
+            let t = s
+                .trace_pol_launch(
+                    &Launch::Rays { p: &[p], k: &[k] },
+                    s.primary,
+                    PolIn::new(&[j], &coat).no_phase(),
+                    RecSel::Off,
+                )
+                .unwrap();
+            let ray = &t.trace.rays[0];
+            if !ray.status.is_ok() || ray.vig != 0 {
+                continue;
+            }
+            let mut out = Vec::new();
+            tr.trace(&StartRay::polarized(p, k, j, &r, 1.0), 0, false, &mut out);
+            let hit = out.iter().any(|b| {
+                matches!(b.end, End::Detected { x, y, .. }
+                    if b.power > 0.3 && (x - ray.xyz[0]).abs() < 1e-7 && (y - ray.xyz[1]).abs() < 1e-7)
+            });
+            assert!(
+                hit,
+                "radius {max}, decentre {dx}: the ray at x = {} is lost",
+                p[0]
+            );
+            n += 1;
+        }
+        assert!(n >= 8, "radius {max}, decentre {dx}: {n} rays");
+    }
+}

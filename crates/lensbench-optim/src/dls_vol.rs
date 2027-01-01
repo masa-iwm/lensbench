@@ -66,12 +66,12 @@ pub(super) fn term(s: &System, k: &TermKind) -> Result<TermOut> {
             Ok(surface_value(s, i, SurfQ::MechDiam, 0.0, 0.0, s.primary)? / 2.0)
         }
     };
-    // 面の形が終わる半径（玉の半径ではチップゾーンまで、クリア半径ではクリア半径まで。OpticStudio 26.1 で実測）
+    // 面の形が終わる半径。円形の開口の面は開口の最大の半径で終わり、clear はチップゾーンを数えない（OpticStudio 26.1 で実測）
     let flat = |i: usize| {
         if *clear {
-            s.surfaces[i].semi
+            s.shape_radius(i, false, 1.0)
         } else {
-            s.flat_from(i)
+            s.shape_radius(i, true, 1.0)
         }
     };
     if *cylinder {
@@ -106,7 +106,13 @@ pub(super) fn term(s: &System, k: &TermKind) -> Result<TermOut> {
         } else {
             1.0
         };
-        let r = rad(j)?.max(rad(j + 1)?);
+        // 要素の外径。clear は開口の半径（円柱の項の clear はクリア半径のまま。OpticStudio 26.1 で実測）
+        let r = if *clear {
+            s.shape_radius(j, false, 1.0)
+                .max(s.shape_radius(j + 1, false, 1.0))
+        } else {
+            rad(j)?.max(rad(j + 1)?)
+        };
         // mm³ → cm³
         v += rho * element(a, b, r, [flat(j), flat(j + 1)]) / 1000.0;
     }
@@ -154,9 +160,11 @@ fn element(a: &Surface, b: &Surface, r: f64, flat: [f64; 2]) -> f64 {
     let mut v = 0.0;
     for w in cuts.windows(2) {
         let (h0, h1) = (w[0], w[1]);
-        let (m, d) = ((h0 + h1) / 2.0, (h1 - h0) / 2.0);
         for (x, wx) in gx.iter().zip(&gw) {
-            let h = m + d * x;
+            // h = h1 − (h1 − h0) u²、u は 1 → 0: 球の半径で終わる面の矢高の √(h1 − h) を滑らかにする
+            let u = (1.0 - x) / 2.0;
+            let h = h1 - (h1 - h0) * u * u;
+            let d = (h1 - h0) * u;
             let mut ring = 0.0;
             for i in 0..ANGULAR {
                 let (sn, cs) = (std::f64::consts::TAU * i as f64 / ANGULAR as f64).sin_cos();
