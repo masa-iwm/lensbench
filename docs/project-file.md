@@ -87,6 +87,12 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   （`odd_asphere`・`toroid`・`zernike_standard`・`zernike_fringe`・`grid_sag`・`tilted`・`irregular`・`cylinder`・`user`・`biconic_xy`）を書き、種類の値は
   同じ名前の項目に書く（`"toroid": {"radius_x": 80}`、`"zernike": {…}`、`"grid": {…}`、`"tilted": {"tan": [a, b]}`、`"irregular": {…}`、
   `"user": {"model": …}`。Grid Sag の項は `zernike` ではなく `grid`）
+- グリッド（Grid Sag の面と、面の誤差の `grid`）: `{"file": "a.DAT", "data": {"nx": 201, "ny": 201, "dx": 0.1, "dy": 0.1, "xdec": 0, "ydec": 0, "linear": false, "z": …, "nodata": …}}`。
+  `dx`・`dy`（間隔）と `xdec`・`ydec`（中心の偏心）は mm、`linear` は双一次の補間（`false` は双三次）。点は x の小さい順に並べた行を、y の小さい行から。
+  `z` は点ごとの `[z, ∂z/∂x, ∂z/∂y, ∂²z/∂x∂y]`（mm）、`nodata` は値の無い点の印で、無ければ省く。
+  lensbench は `z` を f64（リトルエンディアン）の並びの Base64、`nodata` を点ごとの 1 ビット（点 k はバイト k / 8 の下から k % 8 番目）の Base64 の
+  文字列で書く（点が多いので、数の並びのままだとファイルが大きく、編集も遅い）。手で書くときは数・真偽の並びでもよい。numpy の (ny, nx, 4) の配列 `a` なら
+  `base64.b64encode(a.astype("<f8").tobytes()).decode()` で書けて、`numpy.frombuffer(base64.b64decode(z), "<f8").reshape(ny, nx, 4)` で読める
 - バイコーニック + XY 多項式（`"shape": "biconic_xy"`）: z = (cx x² + cy y²) / (1 + √(1 − (1 + kx) cx² x² − (1 + ky) cy² y²)) + Σ a (x/N)^i (y/N)^j。
   y の向きの曲率とコーニックは `radius`・`conic`、x の向きは `"biconic": {"radius_x": 45, "conic_x": -0.5}`（`radius_x` は `cx` でもよい。
   0 は x の向きが平ら。`biconic` を省けば x の向きも y と同じで、`radius` を変えると一緒に変わる）、項は

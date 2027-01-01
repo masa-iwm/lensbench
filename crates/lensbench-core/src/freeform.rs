@@ -12,6 +12,7 @@
 //! - Grid Sag: 長方形の格子の値（矢高と ∂z/∂x・∂z/∂y・∂²z/∂x∂y）を双三次（または双一次）で補間する。
 
 use crate::batch::lanes::{sel, Lanes, Mask};
+use crate::grid_points;
 use crate::math::*;
 use crate::surface::{SurfType, Surface};
 
@@ -630,8 +631,15 @@ pub struct GridSag {
     pub ydec: f64,
     /// 点ごとの (z, ∂z/∂x, ∂z/∂y, ∂²z/∂x∂y)。並びは y の小さい行から、行の中は x の小さい点から
     /// （iy * nx + ix）。単位は mm
+    #[serde(serialize_with = "grid_points::write_points")]
+    #[schemars(with = "grid_points::PointsSchema")]
     pub z: Vec<[f64; 4]>,
-    /// 値のない点
+    /// 値のない点（1 つも無ければ書き出さない）
+    #[serde(
+        serialize_with = "grid_points::write_marks",
+        skip_serializing_if = "grid_points::no_marks"
+    )]
+    #[schemars(with = "grid_points::MarksSchema")]
     pub nodata: Vec<bool>,
     /// 双一次で補間する（false は双三次）。双一次では傾きも格子点の傾きの双一次補間
     pub linear: bool,
@@ -659,9 +667,13 @@ struct GridSagData {
     /// 格子の中心の偏心 y [mm]
     ydec: f64,
     /// 点ごとの (z, ∂z/∂x, ∂z/∂y, ∂²z/∂x∂y)。並びは y の小さい行から、行の中は x の小さい点から
-    /// （iy * nx + ix）。単位は mm
+    /// （iy * nx + ix）。単位は mm。書き出すのは Base64 の形で、読むのは数の並びでもよい
+    #[serde(deserialize_with = "grid_points::read_points")]
+    #[schemars(with = "grid_points::PointsSchema")]
     z: Vec<[f64; 4]>,
-    /// 値のない点
+    /// 値のない点（省けば無し）。書き出すのは Base64 の形で、読むのは真偽の並びでもよい
+    #[serde(default, deserialize_with = "grid_points::read_marks")]
+    #[schemars(with = "grid_points::MarksSchema")]
     nodata: Vec<bool>,
     /// 双一次で補間する（false は双三次）。双一次では傾きも格子点の傾きの双一次補間
     linear: bool,
@@ -677,8 +689,8 @@ impl TryFrom<GridSagData> for GridSag {
             dy: d.dy,
             xdec: d.xdec,
             ydec: d.ydec,
+            nodata: grid_points::trim_marks(d.nodata, d.z.len()),
             z: d.z,
-            nodata: d.nodata,
             linear: d.linear,
             cells: GridCells::default(),
         };

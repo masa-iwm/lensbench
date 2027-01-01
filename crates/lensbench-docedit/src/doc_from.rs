@@ -441,16 +441,12 @@ pub fn is_branched_bs(b: &Value) -> bool {
 /// か（書けなければブロックをそのまま持ち、種類は [`ElemKind::Raw`]）
 pub fn draft_of(b: &Value) -> R<(Block, bool)> {
     let b: Block = serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
-    elem_or_raw(&b)
+    draft(&b)
 }
 
-/// 欄で書けるブロックか（[`draft_of`] の 2 つ目が偽。ブロックを JSON にして比べるので重い。中身に書く・書き出すとき
-/// だけ）
+/// 欄で書けるブロックか（[`draft`] の 2 つ目が偽。ブロックを JSON にして読み直すので重い。中身に書く・書き出すときだけ）
 pub fn fits_fields(b: &Block) -> bool {
-    serde_json::to_value(b)
-        .ok()
-        .and_then(|v| draft_of(&v).ok())
-        .is_some_and(|d| !d.1)
+    draft(b).is_ok_and(|d| !d.1)
 }
 
 /// 要素の下書きのブロック（[`draft_of`] のブロック）
@@ -471,8 +467,7 @@ pub fn draft_block(b: Block) -> R<Block> {
         } | Block::Surfaces { .. }
     );
     if rewrites {
-        let v = serde_json::to_value(&b).map_err(|e| e.to_string())?;
-        return block_of(&v);
+        return draft(&b).map(|d| d.0);
     }
     // 欄の名前に開けない面の上書きは、block_of と同じく誤り
     for e in b.faces().map_or(&[][..], |f| &f.surface_edits) {
@@ -482,8 +477,8 @@ pub fn draft_block(b: Block) -> R<Block> {
     Ok(b)
 }
 
-/// 要素のブロック 1 つ。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
-fn elem_or_raw(b: &Block) -> R<(Block, bool)> {
+/// [`draft_of`] を型のブロックから。組合せの欄で同じブロックを書けなければ、ブロックをそのまま持つ要素に
+pub fn draft(b: &Block) -> R<(Block, bool)> {
     // 面の上書きはブロックの中身と比べずに、要素のブロックへ戻す
     let mut b = b.clone();
     let es = b
@@ -518,8 +513,8 @@ fn to_fields(b: &Block) -> (Block, bool) {
             Some(x)
         };
         let a = one(serde_json::to_value(b).unwrap_or_default());
-        a.is_some()
-            && a == one(serde_json::to_value(crate::elem::fields_out(p)).unwrap_or_default())
+        let out = crate::elem::fields_out(p);
+        a.is_some() && (out == *b || a == one(serde_json::to_value(out).unwrap_or_default()))
     };
     match elem(b) {
         // BS は欄で書けない項目もブロックに残して持つ（口の先の並びもブロックの `ports` のまま）

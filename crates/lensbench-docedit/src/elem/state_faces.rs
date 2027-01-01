@@ -197,7 +197,7 @@ pub fn state_face_ops(
     use lensbench_project::doc_ops::DocOp;
     let b = lensbench_project::doc_ops::find_block(&p.blocks, id)?;
     b.faces()?;
-    let pk = crate::doc_from::block_of(&serde_json::to_value(b).ok()?).ok()?;
+    let (pk, _) = crate::doc_from::draft(b).ok()?;
     let base = pk.edits();
     let st = p.states.iter().find(|s| s.name == n)?;
     let own = st.set.get(id).and_then(|m| m.get("surface_edits"));

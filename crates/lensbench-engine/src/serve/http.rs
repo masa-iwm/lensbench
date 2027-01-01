@@ -368,7 +368,7 @@ fn websocket(
     if h.param("main") != Some(l.token.as_str()) || !origin_ok || key.is_empty() {
         return respond(&mut w, 403, "text/plain", b"forbidden");
     }
-    let accept = base64(&sha1(
+    let accept = lensbench_core::b64::encode(&sha1(
         format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
     ));
     write!(
@@ -596,23 +596,4 @@ pub fn sha1(data: &[u8]) -> [u8; 20] {
         out[4 * i..4 * i + 4].copy_from_slice(&x.to_be_bytes());
     }
     out
-}
-
-#[doc(hidden)]
-pub fn base64(b: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut s = String::new();
-    for c in b.chunks(3) {
-        let n = (c[0] as u32) << 16
-            | (*c.get(1).unwrap_or(&0) as u32) << 8
-            | *c.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
-            if i <= c.len() {
-                s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
-            } else {
-                s.push('=');
-            }
-        }
-    }
-    s
 }

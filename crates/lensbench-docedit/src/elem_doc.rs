@@ -65,7 +65,7 @@ impl ElemDoc {
         if matches!(b, Block::Group { .. } | Block::Air { .. }) {
             return None;
         }
-        let (pick, raw) = crate::doc_from::draft_of(&serde_json::to_value(b).ok()?).ok()?;
+        let (pick, raw) = crate::doc_from::draft(b).ok()?;
         let set = |k: &str| -> Option<&Map<String, Value>> {
             p.states
                 .iter()

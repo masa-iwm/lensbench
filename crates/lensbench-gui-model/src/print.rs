@@ -41,25 +41,6 @@ fn esc(s: &str) -> String {
     o
 }
 
-/// Base64（画像を HTML に埋める）
-fn base64(b: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut o = String::with_capacity(b.len().div_ceil(3) * 4);
-    for c in b.chunks(3) {
-        let n = (u32::from(c[0]) << 16)
-            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
-            | u32::from(*c.get(2).unwrap_or(&0));
-        for (k, shift) in [18, 12, 6, 0].into_iter().enumerate() {
-            if k <= c.len() {
-                o.push(T[((n >> shift) & 63) as usize] as char);
-            } else {
-                o.push('=');
-            }
-        }
-    }
-    o
-}
-
 /// 見出しに書く、カードの外の事
 pub struct Of<'a> {
     /// 系の名前（無ければ空）とファイルの名前
@@ -155,7 +136,7 @@ impl PrintDoc {
             h.push_str(&format!(
                 "<img alt=\"{}\" src=\"data:image/png;base64,{}\">\n",
                 esc(&self.title),
-                base64(p)
+                lensbench_core::b64::encode(p)
             ));
         }
         for n in &self.notes {

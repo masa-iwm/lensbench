@@ -7,10 +7,12 @@
 use lensbench_core::biconic::{XSection, XyPoly};
 use lensbench_core::diffract::{Binary1, Grating};
 use lensbench_core::figure::FigureError;
+use lensbench_core::freeform::GridSag;
 use lensbench_core::surface as cs;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 
 use crate::sysfile_v2::{self as sf};
 
@@ -331,12 +333,47 @@ fn figure_part(v: &Value, sc: f64) -> Result<Value, String> {
     }
     let mut v = v.clone();
     if sc < 0.0 {
-        let lists = ["/zernike/coef", "/added/coef", "/grid/data/z"];
-        for a in lists {
+        for a in ["/zernike/coef", "/added/coef"] {
             v.pointer_mut(a).into_iter().for_each(negate);
+        }
+        if let Some(d) = v.pointer_mut("/grid/data") {
+            // 点は詰めた文字列なので、格子に読んで変える
+            let bad = |e: serde_json::Error| format!("figure_error: {e}");
+            let mut g: GridSag = serde_json::from_value(d.take()).map_err(bad)?;
+            g.negate();
+            g.z.iter_mut().flatten().for_each(|a| *a += 0.0);
+            *d = serde_json::to_value(g).map_err(bad)?;
         }
     }
     Ok(v)
+}
+
+/// 面の上書きの値 set の面の誤差の格子が、点を数の並びで書いていれば、詰めた文字列に直す（読めなければそのまま）。
+/// 上書きは JSON の値のまま持つので、読むときにそろえる（文書の編集で写す・基本と状態を比べるため）
+fn pack_grid(set: &mut Map<String, Value>) {
+    let d = (set.get_mut("figure_error")).and_then(|e| e.pointer_mut("/grid/data"));
+    let Some(d) = d.filter(|d| d["z"].is_array() || d["nodata"].is_array()) else {
+        return;
+    };
+    if let Some(v) = (serde_json::from_value::<GridSag>(d.clone()).ok())
+        .and_then(|g| serde_json::to_value(g).ok())
+    {
+        *d = v;
+    }
+}
+
+/// 状態の `set` を読む（面の上書きの格子は [`pack_grid`]）
+pub(crate) fn read_state_set<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, Map<String, Value>>, D::Error> {
+    let mut all = BTreeMap::<String, Map<String, Value>>::deserialize(d)?;
+    let edits = (all.values_mut()).filter_map(|m| m.get_mut("surface_edits")?.as_array_mut());
+    for e in edits.flatten() {
+        if let Some(set) = e.get_mut("set").and_then(Value::as_object_mut) {
+            pack_grid(set);
+        }
+    }
+    Ok(all)
 }
 
 /// 数と、並びの中の数の符号を変える（-0 にしない）
@@ -1103,10 +1140,12 @@ impl TryFrom<SurfaceEditRepr> for SurfaceEdit {
                 format!("surface_edits: surface {surface}: {why}")
             }
         })?;
+        let mut set = r.set;
+        pack_grid(&mut set);
         Ok(SurfaceEdit {
             surface,
             coordbrk,
-            set: r.set,
+            set,
         })
     }
 }

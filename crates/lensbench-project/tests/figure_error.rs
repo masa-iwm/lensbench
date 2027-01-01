@@ -373,3 +373,120 @@ fn data_without_a_unit_and_values_it_lacks() {
     assert!(notes.iter().any(|n| n.contains("not a scale")), "{notes:?}");
     assert_eq!(e, own(&base, json!([])).unwrap());
 }
+
+/// 格子の点は、数の並びで書いても詰めた文字列で書いても同じ系になり、書き出すのは詰めた文字列（文書の編集は JSON の値を何度も
+/// 写すので、点ごとの値にしない）。値の無い点の印は、あるときだけ書く
+#[test]
+fn grid_points_are_packed_in_the_document() {
+    for marks in [vec![], vec![3, 8, 24]] {
+        let mut g = grid();
+        for k in &marks {
+            g["data"]["nodata"][*k] = json!(true);
+        }
+        let v = doc(&json!({ "grid": g }), json!([]), json!([]));
+        let p = Project::from_json(&v.to_string()).unwrap();
+        let out = serde_json::to_value(&p).unwrap();
+        let d = &out["blocks"][4]["source"]["surfaces"][0]["figure_error"]["grid"]["data"];
+        // 25 点 × 32 バイト、印は 25 ビットで 4 バイト
+        assert_eq!(d["z"].as_str().unwrap().len(), 1068, "{d}");
+        let bits = (!marks.is_empty()).then(|| json!("CAEAAQ=="));
+        assert_eq!(d.get("nodata"), bits.as_ref());
+        let q: Project = serde_json::from_value(out.clone()).unwrap();
+        assert_eq!(q.blocks, p.blocks);
+        let s = load(&v, None).unwrap().system;
+        let got = error_of(&s).unwrap().grid().unwrap();
+        // 鏡の後なので符号が逆
+        let at = |k: usize| -(1e-3 * (k as f64).sin());
+        assert!((0..25).all(|k| got.z[k][0].to_bits() == at(k).to_bits()));
+        assert!((0..25).all(|k| got.nodata[k] == marks.contains(&k)));
+    }
+}
+
+/// 点の数に合わない・読めない文字列は誤り
+#[test]
+fn broken_grid_points_are_refused() {
+    let p =
+        serde_json::from_value::<Project>(doc(&json!({ "grid": grid() }), json!([]), json!([])));
+    let good = serde_json::to_value(p.unwrap()).unwrap();
+    let at = "/blocks/4/source/surfaces/0/figure_error/grid/data";
+    let z = good.pointer(at).unwrap()["z"].as_str().unwrap().to_string();
+    for (k, x) in [
+        // 24 点
+        ("z", json!(z[..1024])),
+        ("z", json!(z[..1064])),
+        ("z", json!(format!("{}?", &z[..1067]))),
+        ("z", json!(3)),
+        // 3 バイトの印、25 番より後の印
+        ("nodata", json!("CAEA")),
+        ("nodata", json!("CAEAgA==")),
+        ("nodata", json!([true])),
+    ] {
+        let mut v = good.clone();
+        v.pointer_mut(at).unwrap()[k] = x.clone();
+        assert!(serde_json::from_value::<Project>(v).is_err(), "{k} {x}");
+    }
+}
+
+/// 格子の誤差は、面の行・上書き・状態の上書きのどこに、数の並びと詰めた文字列のどちらで書いても、鏡の前でも後でも同じ系に
+/// なる。上書きは、どちらで書いても同じ文書になる
+#[test]
+fn grids_in_edits_follow_the_light() {
+    let rows = json!({ "grid": grid() });
+    let e: FigureError = serde_json::from_value(rows.clone()).unwrap();
+    let packed = serde_json::to_value(&e).unwrap();
+    assert!(packed["grid"]["data"]["z"].is_string());
+    for mirror in [false, true] {
+        let want = 1e-3 * 1f64.sin() * if mirror { -1.0 } else { 1.0 };
+        let get = |error: &Value, edits: Value, state: Option<&Value>| {
+            let set = |e: &Value| json!([{"name": "s", "set": {"L1": {"surface_edits": edit(e.clone())}}}]);
+            let mut v = doc(error, edits, state.map_or(json!([]), set));
+            if !mirror {
+                v["blocks"][2] = json!({"type": "surfaces", "id": "M1", "surfaces": [{"semi": 8}]});
+            }
+            let s = load(&v, state.map(|_| "s")).unwrap().system;
+            let doc = Project::from_json(&v.to_string()).unwrap();
+            (error_of(&s).unwrap().grid().unwrap().z[1][0], doc)
+        };
+        let null = Value::Null;
+        for e in [&rows, &packed] {
+            assert_eq!(get(e, json!([]), None).0, want);
+            assert_eq!(get(&null, edit(e.clone()), None).0, want);
+            assert_eq!(get(&null, json!([]), Some(e)).0, want);
+        }
+        let docs = |e: &Value| {
+            let base = get(&null, edit(e.clone()), None).1;
+            (base, get(&null, json!([]), Some(e)).1)
+        };
+        assert!(docs(&rows) == docs(&packed));
+    }
+}
+
+/// 鏡の後の面に書き戻した格子の誤差は、上書きには光が進む向きの符号で入る
+#[test]
+fn written_back_grids_keep_the_sign_of_the_light() {
+    use lensbench_project::writeback::{write_back, Edited};
+    let e: FigureError = serde_json::from_value(json!({ "grid": grid() })).unwrap();
+    for new in [json!({ "grid": grid() }), serde_json::to_value(&e).unwrap()] {
+        let edits = edit(json!({"zernike": zern()}));
+        let mut p = Project::from_json(&doc(&Value::Null, edits, json!([])).to_string()).unwrap();
+        let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+        let j = (x.system.surfaces.iter()).position(|d| d.mat == "N-BK7");
+        let op = json!([{"op": "set_surface_data", "surface": j, "data": {"figure_error": new}}]);
+        let ops = serde_json::from_value::<Vec<_>>(op).unwrap();
+        let faces: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
+        let ed = Edited {
+            system: &x.system,
+            faces: &faces,
+            before: &x.system,
+        };
+        write_back(&mut p, ed, &ops, &|_| Ok(()));
+        let v = serde_json::to_value(&p).unwrap();
+        let edits = v["blocks"][4]["surface_edits"].as_array().unwrap();
+        let d = (edits.iter().rev())
+            .find_map(|e| e["set"]["figure_error"].pointer("/grid/data"))
+            .unwrap();
+        let g: lensbench_core::freeform::GridSag = serde_json::from_value(d.clone()).unwrap();
+        // 系での値は new、上書きはその逆の符号
+        assert_eq!(g.z[1][0], -1e-3 * 1f64.sin());
+    }
+}

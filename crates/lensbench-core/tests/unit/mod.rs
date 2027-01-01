@@ -1,6 +1,7 @@
 //! ソースの中にあった単体試験（ライブラリを試験用に二重にビルドしないよう結合試験へ移した。各ファイルは元のモジュール 1 つ分）。
 //! ファイルを足したら下の一覧にも足す（足し忘れは it.rs の `every_test_file_is_listed` が落とす）
 
+mod b64;
 mod batch_pol;
 mod bfs;
 mod biconic;

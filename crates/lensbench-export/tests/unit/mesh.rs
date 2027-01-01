@@ -1,16 +1,5 @@
 //! `lensbench_export::mesh` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
-use lensbench_export::mesh::*;
-
-#[test]
-fn base64_matches_rfc4648() {
-    assert_eq!(base64(b""), "");
-    assert_eq!(base64(b"f"), "Zg==");
-    assert_eq!(base64(b"fo"), "Zm8=");
-    assert_eq!(base64(b"foo"), "Zm9v");
-    assert_eq!(base64(b"foobar"), "Zm9vYmFy");
-}
-
 /// 光軸を折る部品: STEP は入る側の部品が持ち、`fold` の置き方で読む。詳しい形を描けた部品の対の枝（出る側）は簡易外形を
 /// 描かない。読めなければ両方とも簡易外形
 #[test]

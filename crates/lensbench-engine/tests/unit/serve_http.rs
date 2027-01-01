@@ -6,9 +6,10 @@ use lensbench_engine::serve::http::*;
 fn handshake_accept() {
     // RFC 6455 の例
     let k = "dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-    assert_eq!(base64(&sha1(k.as_bytes())), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
-    assert_eq!(base64(b"ab"), "YWI=");
-    assert_eq!(base64(b"a"), "YQ==");
+    assert_eq!(
+        lensbench_core::b64::encode(&sha1(k.as_bytes())),
+        "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+    );
 }
 
 #[test]

@@ -18,6 +18,7 @@ pub mod action;
 #[doc(hidden)]
 pub mod aim;
 pub mod axis_points;
+pub mod b64;
 pub mod batch;
 pub mod bfs;
 pub mod biconic;
@@ -42,6 +43,7 @@ pub mod form;
 pub mod freeform;
 pub mod glass;
 pub mod grid;
+mod grid_points;
 pub mod grin;
 pub mod history;
 pub mod i18n;

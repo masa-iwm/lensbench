@@ -179,6 +179,8 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_design::swap_write::object_length", "決まり"),
     ("lensbench_design::swap_write::object_writes", "決まり"),
     // lensbench_core
+    // 画像を HTML の文字列に入れる
+    ("lensbench_core::b64::encode", "決まり"),
     ("lensbench_core::projection::Projection", "型"),
     ("lensbench_core::projection::ProjectionTable", "型"),
     ("lensbench_core::pupil::Apodization", "型"),

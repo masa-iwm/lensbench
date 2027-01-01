@@ -48,7 +48,7 @@ pub(crate) fn nested(b: &Block) -> bool {
 /// 文書 p の要素 id の基本のブロック（状態は当てない）の要素。無い・要素にできなければ None
 pub fn pick_in(p: &Project, id: &str) -> Option<Block> {
     let b = find_block(&p.blocks, id)?;
-    crate::doc_from::block_of(&serde_json::to_value(b).ok()?).ok()
+    crate::doc_from::draft(b).ok().map(|d| d.0)
 }
 
 /// id のブロックの後の空気: 空気（無ければ None）と、空気を置く・指す前のブロックの id
@@ -89,7 +89,7 @@ pub(crate) fn air_after<'x>(blocks: &'x [Block], id: &str) -> Option<AirAfter<'x
 /// 文書のブロック 1 つの写しを要素として書き換え、変わった項目を集める（同じブロックへの書き換えは 1 つの操作に）
 struct Edited {
     order: Vec<String>,
-    /// 前のブロック・写し・欄で書けないブロックか（[`crate::doc_from::draft_of`]。書けなければ書き出すときに欄の形に
+    /// 前のブロック・写し・欄で書けないブロックか（[`crate::doc_from::draft`]。書けなければ書き出すときに欄の形に
     /// 直さない）
     picks: Vec<(Block, Block, bool)>,
 }
@@ -111,7 +111,7 @@ impl Edited {
         if matches!(b, Block::Group { .. }) {
             return None;
         }
-        let (pk, raw) = crate::doc_from::draft_of(&serde_json::to_value(b).ok()?).ok()?;
+        let (pk, raw) = crate::doc_from::draft(b).ok()?;
         self.order.push(id.to_string());
         self.picks.push((b.clone(), pk, raw));
         self.picks.last_mut().map(|x| &mut x.1)

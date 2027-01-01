@@ -157,8 +157,6 @@ fn images_bars_and_named_ticks() {
     let (w, h) = (of(" width=\""), of(" height=\""));
     assert!(w == h && w > 250.0, "{w} {h}");
     assert!(s.contains("Sum&amp;"));
-    assert_eq!(base64(b"Man"), "TWFu");
-    assert_eq!(base64(b"Ma"), "TWE=");
 }
 
 /// 視野が軸上 1 つの系の地図（座標がどれも同じ値）も描く。前は幅 0 の枠で NaN の座標が並んだ

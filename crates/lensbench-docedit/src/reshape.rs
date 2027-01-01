@@ -363,7 +363,7 @@ pub fn reshape_doc(
         .iter()
         .take_while(|x| matches!(x, Block::Air { .. }))
         .count();
-    let pk = crate::doc_from::block_of(&serde_json::to_value(&b).ok()?).ok()?;
+    let (pk, _) = crate::doc_from::draft(&b).ok()?;
     let after: Vec<Air> = list[i + 1..i + 1 + airs]
         .iter()
         .filter_map(Air::of_block)

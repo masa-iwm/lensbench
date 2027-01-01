@@ -799,29 +799,10 @@ pub fn write_gltf<W: Write>(
     } else {
         doc["buffers"][0]["uri"] = json!(format!(
             "data:application/octet-stream;base64,{}",
-            base64(&buf)
+            lensbench_core::b64::encode(&buf)
         ));
         serde_json::to_writer_pretty(&mut *w, &doc).map_err(std::io::Error::other)?;
         writeln!(w)?;
     }
     Ok(())
-}
-
-#[doc(hidden)]
-pub fn base64(b: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut s = String::with_capacity(b.len().div_ceil(3) * 4);
-    for c in b.chunks(3) {
-        let v = (c[0] as u32) << 16
-            | (*c.get(1).unwrap_or(&0) as u32) << 8
-            | *c.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
-            if i <= c.len() {
-                s.push(T[(v >> (18 - 6 * i) & 63) as usize] as char);
-            } else {
-                s.push('=');
-            }
-        }
-    }
-    s
 }

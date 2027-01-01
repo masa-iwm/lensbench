@@ -173,10 +173,10 @@ tests/refs/F0/system.zmx: c2db27a9b6842072
 tests/refs/F1/system.zmx: 3e4635eafaef4d3d
 tests/refs/F2/system.zmx: 78985e9add69dd64
 tests/refs/F3/system.zmx: 1ce21381753c380b
-tests/refs/G0/system.zmx: f6234c527e670cc0
-tests/refs/G1/system.zmx: 0e80457db22fbc04
-tests/refs/G2/system.zmx: affc1f7ec8ea9f85
-tests/refs/G3/system.zmx: 7e3133a483dadcda
+tests/refs/G0/system.zmx: 5cb5bda136907228
+tests/refs/G1/system.zmx: e3fb71f2fe75b3b2
+tests/refs/G2/system.zmx: 66c657de36385e95
+tests/refs/G3/system.zmx: f50e201f704eb9f0
 tests/refs/Z0/system.zmx: d05dffafaf114dc1
 tests/refs/Z1/system.zmx: 19b7502dc40037bc
 tests/refs/Z2/system.zmx: 680a2ecdc25bdd57

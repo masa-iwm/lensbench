@@ -2977,11 +2977,9 @@
           "type": "boolean"
         },
         "nodata": {
-          "description": "値のない点",
-          "items": {
-            "type": "boolean"
-          },
-          "type": "array"
+          "$ref": "#/$defs/MarksSchema",
+          "default": [],
+          "description": "値のない点（省けば無し）。書き出すのは Base64 の形で、読むのは真偽の並びでもよい"
         },
         "nx": {
           "description": "x の点の数",
@@ -3006,17 +3004,8 @@
           "type": "number"
         },
         "z": {
-          "description": "点ごとの (z, ∂z/∂x, ∂z/∂y, ∂²z/∂x∂y)。並びは y の小さい行から、行の中は x の小さい点から\n（iy * nx + ix）。単位は mm",
-          "items": {
-            "items": {
-              "format": "double",
-              "type": "number"
-            },
-            "maxItems": 4,
-            "minItems": 4,
-            "type": "array"
-          },
-          "type": "array"
+          "$ref": "#/$defs/PointsSchema",
+          "description": "点ごとの (z, ∂z/∂x, ∂z/∂y, ∂²z/∂x∂y)。並びは y の小さい行から、行の中は x の小さい点から\n（iy * nx + ix）。単位は mm。書き出すのは Base64 の形で、読むのは数の並びでもよい"
         }
       },
       "required": [
@@ -3027,7 +3016,6 @@
         "xdec",
         "ydec",
         "z",
-        "nodata",
         "linear"
       ],
       "type": "object"
@@ -3611,6 +3599,22 @@
         "source"
       ],
       "type": "object"
+    },
+    "MarksSchema": {
+      "anyOf": [
+        {
+          "description": "点ごとの 1 ビット（点 k はバイト k / 8 の下から k % 8 番目）の Base64",
+          "type": "string"
+        },
+        {
+          "description": "点ごとの真偽",
+          "items": {
+            "type": "boolean"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "点ごとの真偽（書き出すのは Base64、真偽の並びでも読む）"
     },
     "Measure": {
       "description": "大きさの測り方",
@@ -4445,6 +4449,28 @@
           "type": "string"
         }
       ]
+    },
+    "PointsSchema": {
+      "anyOf": [
+        {
+          "description": "点ごとの 4 つの数（f64・リトルエンディアン）を並べた Base64",
+          "type": "string"
+        },
+        {
+          "description": "点ごとの 4 つの数",
+          "items": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "点ごとの 4 つの数（書き出すのは Base64、数の並びでも読む）"
     },
     "PolarizerSpec": {
       "description": "直線偏光子（理想）: 透過軸の向きの強度透過率 `transmittance`、直交する向きは `transmittance / extinction_ratio`",

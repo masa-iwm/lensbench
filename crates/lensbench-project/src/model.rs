@@ -792,7 +792,8 @@ pub struct State {
     /// 状態の名前
     pub name: String,
     /// ブロックの id → 変える値（ブロックの JSON の項目名と値）。群・.zmx の中の群も id で指す
-    #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
+    #[serde(default, deserialize_with = "crate::surface_edit::read_state_set")]
+    #[serde(skip_serializing_if = "crate::defaults::is_default")]
     pub set: BTreeMap<String, Map<String, Value>>,
     /// 系の値（物体距離・開口・視野など、プロジェクトの JSON の項目名と値）
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]

@@ -65,26 +65,6 @@ fn wave_rgb(um: f64) -> Rgb {
     Rgb(m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
 }
 
-/// base64（PNG を data URI に埋める）
-#[doc(hidden)]
-pub fn base64(b: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut o = String::with_capacity(b.len().div_ceil(3) * 4);
-    for c in b.chunks(3) {
-        let n = (c[0] as u32) << 16
-            | (*c.get(1).unwrap_or(&0) as u32) << 8
-            | *c.get(2).unwrap_or(&0) as u32;
-        for k in 0..4 {
-            if k <= c.len() {
-                o.push(T[(n >> (18 - 6 * k) & 63) as usize] as char);
-            } else {
-                o.push('=');
-            }
-        }
-    }
-    o
-}
-
 /// 図 1 つ（選んだ見方・拡大・隠した系列のまま）だけの SVG。画面の図を紙に刷るのに使う。白い紙に、凡例と表は全部
 pub fn plot_svg(plot: &Plot, zoom: &Zoom) -> String {
     let Some(v) = plot.view() else {
@@ -199,7 +179,7 @@ fn image(o: &mut String, plot: &Plot, at: &Img) {
             r.top(),
             r.width(),
             r.height(),
-            base64(&png)
+            lensbench_core::b64::encode(&png)
         );
     }
 }
