@@ -154,7 +154,8 @@ impl Extensions {
         self
     }
 
-    /// 誤りの文の訳の表（`lensbench_core::i18n::add_table` と同じ形の TSV）。install のときに足す
+    /// 誤りの文の訳の表（`lensbench_core::i18n::add_table` と同じ形の TSV）。[`Extensions::add_to`]・install のときに足す（表はプロセスに 1 つで、
+    /// 文の形で引くので、[`lensbench_core::ext::with`] の外に残っても、この拡張の文にしか当たらない）
     pub fn messages(mut self, table: &'static str) -> Self {
         self.messages.push(table);
         self
@@ -306,7 +307,7 @@ impl Extensions {
         Ok(e)
     }
 
-    /// 表 e に足す（同じ名前は置き換える）。名前が組み込みと重なれば誤り
+    /// 表 e に足す（同じ名前は置き換える）。名前が組み込みと重なれば誤り。誤りの文の訳も足す（同じ表は 1 回だけ）
     pub fn add_to(&self, e: &mut Ext) -> lensbench_core::Result<()> {
         for s in &self.sources {
             e.add_catalog_source(s.clone());
@@ -358,11 +359,11 @@ impl Extensions {
         for h in &self.hooks {
             h(e);
         }
+        add_messages(&self.messages);
         Ok(())
     }
 
     /// プロセスの既定に入れる（何度呼んでもよい。同じ名前は置き換える）。名前が組み込みと重なれば誤り（何も入れない）。
-    /// 誤りの文の訳も足す（同じ表は 1 回だけ）
     pub fn install(self) -> lensbench_core::Result<()> {
         lensbench_core::ext::update_default(|e| {
             let mut n = e.clone();
@@ -370,7 +371,6 @@ impl Extensions {
             *e = n;
             Ok::<(), lensbench_core::Error>(())
         })?;
-        add_messages(&self.messages);
         for f in &self.on_install {
             f();
         }
@@ -381,12 +381,11 @@ impl Extensions {
 /// 誤りの文の訳の表を足す（同じ表は 1 回だけ）
 fn add_messages(tables: &[&'static str]) {
     use lensbench_core::LockExt;
-    static ADDED: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+    static ADDED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
     let mut added = ADDED.lock_ok();
     for t in tables {
-        let key = t.as_ptr() as usize;
-        if !added.contains(&key) {
-            added.push(key);
+        if !added.contains(t) {
+            added.push(t);
             lensbench_core::i18n::add_table(t);
         }
     }

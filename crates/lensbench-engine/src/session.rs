@@ -67,16 +67,11 @@ impl Files {
                     root.join(p)
                 };
                 let bad = || RpcErr::app(root_fs::outside(p, true));
-                // 在るものは実体（シンボリックリンクの先）で、書き出す新しいファイルはフォルダの実体で確かめる
+                // 在るものは実体（シンボリックリンクの先）で、書き出す新しいファイル・フォルダは在る所までの実体で確かめる
                 let real = match q.canonicalize() {
                     Ok(r) => r,
                     Err(_) if write => {
-                        let name = q.file_name().filter(|n| *n != "..").ok_or_else(bad)?;
-                        let dir = q.parent().ok_or_else(bad)?;
-                        let dir = dir
-                            .canonicalize()
-                            .map_err(|e| RpcErr::app(format!("{}: {e}", dir.display())))?;
-                        dir.join(name)
+                        root_fs::real(&*lensbench_core::vfs::default_fs(), &q).ok_or_else(bad)?
                     }
                     Err(e) => return Err(RpcErr::app(format!("{}: {e}", p.display()))),
                 };
@@ -229,6 +224,8 @@ const SET_MERGE_S: f64 = 1.0;
 /// 試験は場を別々に作って使う
 pub struct Session {
     pub(crate) files: Files,
+    /// 文書の作業のフォルダ
+    work: doc::WorkDir,
     /// 起動の引数で与えた系と、その読み方の場所（--root の外でも読む）
     given: Mutex<root_fs::Given>,
     served: Mutex<Option<Served>>,
@@ -248,8 +245,6 @@ pub struct Session {
     rev: AtomicU64,
     /// `gui_open` を受ける同じプロセスの GUI（[`Session::set_gui`]。無ければ `gui_open` は誤り）
     gui: Mutex<Option<GuiOpen>>,
-    /// プロセスの中の場の番号（組合せの作業のフォルダの名前。場は動かすとアドレスが変わるので番号で）
-    pub(crate) id: u64,
     /// 場の計算の既定（ガラス・マクロのフォルダ、拡張の表。[`Scope`]）
     scope: Scope,
     /// `read_file_notes` の直前キャッシュと同時読み込みの合流（Preview と Load の二重展開を防ぐ）
@@ -336,10 +331,9 @@ impl Session {
 
     /// 要求で与えたパスの扱いと計算の既定（[`Scope`]）を決めた空の場
     pub fn with_scope(files: Files, scope: Scope) -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
         Session {
-            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             files,
+            work: Default::default(),
             given: Default::default(),
             served: Mutex::new(None),
             request: std::sync::RwLock::new(()),
@@ -431,9 +425,9 @@ impl Session {
         doc::remove_work_dir(self);
     }
 
-    /// 文書の作業のファイルを書くフォルダ（場ごと・プロセスごと。`doc_set` まで無い）
-    pub fn work_dir(&self) -> PathBuf {
-        doc::work_dir(self)
+    /// 文書の作業のファイルを書くフォルダ（場ごと。`doc_set` まで無い）
+    pub fn work_dir(&self) -> Option<PathBuf> {
+        self.work.lock_ok().clone()
     }
 
     /// `gui_open` を受ける GUI を決める（`serve --gui` の GUI が起動したときに。None で外す）

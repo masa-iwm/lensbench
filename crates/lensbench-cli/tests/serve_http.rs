@@ -224,6 +224,13 @@ fn http_serves_the_page_and_copies_the_system() {
         txt.contains("12.5"),
         "the copy should hold the new thickness"
     );
+
+    // 窓が閉じたと知らせれば、こちらが切らなくても serve がつながりを切る（受けるスレッドを残さない）
+    send_text(&mut s, &json!({ "sid": token, "bye": true }).to_string());
+    assert_eq!(read_frame(&mut s).0, 8);
+    s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
+    assert_eq!(s.read(&mut [0]).unwrap(), 0);
     let _ = std::fs::remove_dir_all(&web);
 }
 

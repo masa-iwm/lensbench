@@ -8,6 +8,7 @@
 //! （テストと、ネイティブでしか動かない機能（serve・run など）はそのままでよい）。
 
 use std::io;
+use std::ops::Bound;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -167,11 +168,13 @@ pub struct MemFs {
     inner: std::sync::Mutex<MemInner>,
 }
 
-/// パス → 中身と版（書くたびに増やす。読み直しの判定に使う）、消したファイル（パス → 消したときの版）
+/// パス → 中身と版（書くたびに増やす。読み直しの判定に使う）、消したファイル（パス → 消したときの版）、版 → パス
+/// （どのパスも、いちばん新しい版の 1 つだけ。数万のファイルから、ある版より後の変更だけを引く）
 #[derive(Default)]
 struct MemInner {
     store: std::collections::BTreeMap<String, (Vec<u8>, u64)>,
     removed: std::collections::BTreeMap<String, u64>,
+    log: std::collections::BTreeMap<u64, String>,
     ver: u64,
 }
 
@@ -187,14 +190,20 @@ impl MemInner {
     /// 書いた版（消した印を外す）
     fn put(&mut self, k: String, b: Vec<u8>) -> u64 {
         let v = self.next();
-        self.removed.remove(&k);
-        self.store.insert(k, (b, v));
+        let gone = self.removed.remove(&k);
+        self.log.insert(v, k.clone());
+        let old = self.store.insert(k, (b, v)).map(|x| x.1);
+        if let Some(o) = old.or(gone) {
+            self.log.remove(&o);
+        }
         v
     }
     /// 消す（消した印を付ける）
     fn drop_key(&mut self, k: &str) -> Option<u64> {
-        self.store.remove(k)?;
+        let (_, old) = self.store.remove(k)?;
         let v = self.next();
+        self.log.remove(&old);
+        self.log.insert(v, k.to_string());
         self.removed.insert(k.to_string(), v);
         Some(v)
     }
@@ -251,22 +260,13 @@ impl MemFs {
         self.lock().ver
     }
 
-    /// 版 seq より後に書いた・消したファイル（パス、中身（消したら None）、版）
+    /// 版 seq より後に書いた・消したファイル（パス、中身（消したら None）、版）。版の順
     pub fn changes_since(&self, seq: u64) -> Vec<(String, Option<Vec<u8>>, u64)> {
         let g = self.lock();
-        let mut out: Vec<(String, Option<Vec<u8>>, u64)> = g
-            .store
-            .iter()
-            .filter(|(_, (_, v))| *v > seq)
-            .map(|(k, (b, v))| (k.clone(), Some(b.clone()), *v))
-            .collect();
-        out.extend(
-            g.removed
-                .iter()
-                .filter(|(_, v)| **v > seq)
-                .map(|(k, v)| (k.clone(), None, *v)),
-        );
-        out
+        g.log
+            .range((Bound::Excluded(seq), Bound::Unbounded))
+            .map(|(v, k)| (k.clone(), g.store.get(k).map(|x| x.0.clone()), *v))
+            .collect()
     }
 
     /// 別の置き場の変更を当てる（中身が None なら消す）。当てた後の版
@@ -1092,6 +1092,33 @@ pub fn temp_dir() -> PathBuf {
     return PathBuf::from("/tmp");
     #[cfg(not(target_arch = "wasm32"))]
     std::env::temp_dir()
+}
+
+/// 一時フォルダに、本人だけが開ける（unix では 0700）新しいフォルダを作る。名前は `<prefix>-<乱数の 16 進>`。一時フォルダを
+/// ほかの利用者と使う所で、先に同じ名前で作られたフォルダやリンクの中へ書かないように、既にある物は使わない
+#[cfg(not(target_arch = "wasm32"))]
+pub fn new_private_dir(prefix: &str) -> io::Result<PathBuf> {
+    use std::hash::BuildHasher;
+    let make = |d: &Path| {
+        #[cfg(unix)]
+        return std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+            .create(d);
+        #[cfg(not(unix))]
+        std::fs::create_dir(d)
+    };
+    let base = temp_dir();
+    std::fs::create_dir_all(&base)?;
+    let mut tries = 0;
+    loop {
+        // 名前は重ならなければよい（先に作られた物を使わないことは create が守る）。標準の HashMap の鍵の種は OS の乱数
+        let n = std::collections::hash_map::RandomState::new().hash_one(tries);
+        let d = base.join(format!("{prefix}-{n:016x}"));
+        match make(&d) {
+            Ok(()) => return Ok(d),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && tries < 16 => tries += 1,
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 /// 置き場にファイルを入れる（wasm 用。ネイティブでは [`write`] と同じ）

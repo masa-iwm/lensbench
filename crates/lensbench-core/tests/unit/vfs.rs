@@ -93,6 +93,45 @@ fn memory_store_reads_lists_and_stamps() {
     assert!(mem.read(&d.join("a/x.agf")).is_err());
 }
 
+/// ある版より後の変更は、同じファイルを何度書き・消し・作り直しても、今の姿の 1 つだけが版の順に出る
+#[test]
+fn mem_changes_hold_each_file_once() {
+    let mem = MemFs::new();
+    let names = |since| -> Vec<(String, bool)> {
+        let l = mem.changes_since(since);
+        assert!(l.is_sorted_by_key(|c| c.2));
+        l.into_iter().map(|c| (c.0, c.1.is_some())).collect()
+    };
+    let (a, b) = (Path::new("/a"), Path::new("/b"));
+    mem.write(a, b"1").unwrap();
+    mem.write(b, b"1").unwrap();
+    let s = mem.seq();
+    mem.write(a, b"2").unwrap();
+    mem.remove_file(a).unwrap();
+    assert_eq!(names(0), [("/b".into(), true), ("/a".into(), false)]);
+    assert_eq!(names(s), [("/a".into(), false)]);
+    mem.write(a, b"3").unwrap();
+    mem.append(a, b"4").unwrap();
+    mem.rename(b, Path::new("/c")).unwrap();
+    let want = [("/a", true), ("/b", false), ("/c", true)].map(|(k, x)| (k.to_string(), x));
+    assert_eq!(names(s), want);
+    assert_eq!(names(0), want);
+}
+
+/// 本人だけの一時フォルダは、呼ぶたびに新しく作る
+#[cfg(unix)]
+#[test]
+fn private_dirs_are_new_and_closed() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = [0, 1].map(|_| vfs::new_private_dir("lb-private-test").unwrap());
+    assert_ne!(d[0], d[1]);
+    for d in d {
+        let mode = std::fs::metadata(&d).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+        std::fs::remove_dir(d).unwrap();
+    }
+}
+
 /// 書き替えは一時ファイルを残さず、前の中身を置き換える
 #[cfg(not(target_arch = "wasm32"))]
 #[test]

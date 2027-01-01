@@ -102,6 +102,7 @@ impl Core {
         if all.is_empty() {
             return;
         }
+        let waits = self.undo_waits();
         let most = self.d.reach(back, self.busy_core());
         let (mut sets, mut docs) = (0, 0);
         let mut what = None;
@@ -116,10 +117,11 @@ impl Core {
             }
         }
         for _ in 0..sets {
-            self.d.set_hist.step(self.d.p.sets_mut(), back);
+            (self.d.set_hist).step(self.d.p.sets_mut(), back, waits + docs);
         }
         if docs > 0 || sets == 0 {
             self.undo_doc(back, docs.max(1));
+            self.undo_waits();
         } else if let Some(t) = what {
             // どの設定が戻ったか、表を出していなくても分かるように
             self.info(match back {

@@ -99,13 +99,21 @@ fn closing_a_document_removes_its_work_files() {
         "fields": { "type": "angle", "points": [[0, 0]] },
         "blocks": [{ "type": "stop", "semi": 4 }, { "type": "air", "t": 20 }]
     });
-    call(
-        &d,
-        "doc_set",
-        json!({ "doc": id, "project": project, "glass_dirs": [path("tests/glass")] }),
-    );
-    let dir = d.get(Some(&id)).unwrap().work_dir();
+    let set = json!({ "doc": id, "project": project, "glass_dirs": [path("tests/glass")] });
+    call(&d, "doc_set", set.clone());
+    let old = d.get(Some(&id)).unwrap().work_dir().unwrap();
+    // 一時フォルダの掃除で消えても、次の文書のときに作り直す
+    std::fs::remove_dir_all(&old).unwrap();
+    call(&d, "doc_set", set);
+    let dir = d.get(Some(&id)).unwrap().work_dir().unwrap();
     assert!(dir.is_dir(), "{}", dir.display());
+    // 一時フォルダを使うほかの利用者には見えない
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
     // 既定の文書には場の文書が無い
     assert_eq!(call(&d, "doc_get", json!({}))["project"], Value::Null);
     // 回っている要求（場を持っている者）があれば、作業のファイルはそれが抜けてから消える

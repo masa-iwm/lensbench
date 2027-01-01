@@ -1,9 +1,5 @@
 //! 印刷のページを開く（中身は `lensbench_gui_model::print`。アプリ版は既定のブラウザで、Web 版は新しいタブで）
 
-/// Web 版の印刷の blob URL を放すまでの時間 [ms]
-#[cfg(target_arch = "wasm32")]
-const REVOKE_MS: i32 = 60_000;
-
 /// 印刷の HTML をブラウザで開く（アプリ版は一時フォルダに書く）。開いたファイル（Web 版は None）
 pub(crate) fn open(
     ctx: &egui::Context,
@@ -36,16 +32,7 @@ pub(crate) fn open(
                 let _ = web_sys::Url::revoke_object_url(&url);
                 return None;
             }
-            // 開いた窓が読み終えた後に URL を放す（すぐ放すと読み込みが間に合わないことがある）
-            use wasm_bindgen::JsCast;
-            let u = url.clone();
-            let f = wasm_bindgen::closure::Closure::once_into_js(move || {
-                let _ = web_sys::Url::revoke_object_url(&u);
-            });
-            let _ = win.set_timeout_with_callback_and_timeout_and_arguments_0(
-                f.unchecked_ref(),
-                REVOKE_MS,
-            );
+            lensbench_gui_run::web_store::revoke_later(url);
             Some(())
         };
         run().map(|_| None).ok_or_else(|| {

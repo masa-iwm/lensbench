@@ -138,6 +138,7 @@ impl Core {
                     self.d.sys.param_vals.remove(p);
                 }
             }
+            Tag::Undo => self.undo_failed(),
             Tag::Focus => self.d.doc.focusing = None,
             Tag::WriteBack => {
                 self.d.sys.asked_back = None;

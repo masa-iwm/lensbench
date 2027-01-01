@@ -379,7 +379,7 @@ fn a_change_made_through_serve_is_one_step_here() {
     assert_eq!(r.at(), [0.0, 0.0]);
     let m = Moved {
         said: r.c.follow(&v, work, asked.as_ref()),
-        next: None,
+        ..Default::default()
     };
     assert_eq!(said(&m), "The system was changed through serve");
     assert_eq!((r.at(), r.c.steps(true).len()), ([0.0, 0.5], 1));
@@ -396,7 +396,7 @@ fn undo_to_a_system_that_is_not_a_combination_keeps_the_document() {
     r.send();
     let m = r.c.undone(&Value::Null, Path::new(WORK), true);
     assert!(said(&m).contains("not built from these elements"), "{m:?}");
-    assert_eq!((r.y("L1"), m.next), (0.1, None));
+    assert_eq!((r.y("L1"), m.next, m.stayed), (0.1, None, true));
 }
 
 /// 文書を替えると段も一緒に移り、戻した文書は serve の段を空から読ませる

@@ -590,3 +590,62 @@ fn other_configs_come_from_the_loaded_system() {
     assert_eq!(c.call("configs", json!({}))["cfgs"], json!(2));
     assert_ne!(strip_notes(c.call("analyze", params)), before);
 }
+
+/// 名前付きパイプは、作った利用者と管理者のほかには読む権利も付けない（既定では、だれでも読める）
+#[cfg(windows)]
+#[test]
+fn pipe_is_closed_to_other_users() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1,
+        SE_KERNEL_OBJECT,
+    };
+    use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+    let name = format!("lensbench-test-acl-{}", std::process::id());
+    let sv = Server::start(&["--pipe", &name]);
+    let path = sv.first["pipe"].as_str().unwrap().to_string();
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .unwrap();
+    let mut sd = std::ptr::null_mut();
+    let mut text = std::ptr::null_mut();
+    let mut len = 0;
+    // SAFETY: f は開いたハンドル。sd・text は受けた後に LocalFree で返す。text の長さは len（終わりの 0 を含む）
+    let acl = unsafe {
+        let what = DACL_SECURITY_INFORMATION;
+        let h = f.as_raw_handle() as _;
+        let e = GetSecurityInfo(
+            h,
+            SE_KERNEL_OBJECT,
+            what,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut sd,
+        );
+        assert_eq!(e, 0);
+        let ok = ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            sd,
+            SDDL_REVISION_1,
+            what,
+            &mut text,
+            &mut len,
+        );
+        assert_ne!(ok, 0);
+        let s = String::from_utf16_lossy(std::slice::from_raw_parts(text, len as usize));
+        LocalFree(text as _);
+        LocalFree(sd);
+        s
+    };
+    let acl = acl.trim_end_matches('\0');
+    let who: Vec<&str> = (acl.split(['(', ')']))
+        .filter(|a| a.starts_with("A;"))
+        .map(|a| a.rsplit(';').next().unwrap())
+        .collect();
+    assert!(acl.starts_with("D:P"), "{acl}");
+    assert_eq!(who, ["SY", "BA", "OW"], "{acl}");
+}

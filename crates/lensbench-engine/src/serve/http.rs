@@ -38,6 +38,8 @@ static NEXT_PANEL: AtomicU64 = AtomicU64::new(1);
 const DOC: &[u8; 4] = b"LBD1";
 /// 窓から受ける 1 つのメッセージの上限 [bytes]
 const MAX_MSG: usize = 1 << 20;
+/// 受けてまだ読んでいないメッセージの数の上限（いっぱいなら、空くまで次を読まない）
+const MAX_WAITING: usize = 16;
 
 /// `--web-dir` を省いたときの置き場（exe の隣の web/）
 pub(crate) fn default_web_dir() -> PathBuf {
@@ -65,7 +67,7 @@ pub(crate) fn start(
     let _ = LISTEN.set(Listen {
         host,
         port,
-        token: token(),
+        token: token()?,
     });
     std::thread::spawn(move || {
         static SLOTS: super::Slots = super::Slots::new();
@@ -109,21 +111,11 @@ pub(crate) fn gui_url(params: &Value) -> Result<Value, String> {
     Ok(json!({ "url": url }))
 }
 
-/// 推し量れない 128 ビットの token（標準の HashMap の鍵の種は OS の乱数）
-fn token() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    (0..2)
-        .map(|i| {
-            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-            h.write_u64(i);
-            h.write_u128(
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |d| d.as_nanos()),
-            );
-            format!("{:016x}", h.finish())
-        })
-        .collect()
+/// 推し量れない 128 ビットの token（OS の暗号用の乱数）
+fn token() -> std::io::Result<String> {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
 /// 要求の頭（要求行と見出し）
@@ -378,7 +370,7 @@ fn websocket(
     )?;
     w.flush()?;
     // 受けるのは別のスレッドで（送るのはこのスレッド。系の版を見て送る）
-    let (tx, rx) = mpsc::channel::<In>();
+    let (tx, rx) = mpsc::sync_channel::<In>(MAX_WAITING);
     std::thread::spawn(move || {
         let mut r = r;
         loop {
@@ -389,6 +381,19 @@ fn websocket(
             }
         }
     });
+    let end = send_copies(sess, &l.token, &rx, &mut w);
+    // 受けるスレッドは写しで読んでいるので、つながりごと止めないと、相手が切るまで残る
+    let _ = w.shutdown(std::net::Shutdown::Both);
+    end
+}
+
+/// 窓の知らせ rx を受けながら、系の写しを w に送る（窓が閉じるまで）
+fn send_copies(
+    sess: &Session,
+    token: &str,
+    rx: &mpsc::Receiver<In>,
+    w: &mut impl Write,
+) -> std::io::Result<()> {
     let mut panel: Option<u64> = None;
     let mut sent_rev: Option<u64> = None;
     loop {
@@ -398,7 +403,7 @@ fn websocket(
                 let Ok(m) = serde_json::from_str::<Value>(&t) else {
                     continue;
                 };
-                if m["sid"].as_str() != Some(l.token.as_str()) {
+                if m["sid"].as_str() != Some(token) {
                     continue;
                 }
                 if m["bye"].as_bool() == Some(true) {
@@ -420,13 +425,13 @@ fn websocket(
         let Some(id) = panel else { continue };
         let rev = sess.rev();
         if again || sent_rev != Some(rev) {
-            if let Some(doc) = doc_frame(sess, &l.token, id) {
-                write_frame(&mut w, 0x2, &doc)?;
+            if let Some(doc) = doc_frame(sess, token, id) {
+                write_frame(w, 0x2, &doc)?;
             }
             sent_rev = Some(rev);
         }
     }
-    let _ = write_frame(&mut w, 0x8, &[]);
+    let _ = write_frame(w, 0x8, &[]);
     Ok(())
 }
 

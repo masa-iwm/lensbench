@@ -602,19 +602,29 @@ fn list_py(dir: &Path) -> Result<Vec<String>, String> {
     Ok(v)
 }
 
-/// 窓と同じ版のクライアントを置いた一時フォルダー（プロセスごと。窓を閉じるときに [`cleanup`] が消す）
+/// クライアントを置いた一時フォルダー（最初に流すときに作る）
+static CLIENT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// 窓と同じ版のクライアントを置いた一時フォルダー（プロセスで 1 つ。窓を閉じるときに [`cleanup`] が消す）。中の .py を
+/// 流すので、ほかの利用者が先に作れない所に置く
 fn client_dir() -> std::io::Result<PathBuf> {
-    let d = std::env::temp_dir().join(format!("lensbench-gui-py-{}", std::process::id()));
-    std::fs::create_dir_all(&d)?;
+    let mut at = CLIENT.lock().unwrap_or_else(|e| e.into_inner());
+    // 一時フォルダーの掃除で消えていれば作り直す
+    if let Some(d) = at.as_ref().filter(|d| d.is_dir()) {
+        return Ok(d.clone());
+    }
+    let pid = std::process::id();
+    let d = lensbench_core::vfs::new_private_dir(&format!("lensbench-gui-py-{pid}"))?;
     std::fs::write(d.join("lensbench_client.py"), CLIENT_PY)?;
-    Ok(d)
+    Ok(at.insert(d).clone())
 }
 
 /// 画面を閉じるときの片付け: クライアントの一時フォルダーを消す
 pub fn cleanup() {
-    let _ = std::fs::remove_dir_all(
-        std::env::temp_dir().join(format!("lensbench-gui-py-{}", std::process::id())),
-    );
+    let d = CLIENT.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(d) = d {
+        let _ = std::fs::remove_dir_all(d);
+    }
 }
 
 /// Windows: 子のプロセスに黒い窓を出さない

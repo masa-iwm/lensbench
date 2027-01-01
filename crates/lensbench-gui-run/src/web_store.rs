@@ -274,10 +274,23 @@ fn download(name: &str, b: &[u8]) {
         a.set_href(&url);
         a.set_download(name);
         a.click();
-        // URL はすぐ消すとダウンロードが始まらないブラウザがあるので残す（ページを閉じれば消える）
+        revoke_later(url);
         Some(())
     };
     let _ = run();
+}
+
+/// Blob の URL をしばらく後に放す（放すまで、ブラウザが中身を持ち続ける）。すぐ放すと、ダウンロードや読み込みが
+/// 始まらないブラウザがある
+pub fn revoke_later(url: String) {
+    const WAIT_MS: i32 = 60_000;
+    let Some(win) = web_sys::window() else {
+        return;
+    };
+    let f = wasm_bindgen::closure::Closure::once_into_js(move || {
+        let _ = web_sys::Url::revoke_object_url(&url);
+    });
+    let _ = win.set_timeout_with_callback_and_timeout_and_arguments_0(f.unchecked_ref(), WAIT_MS);
 }
 
 /// ブラウザに残したファイルを全部消す（置き場からも）。IndexedDB は、写している分が終わってから [`flush`] が消す

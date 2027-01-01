@@ -63,16 +63,16 @@ fn settings_step_back_and_forward() {
     h.track(p.refs(), false, None);
     assert_eq!(h.list(true).count(), n + 1);
     while h.list(true).count() > 0 {
-        h.step(p.muts(), true);
+        h.step(p.muts(), true, 0);
     }
     let mut first = SetHist::default();
     first.settle(Panels::default().refs());
     assert!(!first.changed(p.refs()));
     while h.list(false).count() > 0 {
-        h.step(p.muts(), false);
+        h.step(p.muts(), false, 0);
     }
     assert_eq!(p.zoom.steps, 7);
-    h.step(p.muts(), true);
+    h.step(p.muts(), true, 0);
     p.zoom.steps = 9;
     h.commit(p.refs());
     assert_eq!(h.list(false).count(), 0);
@@ -90,7 +90,7 @@ fn changes_from_a_window_join() {
         h.commit(p.refs());
     }
     assert_eq!(h.list(true).count(), 1);
-    h.step(p.muts(), true);
+    h.step(p.muts(), true, 0);
     assert_eq!(p.zoom.steps, Panels::default().zoom.steps);
     // この窓で変えた分は別の段
     p.zoom.steps = 8;
@@ -122,19 +122,19 @@ fn renamed_variables_reach_the_steps() {
     h.commit(p.refs());
     p.opt.set.insert("iters".into(), "9".into());
     h.commit(p.refs());
-    h.step(p.muts(), true);
+    h.step(p.muts(), true, 0);
     assert!(p.muts().to_blocks(&sys(["B", "A"])));
     h.renamed(p.refs());
     assert_eq!((h.list(true).count(), h.list(false).count()), (1, 1));
     // 並びが変わった後に戻して、やり直す
-    h.step(p.muts(), true);
-    h.step(p.muts(), false);
+    h.step(p.muts(), true, 0);
+    h.step(p.muts(), false, 0);
     assert!(!p.muts().to_blocks(&sys(["A", "B"])));
     assert_eq!((name(&p), &*p.zoom.vars[0].name), ("B:0.c".into(), "A:0.c"));
-    h.step(p.muts(), false);
+    h.step(p.muts(), false, 0);
     p.muts().to_blocks(&sys(["B", "A"]));
     h.renamed(p.refs());
-    h.step(p.muts(), true);
+    h.step(p.muts(), true, 0);
     assert_eq!(name(&p), "B:0.c");
 }
 

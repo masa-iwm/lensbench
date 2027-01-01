@@ -1,7 +1,8 @@
 //! serve の TCP 以外の受け渡し: 名前付きパイプ（Windows）・Unix ドメインソケット（Linux など）と、
 //! 配列を置く共有メモリ。
 //!
-//! - `--pipe NAME`: Windows は `\\.\pipe\NAME` の名前付きパイプ（同じ PC からだけ。リモートの接続は断る）、
+//! - `--pipe NAME`: Windows は `\\.\pipe\NAME` の名前付きパイプ（同じ PC からだけ。リモートの接続は断る。作った利用者と管理者だけが
+//!   読み書きできる）、
 //!   ほかは NAME のパスの Unix ドメインソケット（作った利用者だけが読み書きできる 0600）。書式は TCP と同じ
 //! - 共有メモリ: 要求のヘッダの `"shm": {"name": 名前}` と、bin の `"offset"`（バイト）で、配列をストリームでなく
 //!   共有メモリから読む。応答の配列も、収まれば同じ共有メモリ（`"out"` のバイト位置から）に書く。
@@ -280,7 +281,11 @@ mod win {
     use std::ffi::c_void;
     use std::fs::File;
     use std::os::windows::io::{FromRawHandle, RawHandle};
-    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, HANDLE};
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, ERROR_PIPE_CONNECTED, HANDLE};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
     };
@@ -297,6 +302,40 @@ mod win {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
+    /// パイプに付ける権利（SDDL）: SYSTEM・管理者・持ち主（作った利用者）だけが読み書きできる。既定では、だれでも（匿名も）
+    /// 読む権利を持つ
+    const ACCESS: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)";
+
+    /// [`ACCESS`] のセキュリティ記述子
+    struct Access(*mut c_void);
+
+    impl Access {
+        fn new() -> std::io::Result<Access> {
+            let text = wide(ACCESS);
+            let mut p = std::ptr::null_mut();
+            // SAFETY: text は 0 で終わる UTF-16。p は呼び出しの間生きている（大きさは要らないので null でよい）
+            let ok = unsafe {
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    text.as_ptr(),
+                    SDDL_REVISION_1,
+                    &mut p,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(Access(p))
+        }
+    }
+
+    impl Drop for Access {
+        fn drop(&mut self) {
+            // SAFETY: new で受けた、ほかで使っていない領域（LocalFree で返す決まり）
+            unsafe { LocalFree(self.0) };
+        }
+    }
+
     /// パイプの口を 1 つ作る（最初の口は、同じ名前のパイプが既にあれば断る）
     pub(super) fn pipe_instance(path: &str, first: bool) -> lensbench_core::Result<File> {
         let name = wide(path);
@@ -306,7 +345,14 @@ mod win {
             } else {
                 0
             };
-        // SAFETY: name は 0 で終わる UTF-16。セキュリティ記述子は既定（作った利用者・管理者が読み書きできる）
+        let at = || lensbench_core::Error::io_at(format!("can't listen on --pipe {path}"));
+        let access = Access::new().map_err(at())?;
+        let attrs = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: access.0,
+            bInheritHandle: 0,
+        };
+        // SAFETY: name は 0 で終わる UTF-16。attrs と中の記述子は呼び出しの間生きている
         let h = unsafe {
             CreateNamedPipeW(
                 name.as_ptr(),
@@ -316,13 +362,11 @@ mod win {
                 1 << 16,
                 1 << 16,
                 0,
-                std::ptr::null(),
+                &attrs,
             )
         };
         if h.is_null() || h as isize == -1 {
-            return Err(lensbench_core::Error::io_at(format!(
-                "can't listen on --pipe {path}"
-            ))(std::io::Error::last_os_error()));
+            return Err(at()(std::io::Error::last_os_error()));
         }
         // SAFETY: h は今作った、ほかで使っていないハンドル（File が閉じる）
         Ok(unsafe { File::from_raw_handle(h as RawHandle) })

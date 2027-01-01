@@ -708,6 +708,22 @@ fn root_limits_files() {
     ));
     assert!(!dir.join("escape.zmx").exists() && !dir.join("escape2.zmx").exists());
     out(sv.error("write", json!({ "path": "nofolder/x.zmx" })));
+    // フォルダを作る書き出しは、まだ無いフォルダにもできる（下だけ）
+    sv.call(
+        "analyze",
+        json!({ "cmd": "ghost", "first": 1, "last": 3, "out": "new/ghosts" }),
+    );
+    assert!(root.join("new/ghosts").is_dir());
+    outside(sv.error("analyze", json!({ "cmd": "ghost", "out": "../new/ghosts" })));
+    assert!(!dir.join("new").exists());
+    // 先の無いシンボリックリンクの先へも書かない
+    #[cfg(unix)]
+    for (link, to) in [("l.zmx", "escape3.zmx"), ("d", "escape4")] {
+        std::os::unix::fs::symlink(dir.join(to), root.join(link)).unwrap();
+        let p = if link == "d" { "d/x.zmx" } else { link };
+        outside(sv.error("write", json!({ "path": p })));
+        assert!(!dir.join(to).exists());
+    }
     sv.call("analyze", json!({ "cmd": "spot", "save": "spot.json" }));
     assert!(root.join("spot.json").exists());
     outside(sv.error("analyze", json!({ "cmd": "spot", "save": "../spot.json" })));

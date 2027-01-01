@@ -56,6 +56,8 @@ pub enum Next {
 pub struct Moved {
     pub said: Vec<Say>,
     pub next: Option<Next>,
+    /// 頼まれた段を動かせなかった（一緒に戻した実行の設定の段も返す）
+    pub stayed: bool,
 }
 
 /// 文書を替えるときに移す芯（元に戻すと [`DocCore::rejoin`] で戻す）
@@ -204,7 +206,7 @@ impl DocCore {
                 // ここを通らず、送ったやり直しの返事に当て直す: 送ったものは取り消せない）
                 if back {
                     self.name_undone = true;
-                    self.step_local(true, n.min(later), &mut out.said);
+                    self.step_local(true, n.min(later), &mut out);
                     self.combo_hist.later = later.saturating_sub(n);
                 } else {
                     out.said.push(info(nothing_text(false)));
@@ -221,14 +223,14 @@ impl DocCore {
             return out;
         }
         self.name_undone = true;
-        if let Layer::Empty = self.step_layer(back, n, busy, &mut out.said) {
+        if let Layer::Empty = self.step_layer(back, n, busy, &mut out) {
             out.next = Some(Next::Doc { back, rest: 0 });
         }
         out
     }
 
     /// [`DocCore::undo_steps`] の 1 つの層の分
-    fn step_layer(&mut self, back: bool, n: usize, busy: bool, said: &mut Vec<Say>) -> Layer {
+    fn step_layer(&mut self, back: bool, n: usize, busy: bool, out: &mut Moved) -> Layer {
         // 戻して要素が減っても「外しました」は出さない
         self.census = None;
         self.commit();
@@ -251,7 +253,7 @@ impl DocCore {
             return Layer::Empty;
         };
         if is_local {
-            return Layer::Moved(self.step_local(back, n.min(k), said));
+            return Layer::Moved(self.step_local(back, n.min(k), out));
         }
         if back && !self.serve_hist.list(false).is_empty() {
             // serve のやり直す段はここで無くなるので、その先の段もやり直せない
@@ -259,7 +261,7 @@ impl DocCore {
         }
         self.serve_hist.clear();
         let r = self.combo_hist.step_base(&mut self.doc, back, n.min(k));
-        Layer::Moved(stepped(back, r, said))
+        Layer::Moved(stepped(back, r, out))
     }
 
     fn wait_undo(&mut self, back: bool, n: usize) -> Layer {
@@ -269,12 +271,12 @@ impl DocCore {
     }
 
     /// まだ serve に積んでいない段を n 段戻す（back）・やり直す
-    fn step_local(&mut self, back: bool, n: usize, said: &mut Vec<Say>) -> usize {
+    fn step_local(&mut self, back: bool, n: usize, out: &mut Moved) -> usize {
         if back {
             self.serve_hist.cut_redo();
         }
         let r = self.combo_hist.step(&mut self.doc, back, n);
-        stepped(back, r, said)
+        stepped(back, r, out)
     }
 
     /// 待たせた元に戻す・やり直すを、前の組み直しを読み終えてから当てる（画面ごと。serve の段なら serve に頼む）。busy は系の
@@ -311,7 +313,7 @@ impl DocCore {
             let h = &self.combo_hist;
             let moved =
                 if edits.is_empty() || h.local_len(true) > 0 || !h.base_list(true).is_empty() {
-                    match self.step_layer(back, n, busy, &mut out.said) {
+                    match self.step_layer(back, n, busy, &mut out) {
                         Layer::Moved(k) => k,
                         Layer::Waits => 0,
                         Layer::Empty => {
@@ -328,7 +330,7 @@ impl DocCore {
             }
             // 続けて押した分が層を越えるなら、残りも（動かせなければやめる）。組む前に続ける: 組むと、当て直した編集が
             // serve の段になり、残りがそれを戻す
-            if moved == 0 || moved >= n {
+            if moved == 0 || moved >= n || out.stayed {
                 return out;
             }
             self.pending_undo = Some((back, n - moved));
@@ -355,7 +357,9 @@ impl DocCore {
                 false
             }
         };
+        out.stayed = !moved;
         if !moved && edits.is_empty() {
+            self.pending_undo = None;
             return out;
         }
         // 続けて押したやり直しが serve の段なら、戻した文書を組み終えてから（組む前は serve のやり直す段を数えず、その先の
@@ -363,6 +367,11 @@ impl DocCore {
         let redo = matches!(self.pending_undo, Some((false, _)));
         let build_first = redo && edits.is_empty() && !self.serve_hist.list(false).is_empty();
         let fits = edits.is_empty() || self.replay_later(edits, &mut out.said);
+        out.stayed |= !fits;
+        if out.stayed {
+            // 続けて押した残りは、動かなかった段の先なのでやめる
+            self.pending_undo = None;
+        }
         if fits && moved {
             out.said.push(info(undone_text(back)));
         }
@@ -498,12 +507,14 @@ impl DocCore {
 }
 
 /// その場で動かした後の文。動かした段の数を返す
-fn stepped(back: bool, (moved, err): (usize, Option<String>), said: &mut Vec<Say>) -> usize {
+fn stepped(back: bool, (moved, err): (usize, Option<String>), out: &mut Moved) -> usize {
     if let Some(e) = err {
-        said.push(info(&trf("Can't undo or redo this step: {}", &[&e])));
+        out.stayed = true;
+        out.said
+            .push(info(&trf("Can't undo or redo this step: {}", &[&e])));
     }
     if moved > 0 {
-        said.push(info(undone_text(back)));
+        out.said.push(info(undone_text(back)));
     }
     moved
 }

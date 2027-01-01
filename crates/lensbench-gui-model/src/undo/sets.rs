@@ -153,6 +153,19 @@ pub struct SetHist {
     joined: Option<Instant>,
     /// 文書の変更に名前を付いて行かせた段
     names: NameTrack,
+    /// 動かした段のうち、まだ済んでいない文書の段に続く（か一緒に頼まれた）物。動かした順
+    tied: Vec<Tied>,
+    /// まだ済んでいない文書の段の数（[`Self::waits`]）
+    waiting: usize,
+    /// その始めの段を頼んだ時刻（この後に積んだ設定の段は、文書の側ができなくても返さない）
+    since: Option<Instant>,
+}
+
+/// 文書の段が済むのを待っている、設定の 1 段
+struct Tied {
+    back: bool,
+    /// 済むのを待つ文書の段の数
+    docs: usize,
 }
 
 impl SetHist {
@@ -243,25 +256,59 @@ impl SetHist {
         let what = Step::with_details(title, lines);
         self.joined = remote.then_some(what.at);
         let at = self.names.at();
+        self.tied.clear();
         self.hist.record(SetStep { changes: now, at }, what);
         self.settle(p);
         true
     }
 
-    /// 1 段戻す（back）・やり直す
-    pub fn step(&mut self, mut p: SetMuts<'_>, back: bool) {
+    /// 1 段戻す（back）・やり直す。docs は、先に頼んだ物と一緒に頼む物のうち、まだ済んでいない文書の段の数。文書の側が
+    /// できなければ [`Self::take_back`] で返す
+    pub fn step(&mut self, mut p: SetMuts<'_>, back: bool, docs: usize) {
+        let at = self.hist.labels(back).next().map(|s| s.at);
+        self.step_in(&mut p, back);
+        self.expects(self.waiting.max(docs));
+        if docs > 0 && at.is_some_and(|t| self.since.is_some_and(|s| t <= s)) {
+            self.tied.push(Tied { back, docs });
+        }
+    }
+
+    fn step_in(&mut self, p: &mut SetMuts<'_>, back: bool) {
         let Some((s, what)) = self.hist.pop(back) else {
             return;
         };
         // 段を積んだときの文書の名前にそろえて入れてから、今の文書の名前にする
-        self.names.go(s.at, &mut p);
+        self.names.go(s.at, p);
         for c in &s.changes {
-            if back { &c.before } else { &c.after }.put(&mut p);
+            if back { &c.before } else { &c.after }.put(p);
         }
-        self.names.settle(&mut p);
+        self.names.settle(p);
         self.hist.pass(back, (s, what));
         self.joined = None;
         self.settle(p.view());
+    }
+
+    /// まだ済んでいない文書の段は docs 段になった（頼んだ順に済む）。減った分だけ待っていた設定の段は、もう返さない
+    pub fn waits(&mut self, docs: usize) {
+        let done = self.waiting.saturating_sub(docs);
+        self.expects(docs);
+        self.tied.retain_mut(|t| {
+            t.docs = t.docs.saturating_sub(done);
+            docs > 0 && t.docs > 0
+        });
+    }
+
+    fn expects(&mut self, docs: usize) {
+        self.waiting = docs;
+        self.since = (docs > 0).then(|| self.since.unwrap_or_else(Instant::now));
+    }
+
+    /// 文書の段が動かなかった: それに続く設定の段も、動かす前に返す（設定だけが戻った、どの時点にも無い組み合わせにしない）
+    pub fn take_back(&mut self, mut p: SetMuts<'_>) {
+        self.expects(0);
+        for t in std::mem::take(&mut self.tied).into_iter().rev() {
+            self.step_in(&mut p, !t.back);
+        }
     }
 
     /// 段の名前（元に戻す段は新しい順、やり直す段は次の順）

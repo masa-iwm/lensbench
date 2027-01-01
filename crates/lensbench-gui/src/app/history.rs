@@ -327,6 +327,9 @@ impl Core {
 
     /// 段を動かした後: 知らせて、次にすることをする
     fn follow_undo(&mut self, m: Moved) {
+        if m.stayed {
+            self.d.set_hist.take_back(self.d.p.sets_mut());
+        }
         self.say(m.said);
         match m.next {
             None => {}
@@ -364,6 +367,9 @@ impl Core {
     pub(super) fn send_undo(&mut self) {
         let busy = self.busy_core();
         let moved = self.d.send_undo(busy);
+        if !moved.stayed {
+            self.undo_waits();
+        }
         self.follow_undo(moved);
     }
 
@@ -371,6 +377,25 @@ impl Core {
     pub(super) fn undone(&mut self, v: &Value, back: bool) {
         let d = &mut self.d;
         let moved = d.core.undone(&v["project"], &d.work, back);
+        if !moved.stayed {
+            self.undo_waits();
+        }
         self.follow_undo(moved);
+    }
+
+    /// まだ済んでいない文書の段の数を、実行の設定の段に知らせる（済んだ分に続く設定の段は、もう返さない）
+    pub(super) fn undo_waits(&mut self) -> usize {
+        // 送る印を付けた後、要求を出すまでの間にも呼ぶので、返事待ちかは見ない
+        let (asked, _) = self.d.waiting_steps(true);
+        let n = asked.iter().map(|x| x.1).sum();
+        self.d.set_hist.waits(n);
+        n
+    }
+
+    /// serve の undo・redo が誤りで返った: 一緒に動かした実行の設定の段も返し、続けて押した残りはやめる
+    pub(super) fn undo_failed(&mut self) {
+        self.d.pending_undo = None;
+        self.d.undo_landed();
+        self.d.set_hist.take_back(self.d.p.sets_mut());
     }
 }

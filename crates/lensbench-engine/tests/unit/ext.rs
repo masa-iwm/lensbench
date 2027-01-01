@@ -81,3 +81,16 @@ fn merge_rejects_the_same_name_from_two_extensions() {
     let t = a.merge(c).unwrap().ext().unwrap();
     assert_eq!(t.slot::<Mark>().map(|m| m.0), Some(1));
 }
+
+/// 表を値で渡す拡張の誤りの文も訳す。同じ中身の表は 1 回だけ足す（頭のアドレスが同じでも、中身が違えば別の表）
+#[test]
+fn messages_of_a_scoped_extension_are_translated() {
+    const ALL: &str = "ext-test scoped {n}\t拡張の試験 {n}\next-test second {n}\t二つ目 {n}\n";
+    let first = &ALL[..ALL.find('\n').unwrap() + 1];
+    for t in [first, ALL] {
+        Extensions::new().messages(t).ext().unwrap();
+    }
+    let ja = lensbench_core::i18n::translate;
+    assert_eq!(ja("ext-test scoped 3"), "拡張の試験 3");
+    assert_eq!(ja("ext-test second 4"), "二つ目 4");
+}

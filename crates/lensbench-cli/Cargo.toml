@@ -69,6 +69,14 @@ libmimalloc-sys = "3.7"
 flate2 = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
+# 名前付きパイプの権利を試験で読む
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+] }
+
 # 結合テストは tests/it.rs の 1 つの exe にまとめる（ファイルごとの exe を作らない）
 [[test]]
 name = "it"

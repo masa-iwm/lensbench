@@ -176,11 +176,14 @@ fn doc_spec(
     let lens_catalog = dirs("lens_catalogs", prev.map(|s| &s.lens_catalog))?;
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let file = work_dir(sess).join(format!("doc-{n}.json"));
-    if let Some(d) = file.parent() {
-        lensbench_core::vfs::create_dir_all(d)
-            .map_err(|e| RpcErr::app(format!("{}: {e}", d.display())))?;
-    }
+    let file = make_work_dir(sess)
+        .map_err(|e| {
+            RpcErr::app(format!(
+                "{}: {e}",
+                lensbench_core::vfs::temp_dir().display()
+            ))
+        })?
+        .join(format!("doc-{n}.json"));
     lensbench_core::vfs::write(&file, proj.to_json())
         .map_err(|e| RpcErr::app(format!("{}: {e}", file.display())))?;
     Ok(LoadSpec {
@@ -210,7 +213,9 @@ fn doc_spec(
 /// 誤りの文から、文書の作業のファイル（一時フォルダの `doc-<番号>.json`）の場所を外す。画面で開いた文書の誤りに、利用者の
 /// 知らないファイルを出さないため。文書の隣として探したファイルは名前だけにする
 pub(super) fn hide_work_file(sess: &Session, mut e: RpcErr) -> RpcErr {
-    e.msg = without_work_dir(e.msg, &work_dir(sess).display().to_string());
+    if let Some(d) = sess.work_dir() {
+        e.msg = without_work_dir(e.msg, &d.display().to_string());
+    }
     e
 }
 
@@ -241,30 +246,45 @@ pub fn without_work_dir(mut msg: String, dir: &str) -> String {
     msg
 }
 
+/// 場の作業のフォルダ（[`doc_spec`] が文書を書くフォルダ）。作るまで None
+pub(super) type WorkDir = Arc<Mutex<Option<PathBuf>>>;
+
 /// 文書の作業のフォルダを消す（場を捨てるとき・プロセスを終えるとき。無ければ何もしない）
 pub(super) fn remove_work_dir(sess: &Session) {
+    let d = sess.work.lock_ok().take();
     #[cfg(not(target_arch = "wasm32"))]
-    {
-        let d = work_dir(sess);
-        if d.is_dir() {
-            let _ = std::fs::remove_dir_all(d);
-        }
+    if let Some(d) = d {
+        let _ = std::fs::remove_dir_all(d);
     }
     #[cfg(target_arch = "wasm32")]
-    let _ = sess;
+    let _ = d;
 }
 
-/// 場の作業のフォルダ（[`doc_spec`] が文書を書くフォルダ）
-pub(super) fn work_dir(sess: &Session) -> PathBuf {
-    let id = sess.id;
-    if cfg!(target_arch = "wasm32") {
-        PathBuf::from(format!("/lensbench-serve-{id}"))
-    } else {
-        std::env::temp_dir().join(format!("lensbench-serve-{}-{id}", std::process::id()))
+/// 場の作業のフォルダ（無ければ作る）
+fn make_work_dir(sess: &Session) -> std::io::Result<PathBuf> {
+    let mut at = sess.work.lock_ok();
+    // 一時フォルダの掃除で消えていれば作り直す（wasm の置き場のフォルダは消えない）
+    if let Some(d) = at
+        .as_ref()
+        .filter(|d| cfg!(target_arch = "wasm32") || d.is_dir())
+    {
+        return Ok(d.clone());
     }
+    #[cfg(target_arch = "wasm32")]
+    let d = {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        PathBuf::from(format!("/lensbench-serve-{n}"))
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let d = {
+        let pid = std::process::id();
+        lensbench_core::vfs::new_private_dir(&format!("{WORK_PREFIX}{pid}"))?
+    };
+    Ok(at.insert(d).clone())
 }
 
-/// 作業のフォルダの名前の頭（`lensbench-serve-<PID>-<場の番号>`。0.17 までは場の番号の代わりに場のアドレスの 16 進）
+/// 作業のフォルダの名前の頭（`lensbench-serve-<PID>-<乱数の 16 進>`）
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub const WORK_PREFIX: &str = "lensbench-serve-";
@@ -289,7 +309,6 @@ pub fn sweep_in(root: &std::path::Path) {
             .to_str()
             .and_then(|n| n.strip_prefix(WORK_PREFIX))
             .and_then(|n| n.split_once('-'))
-            // 場の番号（10 進）か、前の版の場のアドレス（16 進）
             .filter(|(_, id)| !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit()))
             .and_then(|(p, _)| p.parse::<u32>().ok())
         else {

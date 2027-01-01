@@ -3078,6 +3078,7 @@ dependencies = [
  "serde",
  "serde_json",
  "web-time",
+ "windows-sys 0.61.2",
  "zip",
 ]
 
@@ -3151,6 +3152,7 @@ name = "lensbench-engine"
 version = "0.34.0-dev"
 dependencies = [
  "chrono",
+ "getrandom 0.4.4",
  "lensbench-analysis",
  "lensbench-cad",
  "lensbench-catalog",

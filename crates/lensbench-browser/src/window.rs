@@ -70,9 +70,7 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    let Some(url) =
-        get("--webview").filter(|u| u.starts_with("https://") || u.starts_with("http://"))
-    else {
+    let Some(url) = get("--webview").filter(|u| is_page(u)) else {
         eprintln!("--webview needs an http(s) URL");
         return std::process::ExitCode::FAILURE;
     };
@@ -124,7 +122,14 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
     let webview = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(&url)
         .with_initialization_script(SCRIPT)
+        // ページから移る先は Web のページと、ページが作ったファイル（blob:、CAD のダウンロード）だけ。手元のファイルや
+        // ほかのアプリの URL へは移らない
+        .with_navigation_handler(|u| is_page(&u) || u.starts_with("blob:") || u == "about:blank")
         .with_ipc_handler(move |req: wry::http::Request<String>| {
+            // ページのスクリプトも送れる口なので、親が読まない長さの物はここで捨てる
+            if req.body().len() > crate::MAX_LINE / 2 {
+                return;
+            }
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(req.body()) {
                 out(serde_json::json!({ "type": "page", "url": v["url"], "text": v["text"] }));
             }
@@ -175,6 +180,11 @@ pub(crate) fn run(args: &[String]) -> std::process::ExitCode {
             _ => {}
         }
     })
+}
+
+/// Web のページの URL か
+fn is_page(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
 }
 
 /// プロセス `gui` の窓の横に置く（窓が見つからなければ、Windows の決めた所のまま）

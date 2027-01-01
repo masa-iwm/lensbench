@@ -26,8 +26,10 @@ pub(super) struct Given {
 /// 許した場所の下だけを読み書きするファイルの口
 struct RootFs {
     inner: Arc<dyn Fs>,
-    /// 書いてよいフォルダ（root と、場の作業のフォルダ）。読んでもよい
+    /// 書いてよいフォルダ（root など）。読んでもよい
     write: Vec<PathBuf>,
+    /// 場の作業のフォルダ（要求の途中で作ることがある）。読み書きしてよい
+    work: doc::WorkDir,
     /// 読むだけの場所
     read: Vec<PathBuf>,
     files: Arc<HashSet<PathBuf>>,
@@ -35,8 +37,14 @@ struct RootFs {
     root: bool,
 }
 
-/// p の実体（無いファイルは、在る所までの実体に残りの名前を足したもの）。決められなければ None
-fn real(fs: &dyn Fs, p: &Path) -> Option<PathBuf> {
+/// p の実体（無いファイルは、在る所までの実体に残りの名前を足したもの）。先の無いシンボリックリンクは、書くと先にファイルが
+/// できるので、先のパスで決める。決められなければ None
+pub(super) fn real(fs: &dyn Fs, p: &Path) -> Option<PathBuf> {
+    real_in(fs, p, 40)
+}
+
+/// [`real`]。links はたどってよい先の無いリンクの数
+fn real_in(fs: &dyn Fs, p: &Path, links: usize) -> Option<PathBuf> {
     if let Ok(r) = fs.canonicalize(p) {
         return Some(r);
     }
@@ -44,6 +52,11 @@ fn real(fs: &dyn Fs, p: &Path) -> Option<PathBuf> {
     let mut at = p.as_path();
     let mut rest = Vec::new();
     loop {
+        if let Ok(to) = std::fs::read_link(at) {
+            let mut to = at.parent()?.join(to);
+            to.extend(rest.iter().rev());
+            return real_in(fs, &to, links.checked_sub(1)?);
+        }
         // `..` で終わるパスは名前が無い（無いフォルダを通る `..` は決められない）
         rest.push(at.file_name()?);
         at = at.parent()?;
@@ -142,11 +155,20 @@ fn given_files(src: &Source, spec: &LoadSpec) -> Vec<PathBuf> {
 }
 
 impl RootFs {
+    /// 実体 r が場の作業のフォルダの下か
+    fn in_work(&self, r: &Path) -> bool {
+        let work = self.work.lock_ok().clone();
+        work.and_then(|w| real(&*self.inner, &w))
+            .is_some_and(|w| r.starts_with(w))
+    }
+
     /// p が許した場所の下か
     fn check(&self, p: &Path, write: bool) -> io::Result<()> {
         let under = |v: &[PathBuf], r: &Path| v.iter().any(|a| r.starts_with(a));
         let ok = real(&*self.inner, p).is_some_and(|r| {
-            under(&self.write, &r) || !write && (under(&self.read, &r) || self.files.contains(&r))
+            under(&self.write, &r)
+                || self.in_work(&r)
+                || !write && (under(&self.read, &r) || self.files.contains(&r))
         });
         if ok {
             Ok(())
@@ -231,11 +253,11 @@ impl Session {
             .chain([lensbench_cad::cad_cache_dir()]);
         read.extend(known.filter_map(|d| real(&*inner, &d)));
         let mut write: Vec<PathBuf> = root.cloned().into_iter().collect();
-        write.extend(real(&*inner, &doc::work_dir(self)));
         write.extend(real(&*inner, &lensbench_cad::coat_cache_dir()));
         let fs = Arc::new(RootFs {
             inner,
             write,
+            work: self.work.clone(),
             read,
             files,
             root: root.is_some(),

@@ -135,6 +135,84 @@ fn flow_undo_settings_and_system_in_order() {
     assert_eq!(state(&d), now);
 }
 
+/// 系の段と一緒に戻した設定の段は、系の側が戻せなければ一緒に元のまま（片方だけが戻った組み合わせにしない）
+#[test]
+fn flow_undo_of_both_stays_when_the_system_fails() {
+    let mut d = Drive::new("undo both fails", open(P5));
+    d.menu(&["Run", "Tolerance"]);
+    d.settle_rest();
+    d.press("Row 1 Decenter [mm]");
+    d.type_cell("0.03");
+    remove_last(&mut d);
+    d.settle_rest();
+    let was = (tol(&d), d.ids(), steps(&d, true));
+    assert_eq!(was.2.len(), 2, "{:?}", was.2);
+    // 計算の側の段を先に使い切ると、画面の頼みは誤りで返る
+    let gone = lensbench_engine::global().call("undo", &json!({"steps": 1}), None);
+    gone.expect("the step of the engine");
+    d.h.state_mut().c.undo(true, 2);
+    d.settle_rest();
+    assert_eq!((tol(&d), d.ids(), steps(&d, true)), was);
+    assert!(steps(&d, false).is_empty(), "{:?}", steps(&d, false));
+}
+
+/// 系の段の返事の前に続けて押して戻した設定の段も、系の側が戻せなければ返す。頼んだ後に変えて戻した設定は返さない
+#[test]
+fn flow_undo_pressed_twice_stays_when_the_system_fails() {
+    for later in [false, true] {
+        let mut d = Drive::new("undo twice fails", open(P5));
+        d.menu(&["Run", "Tolerance"]);
+        d.settle_rest();
+        d.press("Row 1 Decenter [mm]");
+        d.type_cell("0.03");
+        remove_last(&mut d);
+        d.settle_rest();
+        let was = (tol(&d), d.ids());
+        let gone = lensbench_engine::global().call("undo", &json!({"steps": 1}), None);
+        gone.expect("the step of the engine");
+        let c = &mut d.h.state_mut().c;
+        c.undo(true, 1);
+        if later {
+            c.d.p.tol.tols.push(Default::default());
+            c.commit_sets();
+        }
+        c.undo(true, 1);
+        d.settle_rest();
+        assert_eq!((tol(&d), d.ids()), was, "later: {later}");
+    }
+}
+
+/// 続けて押した 2 回のうち、先の分（系と設定）が済み、後の系の段だけが断られたら、先の分は戻ったまま
+#[test]
+fn flow_undo_keeps_what_landed_when_the_next_fails() {
+    let mut d = Drive::new("undo next fails", open(P5));
+    d.menu(&["Run", "Tolerance"]);
+    d.settle_rest();
+    let t0 = tol(&d);
+    remove_last(&mut d);
+    d.settle_rest();
+    let a = d.ids();
+    d.press("Row 1 Decenter [mm]");
+    d.type_cell("0.03");
+    remove_last(&mut d);
+    d.settle_rest();
+    d.h.state_mut().c.undo(true, 2);
+    for _ in 0..200 {
+        if d.app().c.d.undo_sent(true).is_some() {
+            break;
+        }
+        d.h.step();
+    }
+    assert!(d.app().c.d.undo_sent(true).is_some());
+    // 先の分が計算の側で済むのを待ってから、次の段を使い切る
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    let gone = lensbench_engine::global().call("undo", &json!({"steps": 1}), None);
+    gone.expect("the step of the engine");
+    d.h.state_mut().c.undo(true, 1);
+    d.settle_rest();
+    assert_eq!((tol(&d), d.ids()), (t0, a));
+}
+
 /// 新規を戻すと、そのときの設定も段も戻る
 #[test]
 fn flow_undo_new_brings_the_settings_back() {

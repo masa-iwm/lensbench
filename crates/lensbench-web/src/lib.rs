@@ -105,7 +105,13 @@ pub fn ungzip(b: Vec<u8>) -> Result<Vec<u8>, String> {
 const UNGZIP_MAX: u64 = 1 << 30;
 
 fn ungzip_max(b: &[u8], max: u64) -> Result<Vec<u8>, String> {
-    let mut out = Vec::with_capacity(b.len().saturating_mul(4).min(max as usize));
+    // gzip の終わりの 4 バイトが展開した大きさ（2^32 の余り）。その分だけを先に取る（deflate は 1032 倍より大きくならない）
+    let size = b.last_chunk().map_or(0, |x| u32::from_le_bytes(*x));
+    let cap = u64::from(size).min(max).min(b.len() as u64 * 1032);
+    let mut out = Vec::new();
+    out.try_reserve_exact(cap as usize).map_err(|e| {
+        lensbench_core::Error::io_at("gzip can't be inflated")(std::io::Error::other(e))
+    })?;
     let r = std::io::Read::take(flate2::read::GzDecoder::new(b), max + 1);
     std::io::Read::read_to_end(&mut { r }, &mut out)
         .map_err(lensbench_core::Error::io_at("gzip can't be inflated"))?;
@@ -168,6 +174,8 @@ mod tests {
         let n = b.len() as u64;
         assert_eq!(super::ungzip_max(&gz, n).unwrap(), b);
         assert!(super::ungzip_max(&gz, n - 1).is_err());
+        // 展開した大きさの分だけを取る
+        assert_eq!(super::ungzip_max(&gz, 1 << 30).unwrap().capacity(), b.len());
         assert_eq!(super::ungzip(gz).unwrap(), b);
         assert_eq!(super::ungzip(b.clone()).unwrap(), b);
         assert!(super::ungzip(vec![0x1f, 0x8b, 0, 1]).is_err());
