@@ -382,12 +382,14 @@ fn graphs_id(ui: &Ui, salt: (u64, &str, usize)) -> egui::Id {
 fn graphs(ui: &mut Ui, salt: (u64, &str, usize), stamp: u64, f: &Figure, h: f32, st: &FigState) {
     let id = graphs_id(ui, salt);
     let mut shown: Shown = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    // 画像（コピー・PNG）にも、紙と同じく凡例を全部入れる
+    let full_legend = lensbench_gui_kit::image_util::off_screen(ui.ctx());
     let look = |s: &Shown| Look {
         view: salt.2,
         log: st.psf_log,
         fringes: st.fringe.look(),
         hidden: s.hidden.clone(),
-        full_legend: false,
+        full_legend,
     };
     let style = lensbench_gui_base::colors::style_plot(ui.visuals().dark_mode);
     let mut now = look(&shown);

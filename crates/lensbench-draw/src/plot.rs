@@ -427,9 +427,16 @@ impl<'a> Plot<'a> {
         let [top, rest] = self.notes(v, w, m);
         let more = rest.len();
         let (top, rest) = (top.len() as f32 * LINE, below_height(more));
-        let legend = if self.legend(v).is_empty() { 0.0 } else { LINE };
+        let legend = self.legend(v);
+        // 省かない凡例のうち、画面の高さなら省く行は、グラフを縮めずに下へ伸ばす
+        let all = legend_rows(&legend, w, m).len();
+        let long = match self.look.full_legend {
+            true => all.saturating_sub(screen_legend(h)) as f32 * LINE,
+            false => 0.0,
+        };
+        let legend = if legend.is_empty() { 0.0 } else { LINE };
         let tell = if self.tells_more(more) { LINE } else { 0.0 };
-        h.max(rows.sum::<f32>() + top + legend + tell) + rest
+        h.max(rows.sum::<f32>() + top + legend + tell) + long + rest
     }
 
     /// 文を n 行図の下へ送るとき、続きがあることを図の下に書くか（紙には全部が出るので書かない）
@@ -499,6 +506,11 @@ impl<'a> Plot<'a> {
         }
         [lines[0].clone(), lines[1..].concat()]
     }
+}
+
+/// 高さ h の図に、画面で出す凡例の行の数まで（高さの 1/4。低くても 3 行）
+fn screen_legend(h: f32) -> usize {
+    ((h / 4.0 / LINE) as usize).max(3)
 }
 
 /// 凡例を幅 w に折り返した行（項目と左端）
@@ -603,7 +615,7 @@ impl Plot<'_> {
     fn put_legend(&self, d: &mut Drawn, es: &[Entry], size: V2, m: Measure) -> f32 {
         let most = match self.look.full_legend {
             true => usize::MAX,
-            false => ((size.y / 4.0 / LINE) as usize).max(3),
+            false => screen_legend(size.y),
         };
         let (st, out) = (&self.style, &mut d.prims);
         let rows = legend_rows(es, size.x, m);

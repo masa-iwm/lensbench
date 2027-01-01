@@ -548,6 +548,34 @@ fn the_name_of_the_axis_is_clear_of_the_ticks() {
     assert!(sides > 0, "never beside the frame");
 }
 
+/// 凡例を省かない図（画像）は、画面なら「+N」に省く行の分だけ下へ伸びる。グラフは画面と同じか少し大きく、名前が全部出る
+#[test]
+fn a_full_legend_grows_the_figure_not_shrinks_the_graph() {
+    let name = |i: usize| format!("a long series name {i}");
+    let mut p = Panel::new(Axis::default(), Axis::default());
+    p.series = (0..40)
+        .map(|i| line(&name(i), &[[0.0, 0.0], [1.0, i as f64]]))
+        .collect();
+    let f = fig(vec![p], 1);
+    let at = |full_legend: bool| {
+        let look = Look {
+            full_legend,
+            ..Look::default()
+        };
+        let p = plot(&f, &look);
+        let h = p.needed(400.0, 300.0, &mut m);
+        let d = p.draw(&Zoom::new(), v2(400.0, h), &mut m);
+        (h, d.graphs[0].rect.height(), texts(&d.prims))
+    };
+    let (h, screen, said) = at(false);
+    assert_eq!(h, 300.0);
+    assert!(said.iter().any(|t| t.starts_with('+')));
+    let (h, graph, said) = at(true);
+    assert!(h > 300.0 && graph >= screen, "{h} {graph} {screen}");
+    assert!(!said.iter().any(|t| t.starts_with('+')));
+    assert!((0..40).all(|i| said.iter().any(|t| *t == name(i))));
+}
+
 /// 紙の高さは、縮尺をそろえた横長の図では幅を使い切る分だけ
 #[test]
 fn a_wide_graph_leaves_no_gap_on_paper() {
