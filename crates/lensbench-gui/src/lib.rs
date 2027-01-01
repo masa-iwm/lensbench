@@ -30,6 +30,7 @@ mod card_memo;
 mod combo_tree;
 #[cfg(not(target_arch = "wasm32"))]
 mod crash;
+mod double_click;
 mod draw_egui;
 #[cfg(test)]
 mod expect;
@@ -241,6 +242,7 @@ pub fn main() -> std::process::ExitCode {
             app::frame::remember_normal_size(cc);
             #[cfg(windows)]
             raw_mouse::off();
+            double_click::follow_os(&cc.egui_ctx);
             view3d_gl::install(cc);
             Ok(Box::new(app::App::new(cc, args)))
         }),
@@ -373,6 +375,7 @@ async fn run_web(
             eframe::WebOptions::default(),
             Box::new(move |cc| {
                 let panel = web_tabs::panel_of_location().is_some();
+                double_click::follow_os(&cc.egui_ctx);
                 view3d_gl::install(cc);
                 let a = std::rc::Rc::new(std::cell::RefCell::new(app::App::new(cc, args)));
                 TEST_APP.with(|t| *t.borrow_mut() = std::rc::Rc::downgrade(&a));

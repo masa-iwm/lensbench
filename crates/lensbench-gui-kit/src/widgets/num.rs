@@ -314,8 +314,11 @@ impl Widget for Num<'_> {
             draft.text = t;
         }
         // 続けて 2 回・3 回押しても、全部を選ぶ。egui は単語を選ぶので、3.20 の小数点の後ろだけが選ばれ、続けて打った 12 が
-        // 3.12 になる
-        if active && (r.double_clicked() || r.triple_clicked()) {
+        // 3.12 になる。egui は押したときに何回目かを数えて単語を選び、離したときにもう一度数えて double_clicked にする。
+        // ゆっくり押すと 2 つの数が違うので、離したときに字が選ばれているかでも見る（1 回のクリックはカーソルを置くだけ）
+        let again = r.double_clicked() || r.triple_clicked();
+        let word = r.clicked() && !ui.input(|i| i.modifiers.shift) && super::cell::selects(ui, id);
+        if active && (again || word) {
             let n = draft.text.as_ref().map(|t| t.chars().count());
             super::cell::select(ui, id, 0, n.unwrap_or(shown.get()));
         }
@@ -433,6 +436,55 @@ mod tests {
     fn shown(h: &Harness<'static, f64>) -> String {
         let n = h.get_by_role(Role::SpinButton);
         n.accesskit_node().value().unwrap_or_default()
+    }
+
+    /// 続けて押したと数えられる境目（0.3 秒）の前後のどの間隔でも、単語だけを選ばない。押したときは 2 回目、離したときは
+    /// 1 回目と数えられる間隔（前に離してから押すまでは 0.3 秒以内、離すまでは 0.3 秒を超える）では、3.25 に 12 と打つと
+    /// 12.25・3.12 になっていた。別々の 2 回と数えたときは、2 回目はカーソルを置くだけ
+    #[test]
+    fn slow_double_clicks_never_select_a_part_of_the_number() {
+        const DT: f32 = 0.02;
+        for hold in [1, 3, 5, 9] {
+            for apart in 1..=20 {
+                for along in [0.1, 0.5] {
+                    let mut h = Harness::builder().with_step_dt(DT).build_ui_state(
+                        |ui, x: &mut f64| {
+                            ui.add(Num::new(x).range(0.0..=1e9).max_decimals(2).suffix(" mm"));
+                        },
+                        3.25,
+                    );
+                    h.run_steps(3);
+                    let r = h.get_by_role(Role::SpinButton).rect();
+                    let at = egui::pos2(r.left() + along * r.width(), r.center().y);
+                    for steps in [hold, apart, hold, 1].chunks(2) {
+                        for (pressed, n) in [(true, steps[0]), (false, steps[1])] {
+                            h.event(egui::Event::PointerMoved(at));
+                            h.event(egui::Event::PointerButton {
+                                pos: at,
+                                button: egui::PointerButton::Primary,
+                                pressed,
+                                modifiers: Modifiers::NONE,
+                            });
+                            h.run_steps(n);
+                        }
+                    }
+                    for c in ["1", "2"] {
+                        h.event(egui::Event::Text(c.into()));
+                        h.run_steps(1);
+                    }
+                    h.key_press(Key::Enter);
+                    h.run_steps(3);
+                    let x = *h.state();
+                    // 押すまでが 0.3 秒以内なら続けて押した
+                    if apart < 15 {
+                        assert_eq!(x, 12.0, "{hold} {apart} {along}");
+                    } else {
+                        let whole = [12.0, 123.25, 3.1225, 3.2512, 312.25, 3.2125];
+                        assert!(whole.contains(&x), "{hold} {apart} {along}: {x}");
+                    }
+                }
+            }
+        }
     }
 
     /// 欄を続けて何回押しても、次に打った字は数の全部と替わる（小数点の後ろだけでなく）。欄のどこを押しても、打ちかけの字でも

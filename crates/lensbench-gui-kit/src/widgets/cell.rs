@@ -100,6 +100,12 @@ pub(super) fn select(ui: &Ui, id: egui::Id, from: usize, to: usize) {
     }
 }
 
+/// 欄 id の字が 1 つ以上選ばれているか
+pub(super) fn selects(ui: &Ui, id: egui::Id) -> bool {
+    let range = egui::TextEdit::load_state(ui.ctx(), id).and_then(|s| s.cursor.char_range());
+    range.is_some_and(|r| !r.is_empty())
+}
+
 /// 決められなかった理由を、欄の赤枠と下の吹き出しで出す（Esc でやめる）
 pub fn show_error(ui: &Ui, resp: &Response, why: &str) {
     ui.painter().rect_stroke(
