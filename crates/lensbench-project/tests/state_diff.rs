@@ -119,3 +119,15 @@ fn zernike_terms_that_differ() {
     assert!(d.values.is_empty(), "{d:?}");
     assert_eq!(d.stuck, ["L1:0.zernike_coef", "L1:0.zernike_norm"]);
 }
+
+/// 基本の向きの番号で書いたピックアップの面も、状態が反転したレンズでは、その状態で光が当たる順の番号で比べる
+#[test]
+fn a_pick_on_a_reversed_lens_names_the_shown_face() {
+    let state = |name: &str, k: f64| {
+        json!({"name": name, "set": {"L2": {"reversed": true}},
+            "picks": [{"to": {"block": "L2", "surface": 0, "field": "c"}, "scale": k}]})
+    };
+    let d = diff(json!([state("a", 1.0), state("b", 2.0)]), &["a", "b"]).unwrap();
+    let want = json!({ "L2:1.c": [-1.0 / 50.0, -2.0 / 50.0] });
+    assert_eq!(serde_json::to_value(&d.values).unwrap(), want);
+}

@@ -434,6 +434,22 @@ fn block_sets(
 fn block_set(a: &Value, b: &Value, full: &Value, why: &mut Vec<String>) -> Map<String, Value> {
     let mut set = Map::new();
     let mut edits = None;
+    // 状態の上書きは、向きを変えても基本の向きで書く
+    let way = |x: &Value| x["reversed"] == true;
+    let flipped;
+    let b = match way(a) != way(b) && !list(&b["surface_edits"]).is_empty() {
+        true => match in_way_of_base(b) {
+            Ok(x) => {
+                flipped = x;
+                &flipped
+            }
+            Err(e) => {
+                why.push(format!("{}: {e}", label(a)));
+                b
+            }
+        },
+        false => b,
+    };
     let turned = [a, b].iter().any(|x| x["reversed"] == true);
     for (k, v) in changed_fields(a, b) {
         match k.as_str() {
@@ -472,6 +488,20 @@ fn block_set(a: &Value, b: &Value, full: &Value, why: &mut Vec<String>) -> Map<S
         }
     }
     set
+}
+
+/// 裏返して置いたブロック b の面の上書きを、裏返さない向きの番号と値にしたもの
+fn in_way_of_base(b: &Value) -> Result<Value, String> {
+    let mut x: lensbench_project::Block =
+        serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
+    let n = x
+        .written_faces()
+        .ok_or("the surface edits of a reversed catalog or file lens can't be read here")?;
+    x.turn_edits(n)?;
+    let mut out = b.clone();
+    out["surface_edits"] =
+        serde_json::to_value(x.faces().map(|f| &f.surface_edits)).map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 /// 面の行の違いのうち、面の上書きで書けない項目（Zernike の係数など）の名前。行の無いブロック（カタログの品など）は

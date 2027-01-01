@@ -9,6 +9,7 @@ use crate::elem::Block;
 use crate::face_edit::FaceWrite;
 use crate::face_items::{is_figure, FIGURE};
 use lensbench_project::doc_ops::DocOp;
+use lensbench_project::turn_edits::turned_by;
 use lensbench_project::Project;
 use serde_json::{Map, Value};
 
@@ -117,34 +118,15 @@ impl Edited {
         self.picks.last_mut().map(|x| &mut x.1)
     }
 
-    /// 状態 state で見ている要素 id の面 rel の値を書く（[`WriteFace::write_face`]）。レンズの向きを基本と変える状態なら、
-    /// 見ている面の中身に書く
+    /// 要素 id の面 rel（基本の向きの番号）の値を書く（[`WriteFace::write_face`]）
     fn write_face(
         &mut self,
         p: &Project,
-        state: Option<&str>,
         (id, rel): (&str, usize),
         key: &str,
         value: Value,
     ) -> Option<Result<(), String>> {
-        let (turned, turns) = (turned_in(p, state, id), turns(p, id));
-        let pk = self.pick(p, id)?;
-        let same = |e: &crate::elem::SurfEdit| {
-            let kin =
-                |f: &str| (key == "semi" && f == "semi_auto") || is_figure(key) && is_figure(f);
-            e.surface == rel && (e.field == key || kin(&e.field))
-        };
-        // 上書きの番号は光が当たる順で、どの向きでも効く。中身に書いて外すと、向きの違う状態で同じ番号の別の面が
-        // 中身の値に戻るので、向きを変える状態があれば（どの状態で見ていても）上書きのまま替える
-        if turns && pk.edits().iter().any(same) {
-            // 面の誤差は、ほかの値を残して変える（要らなくなる値は set_edit が外す）
-            if !is_figure(key) {
-                pk.with_edits(|v| v.retain(|e| !same(e)));
-            }
-            pk.set_edit(rel, key, value);
-            return Some(Ok(()));
-        }
-        Some(pk.seen(turned, |b| b.write_face(rel, key, value)))
+        Some(self.pick(p, id)?.write_face(rel, key, value))
     }
 
     /// 変わったブロックの `set_block`
@@ -171,29 +153,58 @@ impl Edited {
 
 /// 要素 id の向き（`reversed`）を、状態 state が基本と変えているか
 fn turned_in(p: &Project, state: Option<&str>, id: &str) -> bool {
-    let own = |s: &&lensbench_project::State| Some(s.name.as_str()) == state;
-    let Some(st) = p.states.iter().find(own) else {
-        return false;
+    let st = state.and_then(|n| p.states.iter().find(|s| s.name == n));
+    st.is_some_and(|s| turned_by(p, s, id))
+}
+
+/// 状態 state で見ている要素 id の面 rel の値 key = value を、文書に書く番号と値に（面の上書きも面の行も、どの状態でも同じ
+/// 面に付くので、基本の向きで書く）。count は見ている系での面の数（中身に書いてあれば使わない）。now は、ここまでの変更を
+/// 当てた文書、pk は基本のブロックの写し
+fn in_base(
+    (now, state): (&Project, Option<&str>),
+    pk: &Block,
+    (id, rel, count): (&str, usize, Option<usize>),
+    key: &str,
+    value: &Value,
+) -> Result<(usize, String, Value), String> {
+    use lensbench_project::turn_edits::{turned_face, turned_field, Coefs, Terms};
+    // 面のデータの開口（core の形）は、面の上書きの開口（プロジェクトの形）に
+    let (key, value) = match key {
+        "ap" => (
+            "aperture",
+            lensbench_project::surface_edit::ap_to_aperture(value)?,
+        ),
+        _ => (key, value.clone()),
     };
-    turned_by(p, st, id)
-}
-
-/// 要素 id の向き（`reversed`）を基本と変える状態があるか
-fn turns(p: &Project, id: &str) -> bool {
-    p.states.iter().any(|s| turned_by(p, s, id))
-}
-
-/// 要素 id の向き（`reversed`）を、状態 st が基本と変えているか
-fn turned_by(p: &Project, st: &lensbench_project::State, id: &str) -> bool {
-    let rev = |b: &Block| {
-        matches!(
-            b,
-            Block::Lens { reversed: true, .. } | Block::Import { reversed: true, .. }
+    if !turned_in(now, state, id) {
+        return Ok((rel, key.into(), value));
+    }
+    let no = || {
+        crate::i18n::tr(
+            "This value can't be changed while a state reverses the element (change it in the base)",
         )
+        .to_string()
     };
-    (st.set.get(id).and_then(|m| m.get("reversed")))
-        .and_then(Value::as_bool)
-        .is_some_and(|r| find_block(&p.blocks, id).is_some_and(|b| rev(b) != r))
+    // 状態が中身を替えていれば、その中身の面の数
+    let shown = state.and_then(|s| now.with_state(s).ok());
+    let shown = shown.and_then(|q| find_block(&q.blocks, id)?.written_faces());
+    let n = shown.or(count).ok_or_else(no)?;
+    let own = |f: &str| {
+        let i = turned_face(f, rel, n)?;
+        let of_state = state.and_then(|s| crate::elem::state_face(now, s, id, i, f));
+        of_state.or_else(|| pk.base_edit(i, f))
+    };
+    // 係数の並びの読み方は、上書きの種類か、面の行から
+    let kinds = |t: Terms| {
+        let edit = match t {
+            Terms::Shape => own("type").map(|v| v.as_str().map(Coefs::of_type)),
+            Terms::Figure => own(FIGURE).map(|v| Coefs::of_fringe(&v["zernike"])),
+            Terms::Added => own(FIGURE).map(|v| Coefs::of_fringe(&v["added"])),
+        };
+        (edit.flatten()).or_else(|| pk.written_kind(turned_face("r", rel, n)?, t))
+    };
+    let (i, v) = turned_field(key, rel, n, &value, &kinds).ok_or_else(no)?;
+    Ok((i, key.into(), v))
 }
 
 /// ブロックの JSON a から b への項目の差（id・中の並びを除く。消えた項目は null）
@@ -225,7 +236,7 @@ pub fn returns_in_place(p: &Project, id: &str) -> bool {
     ) && matches!(air_after(&p.blocks, id), Some((None, _)))
 }
 
-/// 状態 n で見ている要素 id の面 rel の値 key を value にする操作。状態が自分の値を持つ欄（面の上書き、状態が丸ごと
+/// 状態 n で要素 id の面 rel（基本の向きの番号）の値 key を value にする操作。状態が自分の値を持つ欄（面の上書き、状態が丸ごと
 /// 替える中身）だけで、基本の値を見ている欄なら None（基本に書く）
 fn state_value_ops(
     p: &Project,
@@ -302,7 +313,7 @@ fn state_value_ops(
     };
     let shown = lensbench_project::doc_ops::apply(p, &[shown]).ok()?;
     let mut ed = Edited::new();
-    if let Err(e) = ed.write_face(&shown, Some(n), (id, rel), key, value.clone())? {
+    if let Err(e) = ed.write_face(&shown, (id, rel), key, value.clone())? {
         return Some(Err(e));
     }
     let fields = match ed.ops()?.pop() {
@@ -337,27 +348,13 @@ fn put_ops(p: &Project, own: &mut Put, o: Vec<DocOp>) -> Result<(), String> {
     Ok(())
 }
 
-/// 見ている向き seen の要素 id の面 rel の、状態 s での番号。上書きに書いた値は、どの向きの状態でも同じ番号の面に効く。中身に
-/// 書いた値はその面のものなので、反対向きの状態では、反対の端から数えた番号になる
-fn face_in(
-    p: &Project,
-    s: &lensbench_project::State,
-    (id, rel): (&str, usize),
-    (by_edit, n, seen): (bool, usize, bool),
-) -> usize {
-    if !by_edit && turned_by(p, s, id) != seen {
-        n.saturating_sub(rel + 1)
-    } else {
-        rel
-    }
-}
-
 /// 面の表の値の変更の当て先 writes（[`crate::face_edit::FaceMap::route`]）を文書 p の操作にする。ids は経路に
-/// 沿った要素の id（`FaceMap::ids`）、state は今の状態。操作にできない当て先があれば None（呼ぶ側は組合せの写しに
+/// 沿った要素の id（`FaceMap::ids`）、counts はその要素の面の数（`FaceMap::counts`）、state は今の状態。操作にできない当て先があれば None（呼ぶ側は組合せの写しに
 /// 当てて差を取る）。要素に書けない値は誤り
 pub fn face_ops(
     p: &Project,
     ids: &[String],
+    counts: &[usize],
     state: Option<&str>,
     writes: &[FaceWrite],
 ) -> Option<Result<Vec<DocOp>, String>> {
@@ -370,7 +367,15 @@ pub fn face_ops(
     for w in writes {
         match w {
             FaceWrite::Face { k, rel, key, value } => {
-                let at = (ids.get(*k)?.as_str(), *rel);
+                let id = ids.get(*k)?.as_str();
+                let now = own.1.as_ref().unwrap_or(p);
+                let seen = (id, *rel, counts.get(*k).copied());
+                let (rel, key, value) =
+                    match in_base((now, state), ed.pick(p, id)?, seen, key, value) {
+                        Ok(x) => x,
+                        Err(e) => return Some(Err(e)),
+                    };
+                let (at, key, value) = ((id, rel), key.as_str(), &value);
                 if key == FIGURE {
                     let to = (&mut ed, &mut own);
                     if let Err(e) = figure_ops(p, state, at, value, to, &mut kept)? {
@@ -386,17 +391,13 @@ pub fn face_ops(
                     }
                     continue;
                 }
-                if let Err(e) = ed.write_face(p, state, at, key, value.clone())? {
+                if let Err(e) = ed.write_face(p, at, key, value.clone())? {
                     return Some(Err(e));
                 }
                 // 種類を替えたら、前の種類だけの値はどの状態からも外す（一部だけ残ると、種類を戻したときに状態の形が変わる）
                 if key == "type" {
                     let now = own.1.as_ref().unwrap_or(p);
-                    let pk = ed.pick(p, at.0)?;
-                    let by_edit = pk.base_edit(at.1, key).is_some();
-                    let seen = (by_edit, pk.lens_rows().len(), turned_in(p, state, at.0));
-                    let surface = |s: &lensbench_project::State| face_in(p, s, at, seen);
-                    let o = crate::elem::drop_kind_ops(now, at.0, surface, value);
+                    let o = crate::elem::drop_kind_ops(now, at, value);
                     if let Err(e) = put_ops(p, &mut own, o) {
                         return Some(Err(e));
                     }
@@ -840,17 +841,19 @@ fn recount(
     let pk = ed.pick(&q, id).ok_or_else(outside)?;
     let was = pk.clone();
     pk.seen_faces(turned, f)?;
-    // 自分の上書き・絞り・操作の番号は 1 組しか無いので、向きの違う状態で別の面へ移るなら断る
+    // 自分の絞り・操作の番号は 1 組しか無いので、向きの違う状態で別の面へ移るなら断る（上書きはどの状態でも同じ面に付く）
     if let Some(s) = p.states.iter().find(|s| turned_by(p, s, id)) {
         let n = was.lens_rows().len();
         let new = pk.lens_rows().len();
         let map = lensbench_project::doc_ops::surface_map(at, remove);
         let (mut a, mut b) = (was.clone(), was);
+        a.set_edits(&[]);
+        b.set_edits(&[]);
         a.shift_faces(&map);
         b.shift_faces(&|i| Some(new - 1 - map(n.checked_sub(i + 1)?)?));
         if a != b {
             return Err(crate::i18n::trf(
-                "State {} reverses this lens, so its stop, overrides or solves would move to another surface there. Remove them or the reversal in the state first",
+                "State {} reverses this lens, so its stop or solves would move to another surface there. Remove them or the reversal in the state first",
                 &[&s.name],
             ));
         }
@@ -1176,7 +1179,7 @@ pub fn stop_ops(p: &Project, at: Option<(&str, usize)>) -> Option<Vec<DocOp>> {
 }
 
 /// serve の write_back の返事（`blocks` の各ブロックの `faces` の `surface_edits`・`surface_ops`）を、同じ id の
-/// 要素の面の上書き・操作にする操作（中身に書ける値は、見え方 view の状態で見ている面の中身へ）。ロックは中身だけで
+/// 要素の面の上書き・操作にする操作（中身に書ける値は中身へ。返事の上書きは基本の向きの番号と値）。ロック（見え方 view）は中身だけで
 /// 後ろの間隔は変えられるので、ロックした要素は最後の面（`last_surface`）の厚さのソルブ・ピックアップだけを変える。
 /// ロックした要素の中身に 1 つでも及べば、一部だけにせず断る
 pub fn write_back_ops(
@@ -1184,7 +1187,6 @@ pub fn write_back_ops(
     view: &crate::gui_view::GuiView,
     v: &Value,
 ) -> Result<Vec<DocOp>, String> {
-    let state = view.state.as_deref();
     let mut ed = Edited::new();
     for b in v["blocks"].as_array().into_iter().flatten() {
         let Some(id) = b["id"].as_str().filter(|id| !id.is_empty()) else {
@@ -1224,11 +1226,6 @@ pub fn write_back_ops(
                 return Err(crate::i18n::tr("A locked element cannot be changed").into());
             }
         }
-        // 前からの上書きは光が当たる順の番号でどの向きでも効くので、向きを変える状態があるレンズでは中身に移さない
-        let old = match turns(p, id) {
-            true => pk.edits(),
-            false => Vec::new(),
-        };
         if a != bb {
             pk.set_edits(&edits);
             moved = true;
@@ -1239,10 +1236,7 @@ pub fn write_back_ops(
         }
         // ロックした要素の中身は書き換えない
         if moved && !locked {
-            let keep = |e: &crate::elem::SurfEdit| {
-                (old.iter()).any(|o| o.surface == e.surface && o.field == e.field)
-            };
-            pk.seen(turned_in(p, state, id), |b| b.bake_edits(&keep));
+            pk.bake_edits();
         }
     }
     ed.ops()
@@ -1341,14 +1335,6 @@ fn pass_ops(p: &Project, id: &str, dir: i32) -> Option<Vec<DocOp>> {
         into: None,
         air: true,
     }])
-}
-
-/// 要素 id の基本の向きを反対にする操作。操作にできなければ None
-pub(crate) fn turn_ops(p: &Project, id: &str) -> Option<Vec<DocOp>> {
-    let mut ed = Edited::new();
-    let b = ed.pick(p, id)?;
-    b.set_reversed(!b.reversed());
-    ed.ops()
 }
 
 /// 要素・群 id の ON/OFF を on にする操作。state を選んでいれば状態の値（None はやめる）、でなければ基本の値（None は

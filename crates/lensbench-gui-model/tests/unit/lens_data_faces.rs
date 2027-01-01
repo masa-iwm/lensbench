@@ -28,7 +28,7 @@ fn override_marks_skip_cb_rows() {
         field: "semi".into(),
         value: json!("auto"),
     }];
-    let edits = |k: usize| if k == 0 { &all[..] } else { &[] };
+    let edits = |k: usize| (if k == 0 { &all[..] } else { &[] }, false);
     assert_eq!(face_of(&rows, &spans, 3), Some((0, 1)));
     assert_eq!(face_of(&rows, &spans, 2), None);
     assert!(overridden(&rows, &spans, &edits, 3, Col::Semi));
@@ -347,10 +347,20 @@ fn typed_values_show_until_the_rows_catch_up() {
         rows.map(|r| r[1].r)
     };
     assert_eq!(over(&mut typed, 1, &new), None);
-    typed.push(1, &ids, 6, vec![("r".into(), json!(30.0), writes(30.0))]);
+    typed.push(
+        1,
+        (&ids, &[]),
+        6,
+        vec![("r".into(), json!(30.0), writes(30.0))],
+    );
     assert_eq!(over(&mut typed, 1, &new), Some(30.0));
     assert_eq!(over(&mut typed, 2, &s.doc), None);
-    typed.push(1, &ids, 6, vec![("r".into(), json!(50.0), writes(50.0))]);
+    typed.push(
+        1,
+        (&ids, &[]),
+        6,
+        vec![("r".into(), json!(50.0), writes(50.0))],
+    );
     assert_eq!(over(&mut typed, 3, &s.doc), Some(50.0));
     // 要素の並びが変わっていれば行の番号が合わないので、重ねない
     let rows = typed.over(&s.rows, 4, &new, &s.gui, || vec!["L2".into()]);

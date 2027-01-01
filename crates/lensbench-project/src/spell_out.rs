@@ -157,6 +157,10 @@ pub fn spell_out(p: &Project, env: &Env) -> Option<Project> {
         let bare = {
             let mut q = p.clone();
             q.states[n].picks.clear();
+            // 上書きは基本の向きの番号と値なので、向きを変えずに読む
+            for set in q.states[n].set.values_mut() {
+                set.remove("reversed");
+            }
             q.with_state(&st.name)
         };
         let Ok(bare) = bare else { continue };

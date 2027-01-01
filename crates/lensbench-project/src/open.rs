@@ -358,6 +358,17 @@ impl Source {
         }
     }
 
+    /// 状態を当てた文書 p の面の上書きを、今の向きの番号にそろえる（[`crate::turn_edits::settle`]）
+    pub(crate) fn settle(&self, o: &OpenSpec, p: &mut crate::Project) -> Result<(), Error> {
+        let look = crate::Registered::load(o.lens_catalogs)?;
+        let env = self.env(o, Some(&look));
+        let q = crate::turn_edits::settle(p, &env, None)?;
+        if let std::borrow::Cow::Owned(q) = q {
+            *p = q;
+        }
+        Ok(())
+    }
+
     /// 状態を当てた後のプロジェクト p を、このファイルの場で展開する（経路は o.split_path）
     pub(crate) fn expand_doc(
         &self,

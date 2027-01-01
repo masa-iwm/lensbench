@@ -83,15 +83,25 @@ impl Core {
     }
 
     /// 今の系の面の番号から、要素の id と要素の面の番号を引く
-    pub(super) fn faces(&self) -> impl Fn(usize) -> Option<(String, usize)> + '_ {
+    pub(super) fn faces(&self) -> impl Fn(usize) -> Option<(String, usize, usize)> + '_ {
         let view = self.d.doc.view();
         let rows = &self.d.sys.ld_rows;
         let (ids, lead) = (view.span_ids(), view.lead_stop);
         let spans = lens_data::elem_spans(&ids, &self.d.sys.elem_blocks, lead, rows);
+        let counts = lens_data::face_counts(rows, &spans);
         move |j| {
             let (k, i) = lens_data::face_of(rows, &spans, j)?;
-            Some((view.rows.get(k)?.id.clone(), i))
+            Some((view.rows.get(k)?.id.clone(), i, counts[k]))
         }
+    }
+
+    /// 今の系での、経路に沿った要素 k の面の読み方（[`lens_data::face_coefs`]）
+    fn face_coefs(&self, k: usize) -> Option<Vec<lensbench_project::turn_edits::Coefs>> {
+        let view = self.d.doc.view();
+        let rows = &self.d.sys.ld_rows;
+        let blocks = &self.d.sys.elem_blocks;
+        let spans = lens_data::elem_spans(&view.span_ids(), blocks, view.lead_stop, rows);
+        lens_data::face_coefs(rows, &spans, k)
     }
 
     /// 組合せの系の設定
@@ -488,7 +498,10 @@ impl Core {
                 let ops = bar_ops(self.d.doc.truth_ref(), &e);
                 self.apply_doc_ops(&ops)
             }
-            crate::combo::FigAct::Edit(e) => {
+            crate::combo::FigAct::Edit(mut e) => {
+                if let FigEdit::Reverse { k, faces } = &mut e {
+                    *faces = self.face_coefs(*k);
+                }
                 let t = self.d.doc.truth();
                 let st = self.d.doc.gui_view().state.clone();
                 // 足した・入れ替えた要素は、当てた後に id で選び直す
@@ -578,7 +591,9 @@ impl Core {
     }
 
     /// 要素の欄で変えた下書き（前, 後）を当てる: 中身・状態の値・空気・群の道は文書の操作で、ロックは見え方で
-    pub(super) fn apply_elem(&mut self, (before, after): crate::combo::ElemChange) {
+    pub(super) fn apply_elem(&mut self, (before, mut after): crate::combo::ElemChange) {
+        let k = (self.d.doc.view().ids().iter()).position(|x| *x == after.id);
+        after.faces = k.and_then(|k| self.face_coefs(k));
         let t = self.d.doc.truth();
         let mut v = self.d.doc.gui_view().clone();
         let r = after.ops(&before, &t, v.state.as_deref()).and_then(|ops| {

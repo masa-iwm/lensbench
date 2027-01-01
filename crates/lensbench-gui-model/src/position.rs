@@ -1,7 +1,7 @@
 //! 動き（ズーム・フォーカス）のスライダーの目盛りと、文書ごとの動き・絞りの位置（[`Positions`]）。位置は文書を変えず、計算の側
 //! （serve の `motion_at`）に当てる。選んだ位置と、計算の側に当たっている位置を別に持ち、違えば画面が当て直す
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use lensbench_core::text::fmt_sig;
 use lensbench_docedit::doc::Doc;
@@ -10,8 +10,9 @@ use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::motions::{Motion, MotionAxis, MotionPos, MotionRole, IRIS};
+use lensbench_project::turn_edits::{turned_face, turned_ids};
 use lensbench_project::value_at::{FaceAt, ValueAt};
-use lensbench_project::Project;
+use lensbench_project::{Project, SurfaceEdit};
 use serde_json::{json, Map, Value};
 
 use crate::iris::{self, Iris};
@@ -519,6 +520,7 @@ impl Positions {
         };
         let mut blocks: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
         let mut system = Map::new();
+        let mut edited = BTreeSet::new();
         for (k, m) in &self.moved {
             let v = json!(m.value);
             match k.parse::<ValueAt>()? {
@@ -536,11 +538,27 @@ impl Positions {
                 ValueAt::Face(f) => {
                     let set = blocks.entry(f.block.clone()).or_default();
                     edit(&base, set, &f, v, face)?;
+                    edited.insert(f.block.clone());
                 }
+            }
+        }
+        // 上書きは、状態が向きを変えるブロックでも基本の向きで書く
+        let turned = turned_ids(p, from);
+        for id in edited.iter().filter(|id| turned.contains(*id)) {
+            if let Some(list) = blocks.get_mut(id).and_then(|set| set.get_mut(EDITS)) {
+                *list = turned_back(&base, id, list, face)?;
             }
         }
         let iris = self.iris.and(self.now.as_ref());
         let mut ops = iris::state_ops(p, (from, name), iris, system, |to| {
+            // ピックアップの面も基本の向きの番号
+            let mut to = to.clone();
+            if let ValueAt::Face(f) = &mut to {
+                if turned.contains(&f.block) {
+                    let n = faces(&f.block, face);
+                    f.surface = turned_face(&f.field, f.surface, n).unwrap_or(f.surface);
+                }
+            }
             self.moved.contains_key(&to.to_string())
         })?;
         ops.extend(blocks.into_iter().map(|(b, fields)| DocOp::SetState {
@@ -579,6 +597,31 @@ fn part(
     Ok(())
 }
 
+const EDITS: &str = "surface_edits";
+
+/// 位置を当てた系の、ブロック id の面の数
+fn faces(id: &str, face: &dyn Fn(&str, &str) -> Option<Value>) -> usize {
+    (0..)
+        .take_while(|i| face(&format!("{id}:{i}"), "k").is_some())
+        .count()
+}
+
+/// 今の向きの番号と値で書いたブロック id の上書き list を、基本の向きに
+fn turned_back(
+    base: &Project,
+    id: &str,
+    list: &Value,
+    face: &dyn Fn(&str, &str) -> Option<Value>,
+) -> Result<Value, String> {
+    let v: Vec<SurfaceEdit> = serde_json::from_value(list.clone()).map_err(|e| e.to_string())?;
+    let b = find_block(&base.blocks, id);
+    let n = faces(id, face);
+    // 中身の面は基本の向きで数える
+    let kinds = |i: usize, t| b?.written_kind(n.checked_sub(i + 1)?, t);
+    let v = lensbench_project::turn_edits::turned_edits(&v, n, true, &kinds)?;
+    serde_json::to_value(v).map_err(|e| e.to_string())
+}
+
 /// 面の値 v を、ブロックの面の上書きの全体に足して set に入れる（状態の上書きは基本の上書きと置き換わる）
 fn edit(
     base: &Project,
@@ -587,12 +630,13 @@ fn edit(
     v: Value,
     face: &dyn Fn(&str, &str) -> Option<Value>,
 ) -> Result<(), String> {
-    const KEY: &str = "surface_edits";
-    if !set.contains_key(KEY) {
+    if !set.contains_key(EDITS) {
         let b =
             find_block(&base.blocks, &f.block).ok_or_else(|| format!("no block {}", f.block))?;
+        let mut b = b.clone();
+        b.settle_edits(faces(&f.block, face))?;
         let b = serde_json::to_value(b).map_err(|e| e.to_string())?;
-        set.insert(KEY.into(), b.get(KEY).cloned().unwrap_or(json!([])));
+        set.insert(EDITS.into(), b.get(EDITS).cloned().unwrap_or(json!([])));
     }
     let name = format!("{}:{}", f.block, f.surface);
     let whole = |k: &str| face(&name, k).ok_or_else(|| format!("{name}.{k}: no value"));
@@ -601,7 +645,7 @@ fn edit(
         ("aperture_max", _) => ("aperture", whole("aperture")?),
         (k, _) => (k, v),
     };
-    let list = set[KEY].as_array_mut().ok_or("surface_edits")?;
+    let list = set[EDITS].as_array_mut().ok_or("surface_edits")?;
     let i = list.iter().position(|e| e["surface"] == f.surface);
     let i = i.unwrap_or_else(|| {
         list.push(json!({ "surface": f.surface, "set": {} }));

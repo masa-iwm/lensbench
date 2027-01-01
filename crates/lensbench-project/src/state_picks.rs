@@ -4,6 +4,7 @@
 
 use crate::expand::{expand, ExpandOpts, Expansion};
 use crate::model::{count_id, find_node_mut, unknown_keys, NodeMut, State, STATE_FIXED};
+use crate::turn_edits::{kind_of, turned_face, turned_pick};
 pub use crate::value_at::{FaceAt, ItemAt, SystemAt, ValueAt};
 use crate::{Env, Project};
 use lensbench_core::error::{code, Error};
@@ -339,6 +340,30 @@ fn branched(p: &Project, x: &Expansion, block: &str) -> bool {
         || (x.map.iter()).any(|o| o.edit.turns && o.is_in(block))
 }
 
+/// 展開した系 x の、ブロックの面の数
+fn face_count(x: &Expansion, block: &str) -> usize {
+    let has = |i: &usize| face_surfaces(x, block, *i).is_ok_and(|v| !v.is_empty());
+    (0..).take_while(has).count()
+}
+
+/// 基本の向きの番号で書いた面の欄 r の、向きを変えた系 x での面の番号
+pub(crate) fn shown_face(x: &Expansion, r: &FaceAt) -> Option<usize> {
+    turned_face(&r.field, r.surface, face_count(x, &r.block))
+}
+
+/// 基本と向きの違う系 x の、面の欄 r の値 v を、反対の向きの番号と値に。r と v は、based なら基本の向き、そうでなければ x の並びのもの
+fn flipped(x: &Expansion, r: &FaceAt, v: &Value, based: bool) -> Option<(usize, Value)> {
+    let n = face_count(x, &r.block);
+    let here = if based {
+        n.checked_sub(r.surface + 1)?
+    } else {
+        r.surface
+    };
+    let j = *face_surfaces(x, &r.block, here).ok()?.first()?;
+    let kinds = |t| kind_of(&x.system.surfaces[j], t);
+    turned_pick((&r.field, r.index), r.surface, n, v, &kinds)
+}
+
 /// 面の欄のピックアップの値を求めて、展開が当てる形（[`Project::picked`]）で持たせたプロジェクト（無ければそのまま）。元の状態の展開は
 /// 同じ env・経路の決め方で作る
 pub(crate) fn resolve_face_picks<'p>(
@@ -362,14 +387,18 @@ pub(crate) fn resolve_face_picks<'p>(
         let ValueAt::Face(src) = pk.src() else {
             return Err(err("a surface value picks up only a surface value".into()));
         };
+        // 番号と値は基本の向きのもの。状態が向きを変えるブロックでは、系の並びに直して読み書きする
+        let turned = |n: &str, r: &FaceAt| {
+            crate::turn_edits::turned_ids(&pending.base, Some(n)).contains(&r.block)
+        };
         let own = pk.from == pending.state;
         // 元の状態の系（along なら、写す先と同じ経路で組んだもの）。同じ状態の値は、ここまでのピックアップを当てた系から読む
         let path = o.path.or(p.path.as_deref());
-        let load = |along: bool| {
-            let (q, state, path) = if own {
+        let load = |from: &str, along: bool| {
+            let (q, state, path) = if from == pending.state {
                 (&p, None, o.path)
             } else {
-                let from = (!pk.from.is_empty()).then_some(pk.from.as_str());
+                let from = (!from.is_empty()).then_some(from);
                 (&pending.base, from, path.filter(|_| along))
             };
             let opts = ExpandOpts {
@@ -382,20 +411,21 @@ pub(crate) fn resolve_face_picks<'p>(
         };
         // 展開の控えの番号（無ければ展開して足す）
         let at = |cache: &mut Vec<((String, bool), Expansion)>,
+                  from: &str,
                   along: bool|
          -> lensbench_core::Result<usize> {
-            if let Some(k) = (cache.iter()).position(|((n, a), _)| *n == pk.from && *a == along) {
+            if let Some(k) = (cache.iter()).position(|((n, a), _)| n == from && *a == along) {
                 return Ok(k);
             }
-            cache.push(((pk.from.clone(), along), load(along)?));
+            cache.push(((from.to_string(), along), load(from, along)?));
             Ok(cache.len() - 1)
         };
-        let mut k = at(&mut cache, false).map_err(|e| err(e.to_string()))?;
+        let mut k = at(&mut cache, &pk.from, false).map_err(|e| err(e.to_string()))?;
         // BS を持つ群・品の面の番号は経路で変わるので、写す先と同じ経路で読む。元の状態がその経路で組めなければ、
         // どの面のことか決まらないので誤り
         if !own {
             if let Some(path) = path.filter(|_| branched(&pending.base, &cache[k].1, &src.block)) {
-                k = at(&mut cache, true).map_err(|e| {
+                k = at(&mut cache, &pk.from, true).map_err(|e| {
                     err(format!(
                         "the surface numbers of {} depend on the beam splitter path, and its source can't be expanded along path {path}: {e}",
                         src.block
@@ -404,6 +434,19 @@ pub(crate) fn resolve_face_picks<'p>(
             }
         }
         let x = &cache[k].1;
+        let no = |r: &FaceAt| {
+            let at = ValueAt::Face(r.clone());
+            err(format!(
+                "{at} can't be picked up while a state reverses {}",
+                r.block
+            ))
+        };
+        let mut src = src.clone();
+        let flip = turned(&pk.from, &src);
+        if flip {
+            src.surface = shown_face(x, &src).ok_or_else(|| no(&src))?;
+        }
+        let src = &src;
         let j = *face_surfaces(x, &src.block, src.surface)?
             .first()
             .ok_or_else(|| {
@@ -413,11 +456,20 @@ pub(crate) fn resolve_face_picks<'p>(
                     format!("no block {} in state {}", src.block, pk.from)
                 })
             })?;
-        let v = written_face(x, j, src)?;
-        let value = pk.value(&v);
+        let mut v = written_face(x, j, src)?;
+        if flip {
+            v = flipped(x, src, &v, false).ok_or_else(|| no(src))?.1;
+        }
+        let mut value = pk.value(&v);
+        let mut to = to.clone();
+        if turned(&pending.state, &to) {
+            let k = at(&mut cache, &pending.state, false).map_err(|e| err(e.to_string()))?;
+            let x = &cache[k].1;
+            (to.surface, value) = flipped(x, &to, &value, true).ok_or_else(|| no(&to))?;
+        }
         p.picked.push(PickedFace {
             by: format!("state {}: pickup", pending.state),
-            to: to.clone(),
+            to,
             value,
         });
         cache.retain(|((n, _), _)| *n != pending.state);
@@ -480,6 +532,12 @@ impl Project {
                 };
                 pick_read(src, pk.src(), name)?
             };
+            let src: &Project = match pk.from.as_str() {
+                "" => self,
+                n if n == name => p,
+                n => &froms.iter().find(|(x, _)| x == n).expect("pushed").1,
+            };
+            self.check_edits_pick(pk, src, p, name)?;
             pick_write(p, &pk.to, pk.value(&v), name)?;
         }
         if !faces.is_empty() {
@@ -490,6 +548,34 @@ impl Project {
                 state: name.to_string(),
                 picks: faces,
             }));
+        }
+        Ok(())
+    }
+
+    /// 面の上書きの並び（`surface_edits` の中）を写すピックアップ pk の、先 p と元 src のブロックが、どちらも基本と同じ向きか。
+    /// 向きを変えた状態では番号と符号が違うので、そのまま写すと別の面に入る（面の欄のピックアップで書けば合う）
+    fn check_edits_pick(
+        &self,
+        pk: &StatePick,
+        src: &Project,
+        p: &Project,
+        name: &str,
+    ) -> lensbench_core::Result<()> {
+        for (v, q) in [(&pk.to, p), (pk.src(), src)] {
+            let ValueAt::Item(i) = v else { continue };
+            if i.item.split('/').next() != Some("surface_edits") {
+                continue;
+            }
+            let way = |q: &Project| {
+                crate::doc_ops::find_block(&q.blocks, &i.block).map(crate::Block::is_reversed)
+            };
+            if way(q) != way(self) {
+                return Err(format!(
+                    "state {name}: pickup: {} of a reversed block {} can't be picked up; pick up the surface value (surface and field)",
+                    i.item, i.block
+                )
+                .into());
+            }
         }
         Ok(())
     }
@@ -612,7 +698,10 @@ fn pick_write(p: &mut Project, r: &ValueAt, v: Value, name: &str) -> lensbench_c
             let key = id;
             let msg = |k: &str| format!("{k} of block {key} can't be changed");
             match find_node_mut(&mut p.blocks, id) {
-                Some(NodeMut::Block(b)) => patch(b, &m, &fixed, msg),
+                Some(NodeMut::Block(b)) => {
+                    let was = crate::turn_edits::way(b);
+                    patch(b, &m, &fixed, msg).map(|()| crate::turn_edits::turned_by_state(b, was))
+                }
                 Some(NodeMut::ZmxGroup(g)) => patch(g, &m, &fixed, msg),
                 None => Ok(()),
             }
@@ -689,7 +778,11 @@ pub(crate) fn set_blocks(
         }
         let msg = |k: &str| format!("{k} of block {key} can't be changed");
         match node {
-            NodeMut::Block(b) => patch(b, fields, &STATE_FIXED, msg)?,
+            NodeMut::Block(b) => {
+                let was = crate::turn_edits::way(b);
+                patch(b, fields, &STATE_FIXED, msg)?;
+                crate::turn_edits::turned_by_state(b, was);
+            }
             NodeMut::ZmxGroup(g) => patch(g, fields, &STATE_FIXED, msg)?,
         }
         // 状態が書いた絞りは、展開で同じ経路のほかのブロックの基本の絞りに勝つ（[`crate::FaceMods::state_stop`]）

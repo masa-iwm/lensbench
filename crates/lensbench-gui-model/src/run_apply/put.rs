@@ -68,11 +68,11 @@ impl Values {
     }
 
     /// 先に文書 `now` に当てる物: 状態の値と置き換えたガラスの操作、面の材料。[`Self::rest`] はその後に当てる。`face` は系の
-    /// 面の番号から、要素の id と要素の面の番号
+    /// 面の番号から、要素の id・要素の面の番号・面の数
     pub fn writes(
         &self,
         now: Now,
-        face: &dyn Fn(usize) -> Option<(String, usize)>,
+        face: &dyn Fn(usize) -> Option<(String, usize, usize)>,
     ) -> Result<GlassWrites, String> {
         let shown = now.view.state.as_deref();
         let (gs, only) = (&self.glasses, self.glass_states_only);

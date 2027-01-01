@@ -569,10 +569,10 @@ fn groups_that_cannot_be_reversed_say_why() {
     bad(
         json!([with(
             l1(),
-            json!({"surface_edits": [{"surface": 1, "set": {"shape": "odd_asphere"}}]})
+            json!({"surface_edits": [{"surface": 1, "set": {"before": {"decenter": [0.5, 0]}}}]})
         )]),
         none(),
-        "the edit of shape on surface 1 of L1",
+        "L1: the edit of before on surface 1",
     );
     // 基本の上書きの厚みを、状態の上書きが外す（偏心と前後の間隔の補正が、状態の長さと合わなくなる）
     let edit = |set: Value| json!([{"surface": 0, "set": set}]);

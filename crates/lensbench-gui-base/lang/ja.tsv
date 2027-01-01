@@ -3724,7 +3724,8 @@ Cell size in pixels	升の大きさ（画素）
 Sections through	断面の位置
 Catalog lenses and cameras: set the path to this port, then add them from Parts	カタログのレンズ・カメラは、経路をこのポートへ替えてから、部品のパネルで追加します
 The system could not be updated, so the values were not set	システムを更新できなかったので、値を入れませんでした
-State {} reverses this lens, so its stop, overrides or solves would move to another surface there. Remove them or the reversal in the state first	状態 {} がこのレンズを反転しているので、レンズの絞り・面の上書き・ソルブがその状態では別の面に移ってしまいます。先にそれらか、状態の反転を外してください
+State {} reverses this lens, so its stop or solves would move to another surface there. Remove them or the reversal in the state first	状態 {} がこのレンズを反転しているので、レンズの絞り・ソルブがその状態では別の面に移ってしまいます。先にそれらか、状態の反転を外してください
+This value can't be changed while a state reverses the element (change it in the base)	この値は、要素を反転している状態では変えられません（基本で変えてください）
 Can't be moved here	ここへは動かせません
 The position of {} is locked	{} の位置はロック中
 {} joins another arm, so it stays at the end of its list	{} は別の腕への合流なので、並びの最後から動かせません
@@ -3899,6 +3900,7 @@ Last thickness of {}	{} の最後の面の厚み
 Inside {}	{} の中
 {} is OFF and leaves air	{} は OFF で、空気を残しています
 This is the shift in state “{}”; the other states keep theirs	状態「{}」での移動です。ほかの状態の値は変わりません
+{}: a state reverses this element, so this is another surface than in the system shown (show that state and optimize it alone)	{}: 要素を反転する状態では、見ているシステムと別の面になります（その状態を選んで、それだけで最適化してください）
 {}: the states change this value, so the result can't be put into them together (only group shifts and gaps can have a value per state; optimize one state at a time)	{}: 状態がこの値を変えているので、結果をまとめて入れられません（状態ごとの値にできるのは群の移動と間隔だけです。状態を 1 つずつ最適化してください）
 {}: only group shifts and gaps can be varied in some of the states (leave its State cell empty)	{}: 一部の状態だけで変えられるのは群の移動と間隔だけです（「状態」の列を空にしてください）
 {} (change or remove the settings marked with ?)	{}（? の付いた設定を直すか、外してください）

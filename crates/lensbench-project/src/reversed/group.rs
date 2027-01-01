@@ -11,12 +11,13 @@ use serde_json::{json, Map, Value};
 
 use super::names::{Change, ReversedNames};
 use super::reversed_surfaces;
-use lensbench_core::param::Kind;
 
 use crate::model::block_id;
 use crate::turn::tilted_axis;
+pub(super) use crate::turn_edits::{face_to, field_turn, mirror_aperture, Turn};
+use crate::turn_edits::{mirror_aperture_value, negate};
 use crate::value_at::ValueAt;
-use crate::{Block, FaceMods, ImportSource, LensSource, Place, Project, SurfAperture};
+use crate::{Block, FaceMods, ImportSource, LensSource, Place, Project};
 
 /// 系を組んで分かる、ブロックの大きさ
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -136,179 +137,12 @@ pub fn reverse_group_op(
 
 pub(super) type Res<T> = Result<T, String>;
 
-/// 面の欄を裏返したときの扱い
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Turn {
-    /// 値はそのまま、面の番号だけ変わる
-    Same,
-    /// 符号が変わる
-    Odd,
-    /// 面の後の間隔のもの（番号が 1 つずれる）
-    Gap,
-}
-
-/// 面の欄・変数の種類 key の扱い（裏返した値に書けない欄は None）
-pub(super) fn field_turn(key: &str) -> Option<Turn> {
-    let asph = |k: &str| {
-        k.strip_prefix('a')
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-    };
-    // 位相の項は、x の向きだけが変わる
-    if let Ok(Kind::Phase(k)) = Kind::parse(key) {
-        let (i, _) = lensbench_core::biconic::term_powers(k as usize);
-        return Some(if i.is_multiple_of(2) {
-            Turn::Same
-        } else {
-            Turn::Odd
-        });
-    }
-    // XY 多項式の項は、z の符号と x の向きが変わる（x の奇数次の項は 2 回変わって元のまま）
-    if let Ok(Kind::Xy(k)) = Kind::parse(key) {
-        let (i, _) = lensbench_core::biconic::term_powers(k as usize);
-        return Some(if i.is_multiple_of(2) {
-            Turn::Odd
-        } else {
-            Turn::Same
-        });
-    }
-    Some(match key {
-        "cx" | "rx" => Turn::Odd,
-        // 溝は x に平行なので、y 軸のまわりの 180° で変わらない
-        "lines" | "order" => Turn::Same,
-        "kx" => Turn::Same,
-        "radius" | "r" | "c" | "curv" | "asph" | "dx" | "tx" | "tz" => Turn::Odd,
-        k if asph(k) => Turn::Odd,
-        "conic" | "k" | "coating" | "semi" | "mech" | "chip" | "ignore" | "comment" | "density"
-        | "scatter" | "reflectance" | "dy" | "ty" | "errsize" | "errscale" | "erron"
-        | "figure_error_on" | "figure_error_size" | "figure_error_scale" => Turn::Same,
-        "errangle" | "figure_error_angle" => Turn::Odd,
-        "t" | "thick" | "thickness" | "medium" | "dn" | "disp" | "nd" | "vd" | "dpgf" | "tce" => {
-            Turn::Gap
-        }
-        _ => return None,
-    })
-}
-
 /// 裏返すと符号の変わるブロックの項目（`decenter/0` など）
 pub(super) fn odd_item(item: &str) -> bool {
     matches!(
         item,
         "decenter/0" | "dx" | "tilt/0" | "tilt/2" | "tx" | "tz" | "shift"
     )
-}
-
-/// 番号 i の面（n 枚の並び）の、欄 key の新しい番号
-pub(super) fn face_to(i: usize, n: usize, turn: Turn) -> Option<usize> {
-    match turn {
-        Turn::Gap => n.checked_sub(i + 2),
-        _ => n.checked_sub(i + 1),
-    }
-}
-
-/// 数か数の並びの符号を変える（自動・無限大の文字、null はそのまま）
-fn negate(v: &Value) -> Value {
-    match v {
-        Value::Array(a) => a.iter().map(negate).collect(),
-        v => v.as_f64().map_or_else(|| v.clone(), |x| json!(0.0 - x)),
-    }
-}
-
-/// `biconic` の上書きを裏返す（x の向きの曲率の符号が変わる）
-fn turn_biconic(v: &Value) -> Value {
-    let mut v = v.clone();
-    for (k, x) in v.as_object_mut().into_iter().flatten() {
-        if k != "conic_x" {
-            *x = negate(x);
-        }
-    }
-    v
-}
-
-/// `xy` の上書きを裏返す（z の符号と x の向きが変わるので、x の偶数次の項の符号が変わる）
-fn turn_xy(v: &Value) -> Value {
-    let mut v = v.clone();
-    for t in v["terms"].as_array_mut().into_iter().flatten() {
-        if t[0].as_u64().is_some_and(|i| i.is_multiple_of(2)) {
-            t[2] = negate(&t[2]);
-        }
-    }
-    v
-}
-
-/// `action` の上書きを裏返す（回折の面だけ。溝・次数はそのまま、位相は x の奇数次の項の符号が変わる）
-fn turn_action(v: &Value) -> Option<Value> {
-    let o = v.as_object()?;
-    if !o
-        .keys()
-        .all(|k| matches!(k.as_str(), "grating" | "binary1" | "binary2"))
-    {
-        return None;
-    }
-    let mut v = v.clone();
-    let terms = v.pointer_mut("/binary1/phase/terms");
-    for t in terms.and_then(Value::as_array_mut).into_iter().flatten() {
-        if t[0].as_u64().is_some_and(|i| !i.is_multiple_of(2)) {
-            t[2] = negate(&t[2]);
-        }
-    }
-    Some(v)
-}
-
-/// `figure_error` の上書きを裏返す（z の符号と x の向きが変わる）。Zernike の項・格子を一部だけ書いたものは、項の
-/// 並びが分からないので裏返せない
-fn turn_figure(v: &Value) -> Option<Value> {
-    use lensbench_core::freeform::{GridSag, ZernSag};
-    let mut v = v.clone();
-    for (k, x) in v.as_object_mut().into_iter().flatten() {
-        if x.is_null() {
-            continue;
-        }
-        match k.as_str() {
-            "angle" => *x = negate(x),
-            "zernike" | "added" => {
-                let mut z: ZernSag = serde_json::from_value(x.clone()).ok()?;
-                z.negate();
-                z.mirror_x();
-                *x = serde_json::to_value(z).ok()?;
-            }
-            "grid" => {
-                let mut g: GridSag = serde_json::from_value(x["data"].clone()).ok()?;
-                g.negate();
-                g.mirror_x();
-                x["data"] = serde_json::to_value(g).ok()?;
-            }
-            _ => {}
-        }
-    }
-    Some(v)
-}
-
-/// 開口を x について映す
-pub(super) fn mirror_aperture(a: &mut SurfAperture) -> Res<()> {
-    match a {
-        SurfAperture::Circular { dx, hole_dx, .. } => {
-            *hole_dx = 0.0 - *hole_dx;
-            *dx = 0.0 - *dx;
-        }
-        SurfAperture::Spider { arms, .. } if *arms % 2 == 1 => {
-            return Err("a spider aperture with an odd number of arms can't be reversed".into())
-        }
-        SurfAperture::Rect { dx, .. }
-        | SurfAperture::Ellipse { dx, .. }
-        | SurfAperture::Obscuration { dx, .. }
-        | SurfAperture::Spider { dx, .. } => *dx = 0.0 - *dx,
-        SurfAperture::Floating { .. } => {}
-    }
-    Ok(())
-}
-
-fn mirror_aperture_value(v: &Value) -> Res<Value> {
-    if v.is_null() {
-        return Ok(Value::Null);
-    }
-    let mut a: SurfAperture = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
-    mirror_aperture(&mut a)?;
-    serde_json::to_value(a).map_err(|e| e.to_string())
 }
 
 /// 裏返す群の中のブロック 1 つ
@@ -345,32 +179,12 @@ impl Turner<'_> {
             return Ok(v.clone());
         }
         let n = self.faces(id)?;
+        let e = |e: String| format!("{id}: {e}");
+        let list: Vec<crate::SurfaceEdit> =
+            serde_json::from_value(v.clone()).map_err(|x| e(x.to_string()))?;
         let mut out: BTreeMap<usize, Map<String, Value>> = BTreeMap::new();
-        for e in list {
-            let Some(i) = e["surface"].as_u64() else {
-                return Err(format!("{id} has an edited coordinate break"));
-            };
-            for (k, x) in e["set"].as_object().into_iter().flatten() {
-                let no = || format!("the edit of {k} on surface {i} of {id} can't be reversed");
-                let (turn, x) = match (k.as_str(), field_turn(k)) {
-                    ("aperture", _) => (Turn::Same, mirror_aperture_value(x)?),
-                    // 種類だけ替えても、形の値は下の鍵のとおりに裏返せる種類
-                    ("shape", _)
-                        if matches!(x.as_str(), None | Some("standard" | "biconic_xy")) =>
-                    {
-                        (Turn::Same, x.clone())
-                    }
-                    ("biconic", _) => (Turn::Same, turn_biconic(x)),
-                    ("xy", _) => (Turn::Same, turn_xy(x)),
-                    ("action", _) => (Turn::Same, turn_action(x).ok_or_else(no)?),
-                    ("figure_error", _) => (Turn::Same, turn_figure(x).ok_or_else(no)?),
-                    (_, Some(Turn::Odd)) => (Turn::Odd, negate(x)),
-                    (_, Some(t)) => (t, x.clone()),
-                    (_, None) => return Err(no()),
-                };
-                let j = face_to(i as usize, n, turn).ok_or_else(no)?;
-                out.entry(j).or_default().insert(k.clone(), x);
-            }
+        for x in crate::turn_edits::turned_edits(&list, n, false, &|_, _| None).map_err(e)? {
+            out.entry(x.surface).or_default().extend(x.set);
         }
         Ok(out
             .into_iter()

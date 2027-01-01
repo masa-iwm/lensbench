@@ -4,6 +4,7 @@ use lensbench_design::views::{GlassChangeView, OptimizeView};
 use lensbench_docedit::elem::state_face_ops;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::{self, find_block, DocOp};
+use lensbench_project::turn_edits::{turned_face, turned_ids};
 use lensbench_project::{Block, LensSource, Project};
 use serde_json::{json, Value};
 
@@ -103,14 +104,14 @@ impl GlassWrites {
 
 /// ガラスの置き換えの結果 gs（問題の構成 i は状態 states[i]。空は開いている系で、shown はその状態）を文書 t に書く所。状態が
 /// あれば、置き換えた状態の材料を書き、states_only でなければ基本の系の面の材料も基本の構成の状態の新しいガラスにする
-/// （[`plan_glass`]）。face は系の面の番号から、要素の id と要素の面の番号
+/// （[`plan_glass`]）。face は系の面の番号から、要素の id・要素の面の番号（光が当たる順）・面の数
 pub fn glass_writes(
     t: &Project,
     gs: &[GlassApply],
     states: &[String],
     shown: Option<&str>,
     states_only: bool,
-    face: &dyn Fn(usize) -> Option<(String, usize)>,
+    face: &dyn Fn(usize) -> Option<(String, usize, usize)>,
 ) -> Result<GlassWrites, String> {
     let names: Vec<String> = t.states.iter().map(|s| s.name.clone()).collect();
     // 問題の構成の状態（状態の無い文書・基本を開いて構成を並べなかったときは面の材料だけ）
@@ -139,7 +140,30 @@ pub fn glass_writes(
         if hits.is_empty() {
             continue;
         }
-        let (id, face) = face(j).ok_or_else(cannot)?;
+        let (id, i, count) = face(j).ok_or_else(cannot)?;
+        // 上書きは基本の向きの番号で書く。見ている系と向きの違う状態の面 j は、別の面
+        let at = |n: Option<&str>| match turned_ids(t, n).contains(&id) {
+            true => turned_face("material", i, count),
+            false => Some(i),
+        };
+        let face = at(shown).ok_or_else(cannot)?;
+        let (hits, others): (Vec<_>, Vec<_>) =
+            (hits.into_iter()).partition(|h| at(Some(&h.0)) == Some(face));
+        let mut write = |n: &str, face: usize, m: &str| -> Result<(), String> {
+            let ops = state_face_ops(&doc, n, &id, face, "material", Some(json!(m)))
+                .ok_or_else(cannot)?;
+            if !ops.is_empty() {
+                doc = doc_ops::apply(&doc, &ops)?;
+                out.ops.extend(ops);
+            }
+            Ok(())
+        };
+        for (n, _, m) in &others {
+            write(n, at(Some(n)).ok_or_else(cannot)?, m)?;
+        }
+        if hits.is_empty() {
+            continue;
+        }
         // 前の面に書いた状態の上書きの後の文書から読む
         let mc = McDoc::of(&doc, None, &Default::default());
         let own = |n: &str| mc.face(&id, n, face, "material");

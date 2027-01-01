@@ -45,7 +45,12 @@ pub enum FigEdit {
         a: f64,
     },
     /// 行 k の反転を変える
-    Reverse(usize),
+    Reverse {
+        k: usize,
+        /// 見ている系での要素の面の読み方（面の数が読まないと分からない玉の、面の上書きを裏返すのに使う。
+        /// [`lensbench_project::turn_edits::turn_base`]）
+        faces: Option<Vec<lensbench_project::turn_edits::Coefs>>,
+    },
     /// 行 k の BS の反射の向きを変える
     Flip(usize),
     /// 行 k を消す
@@ -267,7 +272,9 @@ pub fn fig_ops_of(
             }
             Some(x.ops(&d0, p, state))
         }
-        FigEdit::Reverse(k) => crate::elem_doc::reverse_ops(p, state, id(*k)?).map(Ok),
+        FigEdit::Reverse { k, faces } => {
+            crate::elem_doc::reverse_ops(p, state, id(*k)?, faces.as_deref())
+        }
         FigEdit::Flip(k) => {
             let d0 = ElemDoc::read(p, state, id(*k)?)?;
             let mut x = d0.clone();

@@ -210,7 +210,7 @@ fn bake_old_edits() {
     let mut p = lens();
     p.set_edit(0, "r", json!(60.0));
     p.set_edit(0, "coating", json!("AR"));
-    p.bake_edits(&|_| false);
+    p.bake_edits();
     assert_eq!(p.lens_rows()[0].radius, 60.0);
     assert_eq!(p.lens_rows()[0].more["coating"], "AR");
     assert!(p.edits().is_empty());

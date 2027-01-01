@@ -37,7 +37,7 @@ fn face_edit_speed() {
             k: 3,
             t: 10.0 + k as f64,
         };
-        let ops = lensbench_docedit::doc_edit::face_ops(&p0, &ids, None, &[w])
+        let ops = lensbench_docedit::doc_edit::face_ops(&p0, &ids, &[], None, &[w])
             .unwrap()
             .unwrap();
         let _ = apply(&p0, &ops).unwrap();

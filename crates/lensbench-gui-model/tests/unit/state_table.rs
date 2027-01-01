@@ -422,7 +422,7 @@ fn environment_rows() {
     let e = d.read().sys_at(Some("B")).environment;
     assert_eq!((e.temperature_c, e.pressure_atm), (25.0, 0.5));
     assert_eq!(d.p.with_state("B").unwrap().environment, e);
-    assert_eq!(t.zmx_op(&|_, _, _| None).as_deref(), Some("TEMP"));
+    assert_eq!(t.zmx_op(None).as_deref(), Some("TEMP"));
 }
 
 /// ピックアップ: 状態 B の値を A の値 × 倍率 ＋ オフセットに保ち、状態の名前を変える・消すと付いていく
@@ -1038,7 +1038,15 @@ fn zmx_ops_filter_and_add() {
             idx,
         })
     };
-    let op = |it: &Item| it.zmx_op(&surf_no);
+    let row_now = |it: &Item| RowNow {
+        surf: match it {
+            Item::Face(f) => surf_no(&f.id, f.surf, f.field.starts_with(CB_FIELD)),
+            Item::Air(id) => surf_no(id, 1, false),
+            _ => None,
+        },
+        ..RowNow::default()
+    };
+    let op = |it: &Item| it.zmx_op(row_now(it).surf);
     assert_eq!(op(&Item::Sys(SysQ::Wave(1))).as_deref(), Some("WAVE 2"));
     assert_eq!(op(&Item::Sys(SysQ::FieldY(0))).as_deref(), Some("YFIE 1"));
     assert_eq!(op(&Item::Sys(SysQ::ApValue)).as_deref(), Some("APER"));
@@ -1072,7 +1080,7 @@ fn zmx_ops_filter_and_add() {
             surf_no: &surf_no,
             sign: &|_| 1.0,
             refused: &|_| None,
-            row_now: &|_| Default::default(),
+            row_now: &row_now,
             ranges: &[],
             sel: &Pick::None,
         },
@@ -1115,6 +1123,14 @@ fn zmx_op_thic_of_last_surface_adds_air() {
     let surf_no = |id: &str, i: usize, cb: bool| -> Option<usize> {
         (id == "S" && !cb && i < 2).then_some(i + 1)
     };
+    let row_now = |it: &Item| RowNow {
+        surf: match it {
+            Item::Face(f) => surf_no(&f.id, f.surf, f.field.starts_with(CB_FIELD)),
+            Item::Air(id) => surf_no(id, 1, false),
+            _ => None,
+        },
+        ..RowNow::default()
+    };
     let cache = HashMap::new();
     let mut sh = McSheet {
         src: Source {
@@ -1124,7 +1140,7 @@ fn zmx_op_thic_of_last_surface_adds_air() {
             surf_no: &surf_no,
             sign: &|_| 1.0,
             refused: &|_| None,
-            row_now: &|_| Default::default(),
+            row_now: &row_now,
             ranges: &[],
             sel: &Pick::None,
         },

@@ -117,10 +117,12 @@ pub(super) fn written(
         fresh = lensbench_project::expand(&before, &env, &o)?.system;
         &fresh
     };
+    let turned = lensbench_project::turn_edits::turned_ids(&before, spec.state.as_deref());
     let ed = lensbench_project::writeback::Edited {
         system: &sys,
         faces: &faces,
         before: base,
+        turned: &turned,
     };
     let notes = lensbench_project::writeback::write_back(&mut proj, ed, &ops, &check);
     Ok((before, proj, notes, spec))

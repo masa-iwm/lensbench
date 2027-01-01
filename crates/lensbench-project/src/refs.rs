@@ -631,7 +631,8 @@ fn lens_faces(v: &Value, id: &str) -> Option<(usize, bool)> {
 
 /// ブロック `id` の面 at の前に面を足した（remove なら面 at を消した）ように、面を指す所の番号を付け替える
 /// （[`renumber_faces`]）。面の番号は光が当たる順なので、レンズの向きを基本と変える状態（`set` の `reversed`）の中の
-/// 番号は、同じ面を指すように反対の端から数える。面を足す・消す前の文書に当てる
+/// 番号は、同じ面を指すように反対の端から数える（`surface_edits` とピックアップ `picks` はどの状態でも基本の向きの番号なので、そのまま）。面を足す・
+/// 消す前の文書に当てる
 pub(crate) fn count_faces(
     v: &mut Value,
     id: &str,
@@ -668,6 +669,8 @@ fn renumber_with(
         Some(s) if turned(s) => other,
         _ => map,
     };
+    // 面の上書きとピックアップの番号は、どの状態でも基本の向きのもの
+    let base = map;
     /// x の中の面の参照を付け替える。無くなった面を指すものがあれば true
     fn renum(x: &mut Value, id: &str, cb: bool, map: &dyn Fn(usize) -> Option<usize>) -> bool {
         let mut dead = false;
@@ -763,7 +766,7 @@ fn renumber_with(
     for st in arr_mut(v, "states") {
         let map = of(&st["name"]);
         if let Some(p) = st.get_mut("picks") {
-            list(p, id, cb, map);
+            list(p, id, cb, base);
         }
         if let Some(s) = st.get_mut("system") {
             for k in ["fields", "glrs"] {
@@ -792,7 +795,7 @@ fn renumber_with(
                 // 座標ブレークの上書きは `coordinate_break` の鍵、ほかの面は `surface` の鍵に番号を持つ
                 let key = if cb { "coordinate_break" } else { "surface" };
                 es.retain_mut(|e| {
-                    match e.get(key).and_then(Value::as_u64).map(|i| map(i as usize)) {
+                    match e.get(key).and_then(Value::as_u64).map(|i| base(i as usize)) {
                         Some(Some(j)) => {
                             e[key] = Value::from(j);
                             true

@@ -165,7 +165,7 @@ impl Core {
             view: self.d.doc.gui_view(),
         };
         let why = (k == RunKind::Optimize)
-            .then(|| opt_states::refusal(now.truth, &p))
+            .then(|| opt_states::refusal(now.truth, now.view.state.as_deref(), &p))
             .flatten()
             .or_else(|| locks::refusal(now, &self.param_sys(), k, &p));
         why.map_or(Ok(p), Err)

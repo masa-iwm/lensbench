@@ -16,6 +16,8 @@ pub struct DocView {
     pub rows: Vec<Row>,
     /// 当てた状態（光束を当てたらその光束の状態。基本の値なら None）
     pub state: Option<String>,
+    /// 当てた状態が向きを基本と変える要素の id（面の上書きは基本の向きの番号と値なので、見ている面と違う）
+    pub turned: std::collections::BTreeSet<String>,
     labels: Vec<String>,
     kinds: Vec<ElemKind>,
     /// ロックした行・位置もロックした行（`gui.view`）
@@ -217,6 +219,7 @@ impl DocView {
             }
         }
         DocView {
+            turned: lensbench_project::turn_edits::turned_ids(p, on),
             state: state.map(str::to_owned),
             wheres: rows
                 .iter()

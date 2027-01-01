@@ -23,6 +23,8 @@ struct Typed {
     writes: Vec<FaceWrite>,
     /// 打ったときの要素の id（経路に沿った並び）と行の数。変わっていれば行の番号が合わない
     ids: Rc<[String]>,
+    /// 要素ごとの面の数
+    counts: Rc<[usize]>,
     rows: usize,
 }
 
@@ -70,11 +72,11 @@ impl TypedRows {
         self.base.as_deref()
     }
 
-    /// 面 j の行の値 cells（列・値・文書での当て先）を覚える。ids は要素の id（経路に沿った並び）、rows は行の数
+    /// 面 j の行の値 cells（列・値・文書での当て先）を覚える。ids は要素の id（経路に沿った並び）と面の数、rows は行の数
     pub fn push(
         &mut self,
         j: usize,
-        ids: &[String],
+        (ids, counts): (&[String], &[usize]),
         rows: usize,
         cells: Vec<(String, Value, Vec<FaceWrite>)>,
     ) {
@@ -88,6 +90,7 @@ impl TypedRows {
         self.now = None;
         let last = self.all.last().map(|x| x.ids.clone());
         let ids = last.filter(|x| **x == *ids).unwrap_or_else(|| ids.into());
+        let counts: Rc<[usize]> = counts.into();
         for (key, value, writes) in cells {
             if !shown(&key) || writes.is_empty() || !writes.iter().all(plain) {
                 continue;
@@ -107,6 +110,7 @@ impl TypedRows {
                 value,
                 writes,
                 ids: ids.clone(),
+                counts: counts.clone(),
                 rows,
             });
         }
@@ -204,7 +208,7 @@ fn value_of(r: &Row, key: &str) -> Option<Value> {
 
 /// 今の文書 t（on は経路の木だけにしたもの、state は今の状態）が、覚えた値 x になっている（同じ値を当てても変わらない）
 fn holds(x: &Typed, on: &Project, t: &Project, state: Option<&str>) -> bool {
-    let ops = lensbench_docedit::doc_edit::face_ops(on, &x.ids, state, &x.writes);
+    let ops = lensbench_docedit::doc_edit::face_ops(on, &x.ids, &x.counts, state, &x.writes);
     let Some(Ok(ops)) = ops else {
         return false;
     };

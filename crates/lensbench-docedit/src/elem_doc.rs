@@ -4,6 +4,7 @@
 
 use crate::elem::prelude::*;
 use lensbench_project::doc_ops::DocOp;
+use lensbench_project::turn_edits::{turn_base, Coefs};
 use lensbench_project::{Block, Project};
 use serde_json::{json, Map, Value};
 
@@ -53,6 +54,9 @@ pub struct ElemDoc {
     pub locked: bool,
     /// ロックしたとき、位置（図のドラッグ・キー・偏心・傾き）と後の空気も変えない（`gui.view.lock_place`）
     pub lock_place: bool,
+    /// 見ている系での要素の面の読み方（文書に無い。基本の向きを替えるとき、面の数が読まないと分からない玉の上書きを
+    /// 裏返すのに使う。[`turn_base`]）
+    pub faces: Option<Vec<Coefs>>,
 }
 
 impl ElemDoc {
@@ -133,6 +137,7 @@ impl ElemDoc {
             remap: None,
             locked: false,
             lock_place: false,
+            faces: None,
         })
     }
 
@@ -181,12 +186,13 @@ impl ElemDoc {
                 None => pk.set_on(es.on),
             }
         }
+        let mut turn = false;
         if es.reversed != es0.reversed {
             match state.filter(|_| own_reversed(p, state, id).is_some()) {
                 Some(_) => {
                     st.insert("reversed".into(), state_reversed(&pk, es.reversed));
                 }
-                None => pk.set_reversed(es.reversed),
+                None => turn = true,
             }
         }
         if es.place != es0.place {
@@ -231,6 +237,11 @@ impl ElemDoc {
                     fields: f,
                 }],
             )?;
+        }
+        // 基本の向き（面の上書き・ピックアップも一緒に裏返す）
+        if turn {
+            let more = turn_base(&q, id, (state, self.faces.as_deref()))?;
+            push(&mut q, more)?;
         }
         // 状態の値
         if let Some(n) = state {
@@ -283,21 +294,28 @@ fn state_reversed(b: &Block, on: bool) -> Value {
 }
 
 /// 状態 state で見ている要素 id を反対に向ける操作。状態が向きを書いていればその状態の値を、いなければ基本の値を変える
-/// （状態の値が基本を隠すので、基本を変えても見ている向きは変わらない）。操作にできなければ None
-pub fn reverse_ops(p: &Project, state: Option<&str>, id: &str) -> Option<Vec<DocOp>> {
+/// （状態の値が基本を隠すので、基本を変えても見ている向きは変わらない）。faces は見ている系での面の読み方
+/// （[`turn_base`]）。操作にできなければ None
+pub fn reverse_ops(
+    p: &Project,
+    state: Option<&str>,
+    id: &str,
+    faces: Option<&[Coefs]>,
+) -> Option<Result<Vec<DocOp>, String>> {
     let (Some(on), Some(n)) = (own_reversed(p, state, id), state) else {
-        return crate::doc_edit::turn_ops(p, id);
+        find_block(&p.blocks, id)?;
+        return Some(turn_base(p, id, (state, faces)));
     };
     let fields = Map::from_iter([(
         "reversed".to_string(),
         state_reversed(find_block(&p.blocks, id)?, !on),
     )]);
-    Some(vec![DocOp::SetState {
+    Some(Ok(vec![DocOp::SetState {
         state: n.to_string(),
         block: Some(id.to_string()),
         fields,
         rows: None,
-    }])
+    }]))
 }
 
 /// 取り込みの群を before から after に変えたときの、文書の群の番号の付け替え（前の番号 → 後の番号、None は消した群）。

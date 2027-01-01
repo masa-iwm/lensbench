@@ -6,6 +6,7 @@ use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::elem::{Block, ElemKind};
 use lensbench_docedit::fig_edit::{drag_from_doc, fig_ops, fig_ops_of, FigEdit};
 use lensbench_project::doc_ops::apply;
+use lensbench_project::turn_edits::Coefs;
 use lensbench_project::Project;
 
 /// 例題と BS の照合の系の、経路の全部の要素・全部の状態で、図・キーの編集の操作の結果が期待値と同じ
@@ -74,7 +75,11 @@ fn fig_ops_give_the_expected_documents() {
                     });
                 }
                 if pk.can_reverse() {
-                    edits.push(FigEdit::Reverse(k));
+                    edits.push(FigEdit::Reverse {
+                        k,
+                        // 中身をファイルから読む玉の面の数（画面は見ている系から渡す）
+                        faces: Some(vec![Coefs::Power; 2]),
+                    });
                 }
                 if pk.kind() == ElemKind::Splitter {
                     edits.push(FigEdit::Flip(k));

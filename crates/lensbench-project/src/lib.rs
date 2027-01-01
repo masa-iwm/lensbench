@@ -151,6 +151,7 @@ mod mirror_block;
 pub mod source_cache;
 #[doc(hidden)]
 pub mod turn;
+pub mod turn_edits;
 use turn::*;
 #[doc(hidden)]
 pub mod lens_edge;

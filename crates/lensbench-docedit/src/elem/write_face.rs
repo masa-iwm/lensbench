@@ -427,7 +427,7 @@ pub(crate) fn row_type(row: &Value) -> Option<&'static str> {
 
 /// 面の種類 t（.zmx の名前）を面の行に書く。書けるのは、値も行に書ける形（標準・偶数次非球面・Odd Asphere・トロイダル・
 /// Zernike・バイコーニック）と働き（回折格子・Binary 1・理想レンズ）の間の替えだけ。行に書いた種類は面に付いて動くので、
-/// レンズの向きを変える状態でも同じ面に効く（上書きは光が当たる順の番号に効く）。項の値は続けて書く（[`write_zern`]・
+/// レンズの向きを変える状態でも同じ面に効く。項の値は続けて書く（[`write_zern`]・
 /// [`write_xy`]・[`write_act`]）
 fn write_type(row: &mut SurfRow, t: &str) -> bool {
     let act = act_of(&row.more);
@@ -483,15 +483,15 @@ pub trait WriteFace {
     /// 要素の面 rel（座標ブレークを除いた番号、系の並びの向き）の値 key を変える。中身に書けなければ面の上書き。
     /// 上書きでも書けない値（カタログの玉・取り込みの面を、上書きで書けない種類にするなど）は誤りで、何も変えない
     fn write_face(&mut self, rel: usize, key: &str, value: Value) -> Result<(), String>;
-    /// 面の上書きのうち、keep でなくて中身に書けるものを中身に移す
-    fn bake_edits(&mut self, keep: &dyn Fn(&SurfEdit) -> bool);
-    /// 向きを変える状態で見ている要素に f を当てる: turned なら反対向きにして f を当て、向きを戻す。面の上書き・絞り・
-    /// 操作の番号（光が当たる順）は変えないので、f の中の番号は見ている並びのもの
-    fn seen<T>(&mut self, turned: bool, f: impl FnOnce(&mut Self) -> T) -> T
-    where
-        Self: Sized;
-    /// [`WriteFace::seen`] と同じで、面の上書き・絞り・操作の番号も同じ面を指すように付け替える（面を足す・消すとき）
-    fn seen_faces<T>(&mut self, turned: bool, f: impl FnOnce(&mut Self) -> T) -> T
+    /// 面の上書きのうち、中身に書けるものを中身に移す
+    fn bake_edits(&mut self);
+    /// 向きを変える状態で見ている自作の玉に f（面を足す・消す）を当てる: turned なら反対向きにして f を当て、向きを戻す。面の
+    /// 上書き・絞り・操作は同じ面を指すように付け替えるので、f の中の番号と値は見ている並びのもの
+    fn seen_faces(
+        &mut self,
+        turned: bool,
+        f: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String>
     where
         Self: Sized;
     /// 中身（種類ごとの欄）に書く。書けたか
@@ -614,39 +614,40 @@ impl WriteFace for Block {
         Ok(())
     }
 
-    fn seen<T>(&mut self, turned: bool, f: impl FnOnce(&mut Self) -> T) -> T {
+    fn seen_faces(
+        &mut self,
+        turned: bool,
+        f: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
         if !turned {
             return f(self);
         }
-        let own = self.reversed();
-        self.set_reversed(!own);
-        let r = f(self);
-        self.set_reversed(own);
-        r
-    }
-
-    fn seen_faces<T>(&mut self, turned: bool, f: impl FnOnce(&mut Self) -> T) -> T {
-        if !turned {
-            return f(self);
-        }
-        let mirror = |b: &mut Block| {
+        let flip = |b: &mut Block| {
             let n = b.lens_rows().len();
+            // 上書きは値も見ている向きに
+            b.turn_edits(n)?;
+            let edits = (b.faces_mut()).map(|f| std::mem::take(&mut f.surface_edits));
             b.shift_faces(&|i| Some(n.checked_sub(i + 1).unwrap_or(i)));
+            if let Some(f) = b.faces_mut() {
+                f.surface_edits = edits.unwrap_or_default();
+            }
+            let own = b.reversed();
+            b.set_reversed(!own);
+            Ok::<_, String>(())
         };
-        mirror(self);
-        let r = self.seen(true, f);
-        mirror(self);
-        r
+        flip(self)?;
+        f(self)?;
+        flip(self)
     }
 
-    fn bake_edits(&mut self, keep_edit: &dyn Fn(&SurfEdit) -> bool) {
+    fn bake_edits(&mut self) {
         if !self.has_edits() {
             return;
         }
         let edits = join_figure(&self.edits());
         let mut keep = Vec::new();
         for e in edits {
-            if keep_edit(&e) || !self.write_source(e.surface, &e.field, &e.value) {
+            if !self.write_source(e.surface, &e.field, &e.value) {
                 keep.push(e);
             }
         }

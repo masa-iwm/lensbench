@@ -1,6 +1,6 @@
 //! 状態の面の上書き・絞り: プロジェクトの状態の set のブロックの `surface_edits`（ブロックの並びを丸ごと置き換える形）と
 //! `stop`（状態の絞りの面）に持つ。要素の欄には持たない。基本の上書きを変えたときは
-//! 文書の操作（`SetBlock`）が状態の並びの受け継いだ項目を合わせる
+//! 文書の操作（`SetBlock`）が状態の並びの受け継いだ項目を合わせる。番号と値は、向きを変える状態でも基本の向きのもの
 
 use super::*;
 
@@ -86,7 +86,8 @@ pub(crate) fn owns_face(
 }
 
 /// 状態 n が要素 id の面 surface の形・厚みの値 kind（変数の名前の種類: `c`・`r`・`k`・`t`・非球面などの係数）を、基本と違う値に
-/// しているか。状態が要素の中身を丸ごと替えていれば、どの値も
+/// しているか。surface は状態の系で光が当たる順。状態が要素の中身を丸ごと替えていれば、どの値も。向きを変えていて面の数が
+/// 分からなければ、どれかの面に自分の値があれば
 pub fn state_changes_shape(
     p: &lensbench_project::Project,
     n: &str,
@@ -98,7 +99,15 @@ pub fn state_changes_shape(
     if set.is_some_and(|m| m.keys().any(|k| INSIDE.contains(&k.as_str()))) {
         return true;
     }
-    let owns = |f: &str| owns_face(p, n, id, surface, f);
+    let turned = lensbench_project::turn_edits::turned_ids(p, Some(n)).contains(id);
+    let count =
+        lensbench_project::doc_ops::find_block(&p.blocks, id).and_then(|b| b.written_faces());
+    let owns = |f: &str| match (turned, count) {
+        (false, _) => owns_face(p, n, id, surface, f),
+        (true, Some(count)) => lensbench_project::turn_edits::turned_face(f, surface, count)
+            .is_some_and(|i| owns_face(p, n, id, i, f)),
+        (true, None) => set.is_some_and(|m| m.contains_key("surface_edits")),
+    };
     match kind {
         "c" | "r" | "radius" => owns("r"),
         "k" | "conic" => owns("k") || owns("conic") || owns("shape"),
@@ -129,43 +138,37 @@ const ZERN_FIELDS: [&str; 5] = [
 /// 要素の中身（面の並び・型番）の項目
 const INSIDE: [&str; 5] = ["source", "surface", "surfaces", "vendor", "part"];
 
-/// 要素 id の面の基本の種類を ty に替えるとき、状態の並びから、ty が持てない前の種類の値を外す操作。並びは基本から受け継いだ
-/// 項目も持つので、それも外す。自分の種類を持つ状態はそのまま。面の番号は状態の並びの向きで違いうるので、surface が状態ごとに決める
+/// 要素の面 at の基本の種類を ty に替えるとき、状態の並びから、ty が持てない前の種類の値を外す操作。並びは基本から受け継いだ
+/// 項目も持つので、それも外す。自分の種類を持つ状態はそのまま
 pub(crate) fn drop_kind_ops(
     p: &lensbench_project::Project,
-    id: &str,
-    surface: impl Fn(&lensbench_project::State) -> usize,
+    at: (&str, usize),
     ty: &Value,
 ) -> Vec<lensbench_project::doc_ops::DocOp> {
-    drop_ops(p, id, surface, "type", |f| {
-        super::write_face::dropped_by_type(ty, f)
-    })
+    drop_ops(p, at, "type", |f| super::write_face::dropped_by_type(ty, f))
 }
 
-/// 要素 id の面の基本の面の誤差に、上書き v（書いた項目だけ）を書くとき、状態の並びから、要らなくなった値を外す操作
+/// 要素の面 at の基本の面の誤差に、上書き v（書いた項目だけ）を書くとき、状態の並びから、要らなくなった値を外す操作
 /// （[`drop_kind_ops`] と同じ。自分の誤差を持つ状態はそのまま）
 pub(crate) fn drop_figure_ops(
     p: &lensbench_project::Project,
-    id: &str,
-    surface: impl Fn(&lensbench_project::State) -> usize,
+    at: (&str, usize),
     v: &Value,
 ) -> Vec<lensbench_project::doc_ops::DocOp> {
     use crate::face_items::FIGURE;
     let gone = |f: &str| super::write_face::replaced_by(FIGURE, v, f);
-    drop_ops(p, id, surface, FIGURE, gone)
+    drop_ops(p, at, FIGURE, gone)
 }
 
-/// 要素 id の面の値を、状態の並びから外す操作: 値 own を自分で持つ状態のほかで、gone の値（own を除く）
+/// 要素 id の面 surface の値を、状態の並びから外す操作: 値 own を自分で持つ状態のほかで、gone の値（own を除く）
 fn drop_ops(
     p: &lensbench_project::Project,
-    id: &str,
-    surface: impl Fn(&lensbench_project::State) -> usize,
+    (id, surface): (&str, usize),
     own: &str,
     gone: impl Fn(&str) -> bool,
 ) -> Vec<lensbench_project::doc_ops::DocOp> {
     (p.states.iter())
         .filter_map(|s| {
-            let surface = surface(s);
             if owns_face(p, &s.name, id, surface, own) {
                 return None;
             }

@@ -1,12 +1,13 @@
 //! 組んだ系の面と、要素の面の番号の対応（面の行の基本の値・絞りの候補・系の通しの面番号）
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::{place_fields, ElemKind, MODEL_NUMS};
 use lensbench_docedit::face_edit::{block_sign, with_sign};
 use lensbench_docedit::face_items::CB_FIELD;
 use lensbench_gui_base::i18n::tr;
+use lensbench_project::turn_edits::{turned_face, turned_field, Coefs};
 use lensbench_project::Block;
 use serde_json::Value;
 
@@ -19,7 +20,8 @@ use crate::lens_data::{
 /// 要素の id・要素の中の番号 → 系の面
 pub type FaceIndex = HashMap<(Id, usize), usize>;
 
-/// 今の系の要素の面（今の経路の要素だけ）
+/// 今の系の要素の面（今の経路の要素だけ）。番号は光が当たる順。状態の表の面の行（[`Face`]）は基本の向きの番号と値なので、
+/// 今の状態が向きを変える要素では [`SysFaces::at`] で読み替える
 #[derive(Debug, Clone, Default)]
 pub struct SysFaces {
     /// 座標ブレークを除いた番号で
@@ -30,6 +32,8 @@ pub struct SysFaces {
     back: BTreeSet<Id>,
     /// 光束が中で折り返す要素
     turned: BTreeSet<Id>,
+    /// 今の状態が向きを基本と変える要素と、その面の数
+    flipped: BTreeMap<Id, usize>,
     /// 光束が来た道を戻るミラーの系の面
     returns: BTreeSet<usize>,
 }
@@ -71,6 +75,9 @@ impl SysFaces {
             {
                 out.returns.extend(of(false));
             }
+            if view.turned.contains(id) {
+                out.flipped.insert(id.clone(), of(false).len());
+            }
             for (i, j) in of(false).into_iter().enumerate() {
                 out.faces.insert((id.clone(), i), j);
             }
@@ -100,6 +107,8 @@ impl SysFaces {
         let it = if col == Col::T && ends(&|id, i, cb| self.surf_no(id, i, cb), &id, surf) {
             Item::Air(id)
         } else {
+            let surf = (self.flip(&id, surf, field))
+                .ok_or_else(|| tr("This value cannot be changed here").to_string())?;
             Item::Face(Face {
                 id,
                 surf,
@@ -139,7 +148,9 @@ impl SysFaces {
             }
             if field != "t"
                 && self.back.contains(&f.id)
-                && self.surf_no(&f.id, f.surf + 1, false).is_none()
+                && self
+                    .flip(&f.id, f.surf, field)
+                    .is_some_and(|i| self.surf_no(&f.id, i + 1, false).is_none())
             {
                 return Some(tr("The beam passes this element again on its way back, so the medium after its last surface is that of the gap after it").into());
             }
@@ -179,6 +190,7 @@ impl SysFaces {
             Some(Solved { value, mark, what })
         });
         RowNow {
+            surf: Some(j),
             solved,
             glass: matches!(it, Item::Face(_)) && field == "t" && glass_thickness(rows, j),
         }
@@ -197,14 +209,32 @@ impl SysFaces {
             Some(k) => (true, k),
             None => (false, f.field.as_str()),
         };
-        Some((self.surf_no(&f.id, f.surf, cb)?, field))
+        let i = if cb {
+            f.surf
+        } else {
+            self.flip(&f.id, f.surf, field)?
+        };
+        Some((self.surf_no(&f.id, i, cb)?, field))
     }
 
-    /// 面の行 f の、今の系の値。文書の面の値と同じ、要素を光が進む向きの符号で（折り返した後は系の行の値と逆になる）
+    /// 要素 id の値 field の、基本の向きの面の番号 i と光が当たる順の番号の読み替え（どちらからも同じ）
+    fn flip(&self, id: &str, i: usize, field: &str) -> Option<usize> {
+        match self.flipped.get(id) {
+            Some(&n) => turned_face(field, i, n),
+            None => Some(i),
+        }
+    }
+
+    /// 面の行 f の、今の系の値。文書の面の値と同じ、基本の向きで要素を光が進む向きの符号で（折り返した後は系の行の値と逆になる）
     pub fn now(&self, rows: &[Row], f: &Face) -> Option<Value> {
         let (j, field) = self.at(f)?;
-        let v = face_value(rows.get(j)?, field)?;
-        Some(with_sign(v, self.sign(rows, f)))
+        let r = rows.get(j)?;
+        let v = with_sign(face_value(r, field)?, self.sign(rows, f));
+        let Some(&n) = self.flipped.get(&f.id) else {
+            return Some(v);
+        };
+        let kind = |_| Some(Coefs::of_type(&r.typ));
+        turned_field(field, f.surf, n, &v, &kind).map(|x| x.1)
     }
 
     /// 面の行 f の、文書の値と今の系の行の値の符号の比（±1。今の系に無い面は 1）

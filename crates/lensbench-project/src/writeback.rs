@@ -15,6 +15,25 @@ pub struct Edited<'a> {
     /// 編集する前の系（プロジェクトを展開したまま。面の並びは system と同じ）。置くソルブ・ピックアップがブロックの
     /// 元（.zmx など）から出ていたかをこれで見る（編集した系では、編集で置いたものも出ている）
     pub before: &'a System,
+    /// 展開した状態が、向きを基本と変えたブロックの id（[`crate::turn_edits::turned_ids`]）。上書きは基本の向きの番号と値で書く
+    pub turned: &'a std::collections::BTreeSet<String>,
+}
+
+impl Edited<'_> {
+    /// 展開した系の向きの、木の位置 n のブロック b の上書き e を、ブロックの基本の向きに
+    fn in_base(&self, n: &NodePath, b: &Block, e: SurfaceEdit) -> Result<Vec<SurfaceEdit>, String> {
+        if !self.turned.contains(crate::block_id(b)) {
+            return Ok(vec![e]);
+        }
+        let of = |f: &&FaceId| f.node == *n && !f.cb && !f.back && f.pass == 0;
+        let count = self.faces.iter().flatten().filter(of).count();
+        let kinds = |i: usize, t| {
+            let here = |f: &Option<FaceId>| f.as_ref().is_some_and(|f| of(&f) && f.index == i);
+            let j = self.faces.iter().position(here)?;
+            crate::turn_edits::kind_of(&self.system.surfaces[j], t)
+        };
+        crate::turn_edits::turned_edits(&[e], count, true, &kinds)
+    }
 }
 
 /// 木の位置のブロック
@@ -819,9 +838,20 @@ pub fn write_back(
                     if let Mod::Stop(_) = m {
                         clear_stops(&mut p.blocks);
                     }
+                    let edits = match &m {
+                        Mod::Edit(e) => {
+                            let b = node(&p.blocks, &n).ok_or("the block is not in the project")?;
+                            x.in_base(&n, b, e.clone())?
+                        }
+                        _ => Vec::new(),
+                    };
                     let f = faces(p, &n)?;
                     match m {
-                        Mod::Edit(e) => put_edit(&mut f.surface_edits, e),
+                        Mod::Edit(_) => {
+                            for e in edits {
+                                put_edit(&mut f.surface_edits, e);
+                            }
+                        }
                         Mod::Op(o, shown) => put_op(&mut f.surface_ops, o, shown),
                         Mod::Stop(i) => f.stop = Some(i),
                         Mod::Air { .. } => {}

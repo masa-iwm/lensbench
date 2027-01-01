@@ -240,6 +240,7 @@ fn parameters_are_written_back() {
             system: &x.system,
             faces: &faces,
             before: &x.system,
+            turned: &Default::default(),
         };
         let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
         assert!(notes.is_empty(), "{name}: {notes:?}");
@@ -337,6 +338,7 @@ fn data_without_a_unit_and_values_it_lacks() {
             system: &x.system,
             faces: &faces,
             before: &x.system,
+            turned: &Default::default(),
         };
         let check = |p: &Project| {
             expand(p, &env(), &ExpandOpts::default())
@@ -478,6 +480,7 @@ fn written_back_grids_keep_the_sign_of_the_light() {
             system: &x.system,
             faces: &faces,
             before: &x.system,
+            turned: &std::collections::BTreeSet::new(),
         };
         write_back(&mut p, ed, &ops, &|_| Ok(()));
         let v = serde_json::to_value(&p).unwrap();
@@ -488,5 +491,48 @@ fn written_back_grids_keep_the_sign_of_the_light() {
         let g: lensbench_core::freeform::GridSag = serde_json::from_value(d.clone()).unwrap();
         // 系での値は new、上書きはその逆の符号
         assert_eq!(g.z[1][0], -1e-3 * 1f64.sin());
+    }
+}
+
+/// 格子の誤差の上書きは、鏡の後でも、状態が玉を反転しても、同じ面に付く。数の並びと詰めた文字列のどちらで書いても同じで、反転した
+/// 状態の系は基本の系の玉を y 軸のまわりに 180° 回したもの（値の無い点も面と一緒に動く）
+#[test]
+fn grids_in_edits_turn_with_the_face() {
+    let mut g = grid();
+    g["data"]["nodata"][3] = json!(true);
+    let rows = json!({ "grid": g });
+    let e: FigureError = serde_json::from_value(rows.clone()).unwrap();
+    let packed = serde_json::to_value(&e).unwrap();
+    assert!(packed["grid"]["data"]["nodata"].is_string());
+    let back = json!([{"name": "b", "set": {"L1": {"reversed": true}}}]);
+    for mirror in [false, true] {
+        for e in [&rows, &packed] {
+            // 玉の j 番目の面の誤差の格子
+            let get = |error: &Value, edits: Value, state: Option<&str>, j: usize| {
+                let mut v = doc(error, edits, back.clone());
+                if !mirror {
+                    v["blocks"][2] =
+                        json!({"type": "surfaces", "id": "M1", "surfaces": [{"semi": 8}]});
+                }
+                let s = load(&v, state).unwrap().system;
+                let first = (s.surfaces.iter()).position(|d| d.mat == "N-BK7").unwrap();
+                let at = |j: usize| s.surfaces[first + j].figure_error.clone();
+                assert!(at(1 - j).is_none(), "{mirror} {state:?}");
+                at(j).unwrap().grid().unwrap().clone()
+            };
+            let null = Value::Null;
+            let base = get(&null, edit(e.clone()), None, 0);
+            let turned = get(&null, edit(e.clone()), Some("b"), 1);
+            // 面の行に書いた誤差と同じ
+            assert_eq!(base, get(e, json!([]), None, 0), "{mirror}");
+            assert_eq!(turned, get(e, json!([]), Some("b"), 1), "{mirror}");
+            let sign = if mirror { -1.0 } else { 1.0 };
+            for k in 0..25 {
+                let m = k / 5 * 5 + 4 - k % 5;
+                assert_eq!(base.z[k][0], sign * 1e-3 * (k as f64).sin(), "{mirror} {k}");
+                assert_eq!(turned.z[m][0], 0.0 - base.z[k][0], "{mirror} {k}");
+                assert_eq!((base.nodata[k], turned.nodata[m]), (k == 3, k == 3));
+            }
+        }
     }
 }

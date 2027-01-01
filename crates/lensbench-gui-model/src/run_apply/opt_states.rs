@@ -11,6 +11,7 @@ use lensbench_docedit::elem::state_changes_shape;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::{self, find_block, DocOp};
 use lensbench_project::rows::is_on;
+use lensbench_project::turn_edits::turned_ids;
 use lensbench_project::value_at::{ItemAt, ValueAt};
 use lensbench_project::{face_var, Block, Project};
 use serde_json::{json, Map, Value};
@@ -84,8 +85,12 @@ fn picked(name: &str) -> String {
     )
 }
 
-/// 状態 on に効き、並べたほかの状態 off に効かない変数 name の結果を、文書 t に入れられない理由
-fn cannot(t: &Project, name: &str, on: &[&str], off: &[&str]) -> Option<String> {
+/// 状態 on に効き、並べたほかの状態 off に効かない変数 name の結果を、文書 t（見ている状態 shown）に入れられない理由
+fn cannot(
+    (t, shown): (&Project, Option<&str>),
+    name: &str,
+    (on, off): (&[&str], &[&str]),
+) -> Option<String> {
     if let Some(i) = item_of(t, name) {
         let at = ValueAt::Item(i);
         let picks = |n: &&str| (t.state_of(n)).is_some_and(|s| s.picks.iter().any(|p| p.to == at));
@@ -103,6 +108,15 @@ fn cannot(t: &Project, name: &str, on: &[&str], off: &[&str]) -> Option<String> 
         }
     }
     if let Some(f) = face_var(name) {
+        // 面の番号は光が当たる順なので、見ている系と向きの違う状態では別の面
+        let turned = |n: &str| turned_ids(t, Some(n)).contains(&f.block);
+        let here = shown.is_some_and(turned);
+        if on.iter().any(|n| turned(n) != here) {
+            return Some(trf(
+                "{}: a state reverses this element, so this is another surface than in the system shown (show that state and optimize it alone)",
+                &[&name],
+            ));
+        }
         let changes = |n: &&str| {
             (t.state_of(n))
                 .is_some_and(|s| state_changes_shape(t, &s.name, &f.block, f.surface, &f.field))
@@ -122,8 +136,8 @@ fn cannot(t: &Project, name: &str, on: &[&str], off: &[&str]) -> Option<String> 
     })
 }
 
-/// 最適化の設定 params を文書 t で回しても、結果を入れられないと分かっている変数の理由（回す前に見る）
-pub fn refusal(t: &Project, params: &Value) -> Option<String> {
+/// 最適化の設定 params を文書 t（見ている状態 shown）で回しても、結果を入れられないと分かっている変数の理由（回す前に見る）
+pub fn refusal(t: &Project, shown: Option<&str>, params: &Value) -> Option<String> {
     let states = problem_states(params);
     if !of_doc(t, &states) {
         return None;
@@ -135,7 +149,8 @@ pub fn refusal(t: &Project, params: &Value) -> Option<String> {
         let on = |i: usize| list.is_none_or(|c| c.iter().any(|k| k.as_u64() == Some(i as u64 + 1)));
         let (on, off) = split(&states, on);
         // 面の番号の名前は、回し始めるときにブロックの名前に直る
-        (!lensbench_docedit::runs::by_number(name)).then(|| cannot(t, name, &on, &off))?
+        (!lensbench_docedit::runs::by_number(name))
+            .then(|| cannot((t, shown), name, (&on, &off)))?
     })
 }
 
@@ -219,7 +234,10 @@ pub fn state_values(
         // 開いている系だけの間隔は、面の表と同じ決まりで書く
         let item = item_of(t, name).filter(|i| listed || applicable && i.item == "shift");
         let Some(i) = item else {
-            if let Some(why) = listed.then(|| cannot(t, name, &on, &off)).flatten() {
+            if let Some(why) = listed
+                .then(|| cannot((t, shown), name, (&on, &off)))
+                .flatten()
+            {
                 return Err(why);
             }
             if applicable {

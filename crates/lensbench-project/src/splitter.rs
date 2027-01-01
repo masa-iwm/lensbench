@@ -1421,6 +1421,8 @@ pub(crate) fn expand_mode(
     within: &[crate::Loading],
     mode: Mode,
 ) -> Result<crate::expand::Walk, crate::ExpandError> {
+    let p = &*crate::turn_edits::settle(p, env, cache)
+        .map_err(|error| crate::ExpandError { error, block: None })?;
     // カタログの BS・プリズムの中身を品から（ブロックの位置は変わらないので、誤りのブロックの道はそのまま）
     let (resolved, coats) = crate::part_source::resolve_parts(p, env)
         .map_err(|error| crate::ExpandError { error, block: None })?;

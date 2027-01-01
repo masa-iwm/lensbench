@@ -1054,6 +1054,7 @@ fn biconic_xy_parameters_are_written_back() {
             system: &x.system,
             faces: &faces,
             before: &x.system,
+            turned: &Default::default(),
         };
         let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
         assert!(notes.is_empty(), "{name}: {notes:?}");
@@ -1197,6 +1198,7 @@ fn diffraction_parameters_are_written_back() {
             system: &x.system,
             faces: &faces,
             before: &x.system,
+            turned: &Default::default(),
         };
         let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
         assert!(notes.is_empty(), "{action} {name}: {notes:?}");
@@ -1242,6 +1244,7 @@ fn an_x_section_of_its_own_is_written_back() {
                 system: &x.system,
                 faces: &faces,
                 before: &x.system,
+                turned: &Default::default(),
             };
             let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
             assert!(notes.is_empty(), "{notes:?}");
@@ -1360,6 +1363,7 @@ fn the_air_behind_a_tilted_group_is_written_back() {
                 system: &want,
                 faces: &faces,
                 before: &x.system,
+                turned: &Default::default(),
             };
             let notes = write_back(&mut p, ed, &ops, &|_| Ok(()));
             let saved = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;

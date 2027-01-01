@@ -336,3 +336,28 @@ fn picked_up_stop_radii_keep_their_light() {
         }
     }
 }
+
+/// 絞りのあるレンズを反転した状態でも、換算した半径は絞りの面に書き、その面のピックアップだけを外す（番号は基本の向き）
+#[test]
+fn picked_up_stop_radii_of_a_turned_lens_keep_their_light() {
+    let mut p = zoom();
+    p.as_object_mut().unwrap().remove("motions");
+    p["blocks"][0] = json!({"type": "lens", "id": "S", "stop": 0, "source": {"surfaces": [
+        {"radius": 900, "semi": 4, "t": 1, "medium": 1.5168}, {"radius": 1000, "semi": 4}]}});
+    p["states"][2]["set"]["S"] = json!({"reversed": true});
+    // 反転した tele で光が先に当たる（絞りの）面は、基本の向きの面 1
+    let pick =
+        |i: usize| json!({"to": {"block": "S", "surface": i, "field": "semi"}, "from": "wide"});
+    p["states"][2]["picks"] = json!([pick(0), pick(1)]);
+    for q in [
+        json!({"aperture": "float"}),
+        json!({"state": "tele", "aperture": "float"}),
+    ] {
+        let (after, r) = change(&p, q);
+        same_light(&p, &after, &ALL, &[None], 2e-5);
+        assert!(r["notes"].to_string().contains("S:1.semi (tele)"), "{r}");
+        let left = after["states"][2]["picks"].as_array().unwrap();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(left[0]["to"]["surface"], json!(0));
+    }
+}

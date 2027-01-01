@@ -8,6 +8,7 @@ use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::{ElemKind, SurfEdit};
 use lensbench_docedit::face_edit::{FaceAt, FaceMap, PassRow};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_project::turn_edits::Coefs;
 use lensbench_project::Project;
 
 use super::types::{phase_field, XY_NORM, ZERN_NORM};
@@ -187,7 +188,11 @@ impl<'a> Faces<'a> {
 
     /// 面 j の列 col に面の上書きがあるか（カタログの玉・取り込み）
     pub fn overridden(&self, j: usize, col: Col) -> bool {
-        let edits = |k: usize| self.view.base_edits(k);
+        let edits = |k: usize| {
+            let id = self.view.rows.get(k).map(|r| &r.id);
+            let turned = id.is_some_and(|id| self.view.turned.contains(id));
+            (self.view.base_edits(k), turned)
+        };
         self.pass_to(j, col)
             .is_some_and(|r| overridden(self.rows, &self.map.spans, &edits, r, col))
     }
@@ -367,11 +372,27 @@ pub fn face_of(rows: &[Row], spans: &[Option<[usize; 2]>], j: usize) -> Option<(
     Some((k, (a..j).filter(|&i| !rows[i].is_cb()).count()))
 }
 
-/// 面 j の列 col に面の上書きがあるか（組合せの系）
+/// 要素ごとの面の数（座標ブレークを除く）
+pub fn face_counts(rows: &[Row], spans: &[Option<[usize; 2]>]) -> Vec<usize> {
+    let count = |s: &Option<[usize; 2]>| {
+        let s = s.and_then(|[a, b]| rows.get(a..=b));
+        s.map_or(0, |v| v.iter().filter(|r| !r.is_cb()).count())
+    };
+    spans.iter().map(count).collect()
+}
+
+/// 経路に沿った要素 k の面（座標ブレークを除く）の、係数の並びの読み方（系に無ければ None）
+pub fn face_coefs(rows: &[Row], spans: &[Option<[usize; 2]>], k: usize) -> Option<Vec<Coefs>> {
+    let [a, b] = (*spans.get(k)?)?;
+    let real = rows.get(a..=b)?.iter().filter(|r| !r.is_cb());
+    Some(real.map(|r| Coefs::of_type(&r.typ)).collect())
+}
+
+/// 面 j の列 col に面の上書きがあるか（組合せの系）。edits は要素 k の基本の上書きと、見ている状態が向きを変えているか
 pub fn overridden<'a>(
     rows: &[Row],
     spans: &[Option<[usize; 2]>],
-    edits: &dyn Fn(usize) -> &'a [SurfEdit],
+    edits: &dyn Fn(usize) -> (&'a [SurfEdit], bool),
     j: usize,
     col: Col,
 ) -> bool {
@@ -379,7 +400,11 @@ pub fn overridden<'a>(
         return false;
     };
     let names = override_fields(col, &rows[j].typ);
-    edits(k)
-        .iter()
-        .any(|e| e.surface == i && names.contains(&e.field.as_str()))
+    let (edits, turned) = edits(k);
+    let n = face_counts(rows, spans)[k];
+    let at = |f: &str| match turned {
+        true => lensbench_project::turn_edits::turned_face(f, i, n),
+        false => Some(i),
+    };
+    (edits.iter()).any(|e| names.contains(&e.field.as_str()) && at(&e.field) == Some(e.surface))
 }

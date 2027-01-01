@@ -90,7 +90,7 @@ pub fn write_ops(
 ) -> Result<ValueOps, String> {
     let state = gui.state.as_deref();
     let same_rows = keeps_rows(map, rows, writes);
-    if let Some(ops) = face_ops(&gui.on_path(doc), &map.ids, state, writes) {
+    if let Some(ops) = face_ops(&gui.on_path(doc), &map.ids, &map.counts(), state, writes) {
         return Ok(ValueOps {
             ops: ops?,
             sys_own: None,

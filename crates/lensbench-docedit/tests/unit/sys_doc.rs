@@ -330,7 +330,7 @@ fn the_gap_after_the_stop_writes_a_named_air() {
         d.set_stop_gap(t).unwrap();
         assert_eq!(gaps(&d.doc()), want, "{st:?} {t}");
         let w = [FaceWrite::StopGap(t)];
-        let ops = lensbench_docedit::doc_edit::face_ops(&p, &[], st, &w);
+        let ops = lensbench_docedit::doc_edit::face_ops(&p, &[], &[], st, &w);
         let q = lensbench_project::doc_ops::apply(&p, &ops.unwrap().unwrap()).unwrap();
         assert_eq!(gaps(&q), want, "table {st:?} {t}");
     }

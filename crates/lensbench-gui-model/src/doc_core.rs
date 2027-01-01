@@ -231,8 +231,13 @@ impl DocCore {
         row.map_or_else(Vec::new, |r| lens_data::typed_before(r, fields))
     }
 
-    /// 面 j の行の値（列・値・文書での当て先）を覚える。ids は要素の id（経路に沿った並び）
-    pub fn typed(&mut self, j: usize, ids: &[String], cells: Vec<(String, Value, Vec<FaceWrite>)>) {
+    /// 面 j の行の値（列・値・文書での当て先）を覚える。ids は要素の id（経路に沿った並び）と面の数
+    pub fn typed(
+        &mut self,
+        j: usize,
+        ids: (&[String], &[usize]),
+        cells: Vec<(String, Value, Vec<FaceWrite>)>,
+    ) {
         let rows = self.sys.ld_rows.len();
         self.sys.typed.push(j, ids, rows, cells);
     }

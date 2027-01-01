@@ -166,7 +166,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
 - 状態のピックアップ（`picks`、OpticStudio のコンフィグのピックアップ）: 状態の行 `to` の値を、状態 `from`（省略は基本）の行 `src`
   （省略は `to`）の値 × `scale`（デフォルト 1）＋ `offset`（デフォルト 0）にする。数でない値は写すだけ。行はブロックの項目
   `{"block": id, "item": 名前}`（`set` と同じ名前）、システムの値 `{"system": 名前}`（状態の `system` と同じ名前）、ブロックの面の欄
-  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`zernike_coef`・`zernike_norm`（`zernike` の `coef`・`norm`）・`biconic`・`xy`・`grating_lines`・`grating_order`（`action` の `grating` の溝の密度・次数）・`binary1`（Binary 1 の位相の全体）・`figure_error_on`・`figure_error_size`（`size` の `value`）・`figure_error_scale`・`figure_error_angle`・`t`・`medium`・`semi`・`mech`・
+  `{"block": id, "surface": i, "field": 名前}`（`surface_edits` と同じ番号。状態が `reversed` を変えるブロックでも基本の向き。欄は `surface_edits` の `set` の鍵 `radius`・`c`・`conic`・`asph`・`zernike_coef`・`zernike_norm`（`zernike` の `coef`・`norm`）・`biconic`・`xy`・`grating_lines`・`grating_order`（`action` の `grating` の溝の密度・次数）・`binary1`（Binary 1 の位相の全体）・`figure_error_on`・`figure_error_size`（`size` の `value`）・`figure_error_scale`・`figure_error_angle`・`t`・`medium`・`semi`・`mech`・
   `dn`・`disp`・`chip`・`coating`・`comment`・`ignore`・`aperture` で、値もブロックを光が進む向きの符号（平面の `radius` は null）。
   モデルガラスの数の `nd`・`vd`・`dpgf` も。並びの値は `"index"` で何番目か）。面の欄の `block` は、インポート（`import`）の中のブロックへの道 `T/L2`（入れ子は `T/U/L2`）でもよく、
   インポートしたプロジェクト・カタログの品の中のレンズの値を状態で変えられる（ブロックの項目 `{"block": "T/L2", "item": …}` も同じ）。
@@ -206,14 +206,18 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `grid` は丸ごと。項目を `null` にすると外れる。`size` を書けば `scale` は外れ、`scale` を書けば `size` は外れる）。
   `t` は次の面までの間隔。ブロックの最後の面の `t` はブロックの終わりまで（群なら、群の中の後ろの空気も入る）で、後ろの空気のブロックは別に
   足される。
-  値はブロックの光の向きの符号（ブロックの中身の面と同じ）で書き、展開がミラーの後の面では符号を変えて当てる（ブロックをミラーの後に
-  動かしても書き直さなくてよい）。`null` はデフォルトに戻す（`radius`・`c` は平面、`medium` は空気、`semi` は自動）。
+  番号と値の符号は、ブロックを光が進む向き（`reversed` なら反転した後の向き）のもので、展開がミラーの後の面では符号を変えて当てる
+  （ブロックをミラーの後に動かしても書き直さなくてよい）。`null` はデフォルトに戻す（`radius`・`c` は平面、`medium` は空気、`semi` は自動）。
   `{"coordinate_break": i, "set": {…}}` はブロックの面の座標ブレークだけを数えた番号 i（ブロックの偏心・チルトの入口・戻りの座標ブレークは数えない）の
   座標ブレークを変え、`set` は `coordinate_break`（`decenter`・`tilt`・`order`）・`t`・`semi`・`aperture`・`ignore`・`comment`（往復するブロックでは使えない）。
   状態の `set` に `surface_edits` を書くと、その状態では基本の `surface_edits` の並びを丸ごと置き換える（`set` のほかの項目と同じ）。基本の上書きを
   その状態でも効かせるなら、状態の並びにも書く。空の並び `[]` は、その状態では基本の上書きを当てない（面は中身の値に戻る）。GUI は、
   基本の上書きを外した状態を、戻った値をその状態の値として書いた形で開く（システムは変わらない。保存するファイルにもその値が入る）。
   上書きで書けない値（ブロックの最後の面の後ろの間隔、理想レンズの面の種類など）を外した状態は開けず、その項目を言う。
+  状態が `reversed` を変えるときも、上書きは同じ面に付いたまま動く（展開が、番号と符号を反転した向きに直す）。状態の並びの
+  番号と符号も、ブロックの基本の向きで書く。`surface_edits` の並びやその中の値を項目（`item`）で写すピックアップは、先か元の状態が
+  向きを変えているとエラーになる（面の欄 `surface`・`field` で写す）。`stop`・`surface_ops`・動き（`motions`）・変数の名前・光束の `turn` の番号は、その状態で光が当たる順のまま。
+  `before`・`after`・座標ブレークの上書きがあるブロックは、状態で向きを変えるとエラーになる。
   数の値を 1 つだけ状態で変えるなら、状態のピックアップが使え、ほかの基本の上書きは残る: `"picks": [{"to": {"block": "L2", "surface": 0, "field": "c"}, "scale": 0, "offset": 0.02}]`（`scale` を 0 にすると `offset` の
   値になる。平面の `radius` は `null` で数でないので、半径は曲率 `c` で書く）。
   ミラーの `back` で往復するブロックでは、番号は往路の面で数え、復路の同じ面にも当てる（逆の順にたどるので、厚み・材料は 1 つずれた面に、

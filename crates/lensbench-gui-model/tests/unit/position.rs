@@ -213,3 +213,30 @@ fn an_added_state_holds_every_value_of_the_position() {
     assert_eq!(s["set"]["G"]["shift"], 1.0);
     assert!(s.get("picks").is_none_or(|p| p == &json!([])));
 }
+
+/// 反転した状態から足した状態も、面の上書きは基本の向きの番号で持ち、位置を当てた系と同じ値になる
+#[test]
+fn an_added_state_of_a_reversed_lens_keeps_its_faces() {
+    let v = json!({
+        "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "blocks": [{"type": "stop", "semi": 2}, {"type": "air", "t": 5},
+            {"type": "lens", "id": "K", "surface_edits": [{"surface": 1, "set": {"semi": 5}}],
+                "source": {"surfaces": [{"radius": 50, "t": 3, "medium": 1.5}, {"radius": -80}]}},
+            {"type": "air", "t": 50}],
+        "states": [{"name": "back", "set": {"K": {"reversed": true}}}]
+    });
+    let p = Project::from_json(&v.to_string()).unwrap();
+    let mut at = Positions::default();
+    // 状態で光が当たる順の面 0（基本の面 1）の曲率
+    at.read(&json!({ "at": { "zoom": 1.0 }, "iris": null,
+        "moved": { "K:0.c": { "motion": "zoom", "value": 0.02 } } }));
+    let face = |f: &str, k: &str| (k == "k" && matches!(f, "K:0" | "K:1")).then(|| json!(0.0));
+    let ops = at.state_ops(&p, Some("back"), "m", &face).unwrap();
+    let q = apply(&p, &ops).unwrap();
+    let set = &serde_json::to_value(&q).unwrap()["states"][1]["set"]["K"];
+    assert_eq!(set["reversed"], true);
+    assert_eq!(
+        set["surface_edits"],
+        json!([{ "surface": 1, "set": { "semi": 5, "c": -0.02 } }])
+    );
+}

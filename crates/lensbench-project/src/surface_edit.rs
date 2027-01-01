@@ -1110,6 +1110,16 @@ pub struct SurfaceEdit {
     pub set: Map<String, Value>,
 }
 
+/// 展開の中だけの印（番号・状態の絞り）は比べない
+impl PartialEq for crate::FaceMods {
+    fn eq(&self, o: &Self) -> bool {
+        self.stop == o.stop
+            && self.surface_edits == o.surface_edits
+            && self.surface_ops == o.surface_ops
+            && self.edits_turned == o.edits_turned
+    }
+}
+
 /// [`SurfaceEdit`] のファイルの形
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

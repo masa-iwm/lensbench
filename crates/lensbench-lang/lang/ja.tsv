@@ -4798,8 +4798,11 @@ the parts list has its own entry for {at}	部品表に {at} の行がありま�
 the settings (variables, tolerances, analyses or states) use {} as a whole element or gap	設定（変数・公差・解析・状態）が {} を要素か間隔まるごとで使っています
 the number of surfaces of {id} is not known	{id} の面の数が分かりません
 the length of the tilted block {id} is not known	チルトしたブロック {id} の長さが分かりません
-{id} has an edited coordinate break	{id} に座標ブレークの上書きがあります
-the edit of {k} on surface {i} of {id} can't be reversed	{id} の面 {i} の {k} の上書きは反転できません
+no surfaces	面がありません
+{at} can't be picked up while a state reverses {}	状態が {} を反転する間は、{at} をピックアップできません
+the surface edits of a reversed catalog or file lens can't be read here	反転したカタログ・ファイルのレンズの面の上書きは、ここでは読めません
+an edited coordinate break can't be reversed	座標ブレークの上書きは反転できません
+the edit of {k} on surface {i} can't be reversed	面 {i} の {k} の上書きは反転できません
 a solve or a pickup of {id} can't be reversed	{id} のソルブかピックアップを反転できません
 a solve or a pickup ({kind}) of {own} can't be reversed	{own} のソルブかピックアップ（{kind}）を反転できません
 a solve or a pickup names a coordinate break of {id}	ソルブかピックアップが {id} の座標ブレークを指しています
@@ -4811,6 +4814,9 @@ motion {m} tilts {id} in it	動き {m} が、中の {id} のチルトを動か�
 motion {m} changes the length of the tilted block {id}	動き {m} が、チルトしたブロック {id} の長さを動かしています
 the address {k:?} must be written as {one}	住所 {k:?} は {one} と書いてください
 state {name} changes the length of the tilted block {id}	状態 {name} が、チルトしたブロック {id} の長さを変えています
+state {name}: pickup: {} of a reversed block {} can't be picked up; pick up the surface value (surface and field)	状態 {name}: ピックアップ: {} は、反転したブロック {} のものなのでピックアップできません。面の値（surface と field）をピックアップしてください
+state {}: a pickup of {} can't be reversed	状態 {}: {} のピックアップは反転できません
+the number of surfaces of {id} is not known, so its surface edits can't be reversed	{id} の面の数が分からないので、面の上書きを反転できません
 the setting of {} can't be reversed	{} の設定は反転できません
 the {ty} term of {name} can't be reversed	{name} の項 {ty} は反転できません
 {id} has no surface {i}	{id} に面 {i} はありません

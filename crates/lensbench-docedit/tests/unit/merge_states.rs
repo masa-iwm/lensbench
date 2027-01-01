@@ -582,3 +582,32 @@ fn documents_split_by_state_merge_back() {
     }
     assert!(ok > 5 && refused.is_empty(), "{ok}\n{}", refused.join("\n"));
 }
+
+/// 2 つ目のファイルだけが反対向きに置いたレンズの面の上書きは、基本の向きの番号と符号で状態に入り、同じ系になる
+#[test]
+fn edits_of_a_lens_turned_in_the_second_file() {
+    let d = dir("turned_edits");
+    let p = |back: bool, edits: Value| {
+        let mut l = lens("L", 25.0);
+        l["reversed"] = json!(back);
+        l["surface_edits"] = edits;
+        project(json!([l, { "type": "air", "t": 9 }]), json!({})).to_string()
+    };
+    let files = [
+        write(&d, "a_1.json", &p(false, json!([]))),
+        write(
+            &d,
+            "a_2.json",
+            &p(
+                true,
+                json!([{ "surface": 0, "set": { "radius": 33, "conic": -2 } }]),
+            ),
+        ),
+    ];
+    let m = merged(&files).unwrap();
+    let s = &state(&m.project, "2").set["L"];
+    assert_eq!(s["reversed"], true);
+    let want = json!([{ "surface": 1, "set": { "radius": -33.0, "conic": -2 } }]);
+    assert_eq!(s["surface_edits"], want);
+    std::fs::remove_dir_all(&d).ok();
+}

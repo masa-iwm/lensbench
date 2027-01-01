@@ -71,12 +71,13 @@ enum StopAt {
     Lead,
     /// 絞りのブロック
     Block(String),
-    /// ブロックの面（`surface_edits` の番号）
-    Face(String, usize),
+    /// ブロックの面（光が当たる順の番号と、`surface_edits` の番号）
+    Face(String, usize, usize),
 }
 
 impl StopAt {
-    fn of(o: &Opened, p: &Project) -> Option<StopAt> {
+    /// 文書 base の状態 state（当てたものが p）を開いた系 o の絞り
+    fn of(o: &Opened, p: &Project, base: &Project, state: Option<&str>) -> Option<StopAt> {
         let j = o.system.stop();
         let Some((id, _)) = o.owners.get(j)? else {
             let lead = matches!(p.blocks.first(), Some(Block::Stop { id, .. }) if id.is_empty());
@@ -95,7 +96,17 @@ impl StopAt {
         let block = raw_block(&blocks, id)?;
         Some(match block["type"] == "stop" {
             true => StopAt::Block(id.clone()),
-            false => StopAt::Face(id.clone(), n),
+            // 向きを基本と変える状態でも、上書きの番号は基本の向きのもの
+            false => {
+                let turned = state.and_then(|s| base.state_of(s));
+                let turned =
+                    turned.is_some_and(|s| lensbench_project::turn_edits::turned_by(base, s, id));
+                let all = (o.system.surfaces[span[0]..=span[1]].iter())
+                    .filter(|s| !s.is_coord_break())
+                    .count();
+                let i = if turned { all - 1 - n } else { n };
+                StopAt::Face(id.clone(), n, i)
+            }
         })
     }
 
@@ -104,7 +115,15 @@ impl StopAt {
         match self {
             StopAt::Lead => None,
             StopAt::Block(id) => Some(format!("{id}.semi")),
-            StopAt::Face(id, n) => Some(format!("{id}:{n}.semi")),
+            StopAt::Face(id, n, _) => Some(format!("{id}:{n}.semi")),
+        }
+    }
+
+    /// 状態のピックアップの住所（面の番号は `surface_edits` と同じ）
+    fn pick_key(&self) -> Option<String> {
+        match self {
+            StopAt::Face(id, _, i) => Some(format!("{id}:{i}.semi")),
+            _ => self.key(),
         }
     }
 
@@ -123,7 +142,7 @@ impl StopAt {
                 });
             }
             StopAt::Block(id) => (id, one("semi", json!(r))),
-            StopAt::Face(id, n) => {
+            StopAt::Face(id, _, n) => {
                 // 状態の `surface_edits` は基本の並びを置き換えるので、状態に無ければ基本の並びから
                 let own = state.and_then(|s| {
                     let s = p.states.iter().find(|x| x.name == s)?;
@@ -413,7 +432,7 @@ impl Job<'_> {
                 Err(_) => continue,
             };
             if self.to == To::Aperture(ApertureKind::Float) {
-                match StopAt::of(&o, &docs[s]) {
+                match StopAt::of(&o, &docs[s], p, s.as_deref()) {
                     Some(at) => drop(stops.insert(s.clone(), at)),
                     None if *s == edited => {
                         return Err(Error::Invalid(
@@ -517,7 +536,7 @@ impl Job<'_> {
                     };
                     if d.aperture.kind == ApertureKind::Float {
                         let r = o.system.surfaces[o.system.stop()].semi;
-                        stop_at.push((s.name.clone(), r, StopAt::of(&o, &d)));
+                        stop_at.push((s.name.clone(), r, StopAt::of(&o, &d, p, Some(&s.name))));
                     }
                 }
             }
@@ -541,7 +560,7 @@ impl Job<'_> {
                             {
                                 own.push(name.clone());
                             }
-                            let key = at.as_ref().and_then(StopAt::key);
+                            let key = at.as_ref().and_then(StopAt::pick_key);
                             let state = doc.states.iter().find(|x| x.name == *name);
                             let picks = state.map(|x| x.picks.clone()).unwrap_or_default();
                             let (gone, picks): (Vec<_>, Vec<_>) = (picks.into_iter())

@@ -126,6 +126,17 @@ pub struct FaceMap {
 }
 
 impl FaceMap {
+    /// 経路に沿った要素ごとの、今の系の面の数（座標ブレークを除く）
+    pub fn counts(&self) -> Vec<usize> {
+        let count = |s: &Option<[usize; 2]>| match s {
+            Some([a, b]) => (*a..=*b)
+                .filter(|&j| self.rows.get(j).is_some_and(|r| !r.cb))
+                .count(),
+            None => 0,
+        };
+        self.spans.iter().map(count).collect()
+    }
+
     /// 文書 p から [`FaceMap::tails`]・[`FaceMap::placed`] を求めて入れる
     pub fn with_doc(mut self, p: &Project) -> FaceMap {
         self.tails = self.tails_of(p);

@@ -799,7 +799,7 @@ pub(crate) fn reverse_act(w: Win, k: usize) -> Option<FigAct> {
     use lensbench_docedit::elem_doc::{can_reverse, reverse_refusal};
     let id = w.rows.rows.get(k)?.id.as_str();
     if can_reverse(w.p, w.state(), id) {
-        return Some(FigAct::Edit(FigEdit::Reverse(k)));
+        return Some(FigAct::Edit(FigEdit::Reverse { k, faces: None }));
     }
     reverse_refusal(w.p, w.state(), id).map(|why| FigAct::Doc(Err(why)))
 }

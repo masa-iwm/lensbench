@@ -42,8 +42,8 @@ pub use choices::{
 };
 pub use col::{config_param, mc_field, step, var_names, Col, MAX_PAR};
 pub use faces::{
-    cell_ro, face_map, face_of, glass_thickness, overridden, override_fields, solved_by,
-    solved_reason, BlockSpans, Built, Faces,
+    cell_ro, face_coefs, face_counts, face_map, face_of, glass_thickness, overridden,
+    override_fields, solved_by, solved_reason, BlockSpans, Built, Faces,
 };
 pub(crate) use faces::{gap_fixed, gap_held};
 pub use lensbench_docedit::group_edit::groups;

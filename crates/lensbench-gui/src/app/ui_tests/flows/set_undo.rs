@@ -873,7 +873,7 @@ fn flow_settings_stay_on_their_surfaces_through_every_change() {
     }
     assert_eq!(d.ids().len(), n + 1);
     fine(&d, &first, "added");
-    edit(&mut d, &first, &FigEdit::Reverse);
+    edit(&mut d, &first, &|k| FigEdit::Reverse { k, faces: None });
     fine(&d, &first, "reversed");
     // 計算にも同じ面が渡り、最後まで回る
     d.menu(&["Run", "Tolerance"]);

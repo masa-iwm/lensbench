@@ -647,6 +647,61 @@ fn a_lens_reversed_by_the_state_takes_values_in_the_shown_rows() {
     assert!(type_cell(&mut h, 5, Col::R, -70.0));
     settle(&mut h);
     near(r(&h), &[-60.0, -50.0, -80.0, -70.0]);
+    // 品の面の上書きは、基本の向きの同じ面に付く
+    let show = |h: &mut Harness<'static, App>, st: Option<&str>| {
+        let to = lensbench_gui_model::state_table::McEdit::Current(st.map(Into::into));
+        h.state_mut().c.d.p.states.pending.push(to);
+        h.state_mut().c.apply_mc_edits();
+        settle(h);
+    };
+    show(&mut h, None);
+    near(r(&h), &[50.0, 60.0, 70.0, 80.0]);
+    show(&mut h, Some("back"));
+    near(r(&h), &[-60.0, -50.0, -80.0, -70.0]);
+    // 基本の向きを図と欄で反転すると、品の上書きは同じ面に付いて動き、自分で向きを書いた状態は変わらない
+    for by_fig in [true, false] {
+        show(&mut h, None);
+        let c = &mut h.state_mut().c;
+        let k = c.d.doc.view().ids().iter().position(|x| x == "M").unwrap();
+        if by_fig {
+            let e = lensbench_docedit::fig_edit::FigEdit::Reverse { k, faces: None };
+            c.apply_fig(combo::FigAct::Edit(e));
+        } else {
+            let t = c.d.doc.truth();
+            let d0 = lensbench_docedit::elem_doc::ElemDoc::read(&t, None, "M").unwrap();
+            let mut d = d0.clone();
+            d.es.reversed = !d0.es.reversed;
+            c.apply_elem((d0, d));
+        }
+        settle(&mut h);
+        let m = if by_fig { [-80.0, -70.0] } else { [70.0, 80.0] };
+        near(r(&h), &[50.0, 60.0, m[0], m[1]]);
+        show(&mut h, Some("back"));
+        near(r(&h), &[-60.0, -50.0, -80.0, -70.0]);
+    }
+    // 状態の表の行は、見ている面の、基本の向きの番号と値
+    {
+        use lensbench_gui_model::state_table::Item;
+        let c = &h.state().c;
+        let (faces, rows, mc) = (c.sys_faces(), &c.d.sys.ld_rows, c.d.doc.mc_doc());
+        for (j, col, surf, want) in [
+            (5, Col::R, 0, json!(70.0)),
+            (4, Col::R, 1, json!(80.0)),
+            (4, Col::T, 0, json!(3.0)),
+            (4, Col::Material, 0, json!("N-BK7")),
+        ] {
+            let it = faces.item(rows, &*mc, j, col).unwrap();
+            let Item::Face(f) = &it else { panic!("{it:?}") };
+            assert_eq!((f.id.as_str(), f.surf), ("M", surf), "{j} {col:?}");
+            let now = faces.now(rows, f).unwrap();
+            let same = match (now.as_f64(), want.as_f64()) {
+                (Some(a), Some(b)) => (a - b).abs() < 1e-9,
+                _ => now == want,
+            };
+            assert!(same, "{j} {col:?}: {now} {want}");
+            assert_eq!(faces.row_now(rows, &it).surf, Some(j), "{j} {col:?}");
+        }
+    }
     // K の後ろの面の前に平面を足し、その前の面を消すと、平面が先頭に残る
     let act = |h: &mut Harness<'static, App>, op: Value| {
         h.state_mut().c.on_ld(lens_data::Act::Ops(vec![op]));

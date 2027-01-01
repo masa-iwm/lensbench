@@ -1071,14 +1071,11 @@ pub struct FaceMods {
     #[serde(skip)]
     #[schemars(skip)]
     pub(crate) state_stop: bool,
-}
-
-impl PartialEq for FaceMods {
-    fn eq(&self, o: &Self) -> bool {
-        self.stop == o.stop
-            && self.surface_edits == o.surface_edits
-            && self.surface_ops == o.surface_ops
-    }
+    /// 状態が向きを変えたのに、`surface_edits` がまだ基本の向きのままか（面の数を読まないと直せないブロック。系を組む前に
+    /// [`crate::turn_edits::settle`] が直す）。読み書きしない
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) edits_turned: bool,
 }
 
 impl FaceMods {

@@ -115,7 +115,9 @@ impl<'a> SysOps<'a> {
             value: r.semi.into(),
         };
         let doc = self.gui.on_path(self.doc);
-        de::face_ops(&doc, self.ids, self.gui.state.as_deref(), &[w]).ok_or_else(outside)?
+        let counts = super::face_counts(self.rows, self.spans);
+        de::face_ops(&doc, self.ids, &counts, self.gui.state.as_deref(), &[w])
+            .ok_or_else(outside)?
     }
 
     /// 自作のレンズか面の並びの面 j（要素の番号と、要素の面の番号）

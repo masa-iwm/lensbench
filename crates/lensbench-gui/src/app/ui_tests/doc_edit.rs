@@ -130,6 +130,7 @@ fn face_ops_match_the_expected_documents() {
                     // 当てる側（`Core::apply_writes`）と同じく、今の経路で見た写しから
                     &core.d.doc.gui_view().on_path(&t),
                     &m.ids,
+                    &m.counts(),
                     st,
                     &writes,
                 ) {
@@ -440,7 +441,7 @@ fn element_list_edits_go_through_document_ops() {
             .collect()
     };
     let edits = [
-        E::Reverse(k),
+        E::Reverse { k, faces: None },
         E::Gap { k: Some(k), t: 7.5 },
         E::Swap { k, dir: 1 },
         E::Remove(k),
@@ -865,7 +866,7 @@ fn figure_keys_go_through_document_ops() {
             d: 0.1,
             a: 0.5,
         }),
-        FigAct::Edit(FigEdit::Reverse(k)),
+        FigAct::Edit(FigEdit::Reverse { k, faces: None }),
         // 図のドラッグ（始めの値から置き直す）
         FigAct::Edit(FigEdit::Drag { k, from, d: 1.5 }),
         FigAct::Edit(FigEdit::Decenter {

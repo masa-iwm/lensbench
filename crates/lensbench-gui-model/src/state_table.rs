@@ -242,6 +242,8 @@ pub type RowsNow<'a> = &'a dyn Fn(&Item) -> RowNow;
 /// 行の値の、今の系で決まる性質（今の系に無い面は、どれも無し）
 #[derive(Debug, Clone, Default)]
 pub struct RowNow {
+    /// 値のある面の、系の通しの面番号
+    pub surf: Option<usize>,
     /// ソルブ・ピックアップが値を決めている（書いた値は使われない）
     pub solved: Option<Solved>,
     /// ガラスの厚み（負にしない）

@@ -1418,7 +1418,7 @@ P5_triplet_blocks None 20: 8bf7ed3828c1d6cf
 P5_triplet_blocks None 21: 841264cc36a8e378
 P5_triplet_blocks None 22: b8b95d8c4cb33592
 P5_triplet_blocks None 23: 7e06fe655c374bb2
-P5_triplet_blocks None 24: c9621dd4714c2cf9
+P5_triplet_blocks None 24: 192be2aceeacd2e0
 P5_triplet_blocks None 25: 1a37271ab74ae2fa
 P5_triplet_blocks None 26: fd8764b669eeb765
 P5_triplet_blocks None 27: 1034166d7cdde658

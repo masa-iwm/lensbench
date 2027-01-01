@@ -706,6 +706,7 @@ fn surface_edits_write_back_to_blocks() {
         system: &x.system,
         faces: &faces,
         before: &x.system,
+        turned: &Default::default(),
     };
     let notes = lensbench_project::writeback::write_back(&mut p, ed, &ops, &|_| Ok(()));
     assert_eq!(notes.len(), 3, "{notes:?}");
@@ -756,6 +757,7 @@ fn round_trip_blocks_write_back_with_notes() {
         system: &x.system,
         faces: &faces,
         before: &x.system,
+        turned: &Default::default(),
     };
     let notes = lensbench_project::writeback::write_back(&mut p, ed, &ops, &|_| Ok(()));
     assert_eq!(notes.len(), 3, "{notes:?}");
@@ -809,6 +811,7 @@ fn later_pass_faces_write_back_to_blocks() {
         system: &x.system,
         faces: &faces,
         before: &x.system,
+        turned: &Default::default(),
     };
     let notes = lensbench_project::writeback::write_back(&mut p, ed, &ops, &|_| Ok(()));
     assert_eq!(notes.len(), 4, "{notes:?}");
@@ -847,6 +850,7 @@ fn later_pass_faces_write_back_to_blocks() {
         system: &x2.system,
         faces: &faces2,
         before: &x2.system,
+        turned: &Default::default(),
     };
     let ops: Vec<EditOp> = serde_json::from_value(serde_json::json!([
         { "op": "set_surface", "surface": b[0], "fields": { "semi": 7.0 } },
@@ -927,6 +931,7 @@ fn last_thickness_goes_to_the_air_as_an_increment() {
             system: &x.system,
             faces: &faces,
             before: &x.system,
+            turned: &Default::default(),
         };
         let notes = lensbench_project::writeback::write_back(&mut p, ed, &ops, &|_| Ok(()));
         assert!(notes.is_empty(), "{id}: {notes:?}");

@@ -2,7 +2,7 @@
 
 use lensbench_design::views::{GlassChangeView, GlassView, OptimizeView};
 use lensbench_gui_model::run_apply::opt::{
-    plan_glass, result_glass_configs, result_resets, GlassApply,
+    glass_writes, plan_glass, result_glass_configs, result_resets, GlassApply,
 };
 use lensbench_gui_model::run_apply::opt_states::{refusal, state_values};
 use lensbench_project::Project;
@@ -242,7 +242,7 @@ fn variables_that_cannot_be_applied_are_refused_before_the_run() {
         "L1".into(),
         serde_json::from_value(json!({"decenter": [1, 0]})).unwrap(),
     );
-    let why = |v: Value, states: Value| refusal(&t, &json!({"vars": [v], "configs": states}));
+    let why = |v: Value, states: Value| refusal(&t, None, &json!({"vars": [v], "configs": states}));
     let all = json!(["a", "b", "c"]);
     for v in [
         json!("G.shift"),
@@ -268,4 +268,78 @@ fn variables_that_cannot_be_applied_are_refused_before_the_run() {
     // 1 つの状態なら、面の表と同じ所に入る。.zmx のコンフィグの番号は文書の状態でない
     assert_eq!(why(json!("L2:0.c"), json!(["b"])), None);
     assert_eq!(why(json!("L2:0.c"), json!([1, 2])), None);
+}
+
+/// 玉 K（2 面）を、状態 back が反対向きにする文書。own は状態 back の面の上書き
+fn turned(own: Value) -> Project {
+    let v = json!({
+        "glass_catalogs": ["SCHOTT"], "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 4},
+        "blocks": [{"type": "stop", "semi": 2}, {"type": "air", "t": 5},
+            {"type": "lens", "id": "K", "source": {"surfaces": [
+                {"radius": 50, "t": 3, "medium": "N-BK7"}, {"radius": 60, "t": 2, "medium": "F2"}, {"radius": 70}]}},
+            {"type": "air", "t": 50}],
+        "states": [{"name": "fwd"}, {"name": "back", "set": {"K": {"reversed": true, "surface_edits": own}}}]
+    });
+    Project::from_json(&v.to_string()).unwrap()
+}
+
+/// 状態が要素を反転すると、同じ番号の面は別の面: 見ている系と向きの違う状態を並べた変数は断り、向きが同じなら、状態が変えている
+/// 値を基本の向きの番号で見る
+#[test]
+fn variables_of_a_reversed_element_need_the_shown_direction() {
+    let t = turned(json!([{"surface": 2, "set": {"radius": 77}}]));
+    let why = |shown, v: &str, states: Value| {
+        refusal(&t, shown, &json!({"vars": [v], "configs": states})).unwrap_or_default()
+    };
+    for (shown, states) in [
+        (None, json!(["fwd", "back"])),
+        (None, json!(["back"])),
+        (Some("back"), json!(["fwd"])),
+        (Some("back"), json!(["fwd", "back"])),
+    ] {
+        let e = why(shown, "K:0.c", states.clone());
+        assert!(
+            e.contains("reverses this element"),
+            "{shown:?} {states}: {e}"
+        );
+    }
+    assert_eq!(why(Some("back"), "K:0.c", json!(["back"])), "");
+    assert_eq!(why(None, "K:0.c", json!(["fwd"])), "");
+    let says = |v: &str| why(Some("back"), v, json!(["back", "back"]));
+    assert!(says("K:0.c").contains("the states change this value"));
+    assert_eq!(says("K:2.c"), "");
+}
+
+/// 置き換えたガラスは、状態が要素を反転していても、その状態で置き換えた間隔に入る
+#[test]
+fn replaced_glass_goes_to_the_gap_of_each_state() {
+    let t = turned(json!([]));
+    let one = |to: &str| Some(("x".to_string(), to.to_string()));
+    let glass = |p: &Project, n: &str| -> Vec<String> {
+        let env = lensbench_project::Env {
+            step_files: None,
+            base: ".".into(),
+            glass_dirs: vec![concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/glass").into()],
+            catalog: None,
+        };
+        let o = lensbench_project::ExpandOpts {
+            state: Some(n),
+            ..Default::default()
+        };
+        let s = lensbench_project::expand(p, &env, &o).unwrap().system;
+        (2..4).map(|j| s.surfaces[j].mat.name()).collect()
+    };
+    assert_eq!(glass(&t, "back"), ["F2", "N-BK7"]);
+    let gs = [GlassApply {
+        surface: 2,
+        per: vec![one("N-LAK9"), one("N-SK16")],
+    }];
+    let states = ["fwd", "back"].map(String::from);
+    for shown in [None, Some("back")] {
+        let face = |_| Some(("K".to_string(), 0, 3));
+        let w = glass_writes(&t, &gs, &states, shown, true, &face).unwrap();
+        let p = lensbench_project::doc_ops::apply(&t, &w.ops).unwrap();
+        assert_eq!(glass(&p, "fwd"), ["N-LAK9", "F2"], "{shown:?}");
+        assert_eq!(glass(&p, "back"), ["N-SK16", "N-BK7"], "{shown:?}");
+    }
 }

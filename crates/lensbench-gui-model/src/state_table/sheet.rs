@@ -275,7 +275,7 @@ impl McSheet<'_> {
             .map(|(l, it)| {
                 let op = it
                     .as_ref()
-                    .and_then(|it| it.zmx_op(self.src.surf_no))
+                    .and_then(|it| it.zmx_op((self.src.row_now)(it).surf))
                     .unwrap_or_default();
                 (l, op, it)
             })
@@ -845,9 +845,9 @@ impl CellMenu<'_> {
 
 impl Item {
     /// OpticStudio のマルチコンフィグの演算子と番号（`WAVE 1`・`THIC 5`・`PRAM 7 2`）。.zmx に書き出すときの演算子
-    /// （lensbench-formats の zmx_write の config_op）と同じ。面の番号は系の通しの面番号。対応の無い行・面番号の
-    /// 分からない行は None
-    pub fn zmx_op(&self, surf_no: SurfNo) -> Option<String> {
+    /// （lensbench-formats の zmx_write の config_op）と同じ。surf は行の値がある面の、系の通しの面番号
+    /// （[`super::RowNow`]）。対応の無い行・面番号の分からない行は None
+    pub fn zmx_op(&self, surf: Option<usize>) -> Option<String> {
         let n1 = |i: usize| i + 1;
         Some(match self {
             Item::Sys(q) => match *q {
@@ -871,7 +871,7 @@ impl Item {
                     Some(k) => (true, k),
                     None => (false, f.field.as_str()),
                 };
-                let j = surf_no(&f.id, f.surf, cb)?;
+                let j = surf?;
                 match (cb, field, f.idx) {
                     (true, "cb", Some(k)) if k < PLACE.len() => format!("PRAM {j} {}", k + 1),
                     (true, "ignore", _) | (false, "ignore", _) => format!("IGNR {j}"),
@@ -890,12 +890,7 @@ impl Item {
                 }
             }
             // 要素の後の空気は要素の最後の面の厚さ
-            Item::Air(l) => {
-                let last = (0..999)
-                    .take_while(|&i| surf_no(l, i, false).is_some())
-                    .last()?;
-                format!("THIC {}", surf_no(l, last, false)?)
-            }
+            Item::Air(_) => format!("THIC {}", surf?),
             _ => return None,
         })
     }

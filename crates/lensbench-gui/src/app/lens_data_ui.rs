@@ -449,7 +449,7 @@ impl Core {
         let done = (self.row_to_air(&m, j, writes)).and_then(|w| self.apply_writes(&t, &m, w));
         // 当てても文書が変わらない値（文書が持てない値）は、文書の値として出さない
         if done.is_ok() && *self.d.doc.truth_ref() != t {
-            self.d.typed(j, &m.ids, typed);
+            self.d.typed(j, (&m.ids, &m.counts()), typed);
         }
         if let Err(e) = done {
             self.fail(e);

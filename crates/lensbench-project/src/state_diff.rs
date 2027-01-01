@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::motions::{APERTURE_MAX, FACE_FIELDS};
 use crate::open::{OpenSpec, Source};
-use crate::state_picks::{face_value, value_of};
+use crate::state_picks::{face_value, shown_face, value_of};
 use crate::value_at::{FaceAt, ItemAt, SystemAt, ValueAt};
 use crate::Project;
 
@@ -146,6 +146,9 @@ impl Source {
         let mut docs = (names.iter())
             .map(|n| p.with_state(n))
             .collect::<lensbench_core::Result<Vec<_>>>()?;
+        for d in &mut docs {
+            self.settle(o, d)?;
+        }
         docs.push(p.clone());
 
         // 状態が書く行だけが違いうる
@@ -155,7 +158,7 @@ impl Source {
         fn top(x: &str) -> &str {
             x.split('/').next().unwrap_or(x)
         }
-        for s in &states {
+        for (n, s) in states.iter().enumerate() {
             system.extend(s.system.keys().map(String::as_str));
             for (id, set) in &s.set {
                 items.extend(set.keys().map(|k| (id.as_str(), k.as_str())));
@@ -169,7 +172,12 @@ impl Source {
                         items.insert((&x.block, top(&x.item)));
                     }
                     ValueAt::Face(x) => {
-                        faces.insert((x.block.clone(), x.surface, x.field.clone()));
+                        // 欄は、状態の系で光が当たる順の番号で比べる
+                        let surface = match crate::turn_edits::turned_by(p, s, &x.block) {
+                            true => shown_face(&self.expand_doc(o, &docs[n])?, x),
+                            false => Some(x.surface),
+                        };
+                        faces.extend(surface.map(|i| (x.block.clone(), i, x.field.clone())));
                     }
                 }
             }
