@@ -395,8 +395,3 @@ fn snap(d: &SysDoc, state: Option<&str>) -> SysSnap {
         .and_then(|n| d.state_snap(n))
         .unwrap_or_else(|| d.snap())
 }
-
-/// 基本（None）か状態の系の値（[`SysSnap`] の JSON）。状態が変えていない値は基本の値
-pub fn sys_values(p: &Project, state: Option<&str>) -> Value {
-    serde_json::to_value(snap(&sys_doc(p), state)).unwrap_or_default()
-}

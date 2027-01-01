@@ -1,4 +1,4 @@
-//! 画面のソースが計算のクレートから使う物を拾って、表と比べる道具（[`super`] と、Native Shell の画面の同じ検査が使う）
+//! 画面のソースが計算のクレートから使う物を拾って、表と比べる道具（[`super`] が使う）
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

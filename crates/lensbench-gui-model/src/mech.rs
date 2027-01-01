@@ -11,48 +11,8 @@ use crate::catalog::category_label;
 pub mod dims;
 pub mod place;
 
-/// 品の説明の行（種類と寸法、品の説明、穴・保持）
-pub fn item_lines(m: &MechPlacement) -> Vec<String> {
-    let mut v = Vec::new();
-    match m.lookup() {
-        Ok(it) => {
-            v.push(info(&it));
-            if !it.description.is_empty() {
-                v.push(it.description.clone());
-            }
-            if let Some(m) = it.mech() {
-                let bores: Vec<String> = m
-                    .bores
-                    .iter()
-                    .map(|b| {
-                        trf(
-                            "Ø{} mm (z {}–{} mm)",
-                            &[&fmt_num(b.diameter), &fmt_num(b.z0), &fmt_num(b.z1)],
-                        )
-                    })
-                    .collect();
-                if !bores.is_empty() {
-                    v.push(trf("Bores {}", &[&bores.join(", ")]));
-                }
-                if let Some(h) = &m.holds {
-                    v.push(trf(
-                        if h.seat_back {
-                            "Holding diameter {} mm, seat at z {} mm (the back of the element)"
-                        } else {
-                            "Holding diameter {} mm, seat at z {} mm"
-                        },
-                        &[&fmt_num(h.diameter), &fmt_num(h.seat_z)],
-                    ));
-                }
-            }
-        }
-        Err(e) => v.push(format!("⚠ {e}")),
-    }
-    v
-}
-
 /// 図の上の札の行: 名前と品番、種類、置いた所、注意（切る光線があること・収まり。v は mech-check の結果）。
-/// 図を隠さないように短くし、寸法・視野ごとの割合は部品の設定（[`item_lines`]・[`check_lines`]）に出す
+/// 図を隠さないように短くし、寸法・視野ごとの割合は部品の設定（[`check_lines`]）に出す
 pub fn card(m: &MechPlacement, v: &Value) -> Vec<String> {
     let kind = m
         .lookup()

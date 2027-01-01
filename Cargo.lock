@@ -3143,7 +3143,6 @@ version = "0.34.0-dev"
 dependencies = [
  "lensbench-analysis",
  "lensbench-core",
- "naga 31.0.1",
  "serde_json",
 ]
 

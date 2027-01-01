@@ -43,11 +43,6 @@ impl Places {
         d.join(name_only(name))
     }
 
-    /// ユーザーカタログを置くフォルダ
-    pub fn user_catalogs(&self) -> PathBuf {
-        self.root.join(USER).join("catalogs")
-    }
-
     /// ページを閉じても残すファイルか（読み込んだファイルと、利用者の物）
     pub fn keeps(&self, p: &Path) -> bool {
         KEPT.iter().any(|d| p.starts_with(self.root.join(d)))
@@ -95,15 +90,6 @@ impl Places {
             }
         }
     }
-
-    /// 開いている文書 `now` を `name` で保存するときに、ブラウザに残す写しの場所（読み込んだファイルなら同じフォルダ。
-    /// 参照する隣のファイルが、そのまま見つかる）
-    pub fn saved_as(&self, now: Option<&Path>, name: &str) -> PathBuf {
-        let up = self.root.join(UPLOADS);
-        let dir = now.filter(|p| p.starts_with(&up)).and_then(Path::parent);
-        let dir = dir.map_or_else(|| self.fresh(), Path::to_owned);
-        dir.join(name_only(name))
-    }
 }
 
 /// 名前のファイル名の部分（パスの区切りを取る）
@@ -150,25 +136,20 @@ mod tests {
     }
 
     #[test]
-    fn a_loaded_file_is_saved_beside_what_it_refers_to() {
+    fn loaded_files_are_kept_and_downloads_are_not() {
         let root = std::env::temp_dir().join(format!("lb-places-{}", std::process::id()));
         let p = Places::new(&root);
-        let up = p.fresh().join("a.zmx");
-        assert_eq!(
-            p.saved_as(Some(&up), "x\\a.json"),
-            up.with_file_name("a.json")
-        );
-        // 見本と新しい文書は、新しいフォルダに
-        let sample = root.join("samples/t/a.json");
-        for now in [None, Some(&*sample)] {
-            let to = p.saved_as(now, "a.json");
-            assert!(p.keeps(&to) && to.parent() != up.parent(), "{to:?}");
-            vfs::write(&to, "{}").unwrap();
+        // 読み込むたびに別のフォルダ
+        let to = [(); 2].map(|_| p.fresh().join("a.json"));
+        assert_ne!(to[0], to[1]);
+        for to in &to {
+            assert!(p.keeps(to), "{to:?}");
+            vfs::write(to, "{}").unwrap();
         }
         let sent = p.download("a.json");
         vfs::write(&sent, "{}").unwrap();
         assert!(!p.keeps(&sent));
-        assert!(p.keeps(&p.user_catalogs().join("c.json")));
+        assert!(p.keeps(&root.join(USER).join("catalogs/c.json")));
         assert_eq!(p.usage(), (2, 4));
         p.clear();
         assert_eq!(p.usage(), (0, 0));

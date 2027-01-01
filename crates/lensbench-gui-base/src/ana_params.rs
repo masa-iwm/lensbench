@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use lensbench_core::text::fmt_sig;
 use serde_json::{json, Map, Value};
 
-use crate::argform::{nest, to_map, value_text, ArgSpec};
+use crate::argform::{nest, to_map, ArgSpec};
 use crate::i18n::{tr, trf};
 
 /// 解析 1 つの設定
@@ -160,12 +160,6 @@ pub fn unused(cmd: &str, name: &str, now: impl Fn(&str) -> Option<String>) -> bo
     cmd == "iris-table"
         && matches!(name, "freq" | "nyquist" | "n" | "axes" | "pixel_mtf")
         && now("quantity").is_some_and(|q| !q.is_empty() && q != "mtf")
-}
-
-/// 計算に渡す引数 m から、使わないものを除く（[`unused`]）
-pub fn drop_unused(cmd: &str, m: &mut Map<String, Value>) {
-    let now = m.clone();
-    m.retain(|k, _| !unused(cmd, k, |n| now.get(n).map(value_text)));
 }
 
 /// 欄に並べる引数の番号（`specs` の中の）。視野・波長を別に選ぶ解析（`sel`）はそれを、図のときは図のために足す引数を、

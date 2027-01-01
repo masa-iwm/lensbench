@@ -408,7 +408,6 @@ Overlay	重ねる状態
 Config	コンフィグ
 State	状態
 BS path	BS の経路
-This system has nothing to overlay	このシステムには重ねる物がありません
 Also overlays the ones you add later	後から足した物も重ねます
 Offset by	ずらす
 Factor applied to the OPD (2 for double pass)	OPD にかける数（ダブルパスは 2）
@@ -1423,7 +1422,6 @@ the figure error itself is in the imported file, not in this document	面の誤�
 This figure error is given by a scale, not by a size	この面の誤差は大きさでなく倍率で決めています
 A negative scale can't be written as a size	負の倍率は大きさで表せません
 This error also has terms added by a tolerance (irregularity). Edit them in All fields (JSON)	この誤差には、公差（不規則性）が足した項もあります。変えるときは「全項目（JSON）」を使ってください。
-The surface has changed. Load the data again	選んでいる間に面が変わりました。もう一度データを読み込んでください
 This surface has no such figure error value (add the error in the properties of the surface)	この面にその誤差の値はありません（面のプロパティで面の誤差を足してください）
 figure error added Z{}	面の誤差にそのまま足す Z{}
 figure error Z{}	面の誤差の Z{}
@@ -2217,10 +2215,6 @@ Seated on {}, z {} mm	{} の座に合わせる、z {} mm
 At the first surface, z {} mm	最初の面、z {} mm
 At {} surface {}, z {} mm	{} の面 {}、z {} mm
 , reversed	、反転
-Ø{} mm (z {}–{} mm)	φ{} mm（z {}–{} mm）
-Bores {}	穴 {}
-Holding diameter {} mm, seat at z {} mm	保持径 {} mm、座は z {} mm
-Holding diameter {} mm, seat at z {} mm (the back of the element)	保持径 {} mm、座は z {} mm（要素の後ろの面）
 Change item…	品を変える…
 No mechanical part {}	機構部品 {} がありません
 No other part of the same kind in the catalogs	カタログに同じ種類のほかの品がありません
@@ -4065,7 +4059,6 @@ This analysis keeps its own conditions. Click to follow the conditions bar again
 focus	焦点
 afocal	アフォーカル
 Distance from the surface	面からの距離
-This analysis keeps its own field and wavelength. Click to follow the conditions bar again	この解析は自分の視野と波長を使います。クリックすると、また条件の帯に従います
 The gap after it is in a group that is OFF, so it is not in the system	後ろの間隔は OFF の群の中にあるので、システムに入っていません
 A stop here would leave the light path {} without a stop. Put it where every light path passes, such as before the beam splitter	ここに絞りを置くと、光路 {} の絞りがなくなります。ビームスプリッターの前など、全部の光路が通る所に置いてください
 None of the variables can be changed in the open state ({}), so nothing was applied. Open a state where their elements are part of the system and optimize again, or choose other variables	開いている状態（{}）では、どの変数も変えられないので、何も適用しませんでした。変数の要素がシステムに入っている状態を開いて最適化し直すか、ほかの変数を選んでください

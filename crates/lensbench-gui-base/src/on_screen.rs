@@ -78,11 +78,6 @@ fn into(at: f32, len: f32, lo: f32, hi: f32) -> f32 {
     at.min(hi - len).max(lo)
 }
 
-/// 左上 at・大きさ size の窓を、大きさのまま作業領域 work の中へ動かした左上
-pub fn move_in(at: [f32; 2], size: [f32; 2], work: Rect) -> [f32; 2] {
-    [0, 1].map(|k| into(at[k], size[k], work[k], work[k + 2]))
-}
-
 /// 窓 p を作業領域に収めた枠。by_hand なら左上を動かさない
 fn fit(p: &Place, by_hand: bool) -> Rect {
     // 見えない縁は、画面の外に出ていてよい
@@ -401,9 +396,6 @@ mod tests {
                 .unwrap()
         };
         let r = [1870.0, 288.0, 2592.0, 880.0];
-        let put = |w: Rect| move_in([r[0], r[1]], size(r), w);
-        assert_eq!(put(screens[0]), [1198.0, 288.0]);
-        assert_eq!(put(screens[1]), [1920.0, 288.0]);
         let look = |k: &mut Keeper, outer: Rect, t: f64, held: bool| {
             let work = on(k.anchor(outer));
             let p = Place {

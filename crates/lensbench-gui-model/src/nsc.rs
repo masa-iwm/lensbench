@@ -10,8 +10,6 @@ use lensbench_gui_base::i18n::{tr, trf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::run_out::Cell;
-
 /// 数の並び（数でない物は NaN）
 fn f64s(v: &Value) -> Vec<f64> {
     let all = v.as_array().into_iter().flatten();
@@ -307,21 +305,7 @@ fn path_rows(rows: &[Value], on: bool) -> (Vec<&'static str>, Vec<Vec<String>>) 
     (head, rows.iter().map(line).collect())
 }
 
-/// 経路の表（`on` なら検出器の列も）
-pub fn path_table(rows: &[Value], on: bool) -> crate::run_out::Grid {
-    let (head, rows) = path_rows(rows, on);
-    crate::run_out::Grid {
-        id: "paths",
-        wide: true,
-        head: head.into_iter().map(|t| tr(t).to_owned()).collect(),
-        rows: (rows.into_iter())
-            .map(|r| r.into_iter().map(Cell::Num).collect())
-            .collect(),
-        ..Default::default()
-    }
-}
-
-/// [`path_table`] を、カードの図の中の表に
+/// 経路の表（`on` なら検出器の列も）。カードの図の中に出す
 pub(crate) fn path_panel(rows: &[Value], on: bool) -> Panel {
     let (head, rows) = path_rows(rows, on);
     let line = |r: Vec<String>| {
