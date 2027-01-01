@@ -1015,6 +1015,12 @@ fn report_writes_xlsx() {
     let f = dir.join("s.xlsx");
     let v = sv.call("report", json!({ "file": f.display().to_string() }));
     assert_eq!(v["parts"], 3, "{v}");
+    // 状態を別に読む解析も
+    let v = sv.call(
+        "report",
+        json!({ "file": dir.join("c.html"), "analyses": ["state-compare"] }),
+    );
+    assert!(!v["notes"].to_string().contains("system file"), "{v}");
     let mut z = zip::ZipArchive::new(std::fs::File::open(&f).unwrap()).unwrap();
     let mut wb = String::new();
     z.by_name("xl/workbook.xml")

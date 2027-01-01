@@ -79,24 +79,7 @@ impl TypeRequest {
 
     /// 返事 v の操作を当てた後の知らせ
     pub fn done(&self, v: &Value) -> TypeNote {
-        let list = |k: &str| {
-            let l = v[k].as_array().into_iter().flatten();
-            l.filter_map(Value::as_f64).collect::<Vec<_>>()
-        };
-        let (from, to) = (list("from"), list("to"));
-        let said = match self.to {
-            To::Fields(a, b) => {
-                let points = |l: &[f64]| l.as_chunks::<2>().0.to_vec();
-                told(&points(&from), &points(&to), (a, b))
-            }
-            To::Aperture(a, b) => match (&from[..], &to[..]) {
-                (&[x], &[y]) => Some(trf(
-                    "The aperture was converted so that the light stays the same ({} → {})",
-                    &[&size(a, x), &size(b, y)],
-                )),
-                _ => None,
-            },
-        };
+        let said = converted(self.to, v);
         let left = v["left"].as_array().into_iter().flatten();
         TypeNote {
             to: self.to,
@@ -134,6 +117,49 @@ impl TypeRequest {
     }
 }
 
+/// 返事 v の前後の値（`from`・`to`）を言う文
+fn converted(kinds: To, v: &Value) -> Option<String> {
+    let list = |k: &str| {
+        let l = v[k].as_array().into_iter().flatten();
+        l.filter_map(Value::as_f64).collect::<Vec<_>>()
+    };
+    let (from, to) = (list("from"), list("to"));
+    match kinds {
+        To::Fields(a, b) => {
+            let points = |l: &[f64]| l.as_chunks::<2>().0.to_vec();
+            told(&points(&from), &points(&to), (a, b))
+        }
+        To::Aperture(a, b) => match (&from[..], &to[..]) {
+            (&[x], &[y]) => Some(trf(
+                "The aperture was converted so that the light stays the same ({} → {})",
+                &[&size(a, x), &size(b, y)],
+            )),
+            _ => None,
+        },
+    }
+}
+
+/// まとめた頼みの中の変更 q（`{state, fields | aperture}`）への答え r を言う文。もうその種類だったなら None
+pub(crate) fn type_told(q: &Value, r: &Value) -> Option<String> {
+    fn kind<T: serde::de::DeserializeOwned>(v: &Value) -> Option<T> {
+        serde_json::from_value(v.clone()).ok()
+    }
+    let kinds = match q.get("fields") {
+        Some(k) => To::Fields(kind(&r["was"])?, kind(k)?),
+        None => To::Aperture(kind(&r["was"])?, kind(&q["aperture"])?),
+    };
+    converted(kinds, r)
+}
+
+/// 換算できずに動きの表に残った量 left の注意
+pub(crate) fn left_text(left: &BTreeSet<String>) -> String {
+    let names: Vec<&str> = left.iter().map(String::as_str).collect();
+    trf(
+        "The tables of the motions still hold values of the previous type, which no longer give the same light: {}",
+        &[&names.join(", ")],
+    )
+}
+
 impl TypeNote {
     /// 今の欄 f に出す行。種類をさらに変えたら（元に戻すも）出さない
     fn now(&self, f: &SysForm) -> bool {
@@ -166,11 +192,7 @@ impl TypeNote {
         if left.is_empty() || !self.now(f) {
             return None;
         }
-        let names: Vec<&str> = left.iter().map(String::as_str).collect();
-        let text = trf(
-            "The tables of the motions still hold values of the previous type, which no longer give the same light: {}",
-            &[&names.join(", ")],
-        );
+        let text = left_text(&left);
         Some((left, text))
     }
 }

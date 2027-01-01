@@ -287,10 +287,33 @@ impl Core {
     }
 
     /// 状態の表の編集を文書の操作と見え方にして当てる（表の読み口 [`lensbench_gui_model::state_table::McDoc`] で行を引く）。
-    /// 操作にできない編集は断る。どれも当たったか（当たらなければ理由を出してある）
+    /// 操作にできない編集は断る。どれも当たったか（当たらなければ理由を出してある）。視野・開口の種類を替える編集は、値の換算を
+    /// serve に頼み、返ってから当てる（[`Core::take_type`]）
     pub(super) fn apply_mc_edits(&mut self) -> bool {
+        let edits = std::mem::take(&mut self.d.p.states.pending);
+        if edits.is_empty() {
+            return true;
+        }
+        let types = lensbench_gui_model::state_table::TypeEdits::of(self.d.doc.truth_ref(), &edits);
+        let Some(q) = types else {
+            return self.run_mc_edits(edits);
+        };
+        let k = &mut self.d.p.sys_tables.kinds;
+        // 待っている間の次の変更は取らない
+        if !k.req.busy {
+            k.ask_table(q, edits);
+        }
+        self.info(tr(lensbench_gui_model::sys_fields::CONVERTING));
+        true
+    }
+
+    /// 状態の表の編集を順に当てる（種類の変更も、値を換算せずに）
+    pub(super) fn run_mc_edits(
+        &mut self,
+        edits: Vec<lensbench_gui_model::state_table::McEdit>,
+    ) -> bool {
         let mut ok = true;
-        let mut edits = std::mem::take(&mut self.d.p.states.pending).into_iter();
+        let mut edits = edits.into_iter();
         while let Some(mut e) = edits.next() {
             // 材料は文書に入れる名前に（レンズデータの表と同じ）
             let glasses = self.doc_glasses();

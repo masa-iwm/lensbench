@@ -71,14 +71,7 @@ pub(crate) fn settle(p: &Project, q: &Project, ids: &[String]) -> Result<Project
 pub(crate) fn halve(p: &Project, ops: Vec<DocOp>, id: &str) -> Result<Vec<DocOp>, String> {
     let q = doc_ops::apply(p, &ops)?;
     let mut held = Held::read(p);
-    let at = |r: &Rows| r.items.iter().position(|it| it.block.id() == id);
-    let found = (keys(&q).into_iter()).find_map(|k| {
-        let rows = rows_at(&q, &k)?;
-        let i = at(&rows)?;
-        Some((k, rows, i))
-    });
-    let lost = || tr("The spacings around the element cannot be kept").to_string();
-    let (key, rows, i) = found.ok_or_else(lost)?;
+    let (key, rows, i) = find_row(&q, id)?;
     // 分ける前の間隔: 前の要素の後ろか、口の先の頭
     let old = Line::read(p, key.clone(), &BTreeSet::new(), &held);
     let gap = match i.checked_sub(1) {
@@ -97,6 +90,119 @@ pub(crate) fn halve(p: &Project, ops: Vec<DocOp>, id: &str) -> Result<Vec<DocOp>
     let mut ops = ops;
     ops.extend(doc_ops::diff(&q, &r)?);
     Ok(ops)
+}
+
+/// 並びの最後に足した要素 id の前の間隔を、基本と全部の状態で t にする操作。今までの最後の間隔の状態ごとの違い（動きの
+/// 表の値も）は、id の後ろの間隔へ移す: 見ている状態 state の後ろの間隔は今のまま、ほかの状態は前の間隔の差だけ違う
+/// （違いを消さないので、群だけが動いて像面が止まっている系は、どの状態でも像面が止まったまま）
+pub(crate) fn end_gap(
+    p: &Project,
+    state: Option<&str>,
+    id: &str,
+    t: f64,
+) -> Result<Vec<DocOp>, String> {
+    let mut held = Held::read(p);
+    let (key, rows, i) = find_row(p, id)?;
+    let line = Line::read(p, key.clone(), &BTreeSet::new(), &held).ok_or_else(lost)?;
+    let (before, prev_airs) = match i.checked_sub(1) {
+        Some(j) => (line.items[j].gap.clone(), rows.items[j].airs.as_slice()),
+        None => (line.front.clone(), lead_airs(&rows)),
+    };
+    let before = before.ok_or_else(lost)?;
+    let after = line.items[i].gap.as_ref().ok_or_else(lost)?;
+    let prev: Vec<(String, f64)> = (prev_airs.iter())
+        .filter_map(|b| match b {
+            Block::Air { id, t, .. } if !id.is_empty() => Some((id.clone(), *t)),
+            _ => None,
+        })
+        .collect();
+    let now = state_row(p, state);
+    let d = after[now] - before[now];
+    let moved: Vals = before.iter().map(|x| x + d).collect();
+    let mut w = Writer::new(p, &key, rows, &mut held);
+    w.set(i.checked_sub(1), &vec![t; before.len()])?;
+    w.set(Some(i), &moved)?;
+    let tabled = (p.motions.iter()).any(|m| prev.iter().any(|a| has_motion(m, &a.0)));
+    let to = match tabled {
+        true => Some(w.name_air(i)?),
+        false => None,
+    };
+    let mut r = w.done(&key)?;
+    held.write(&mut r)?;
+    if let Some(to) = to {
+        for m in &mut r.motions {
+            for (a, now) in &prev {
+                // 続く空気がほかにもあれば、その分も足した長さ
+                let d = d + before[0] - now;
+                let (a, to) = (format!("{a}.t"), format!("{to}.t"));
+                if let Some(mut v) = m.values.remove(&a) {
+                    v.iter_mut().flatten().for_each(|x| *x = clean(*x + d));
+                    m.values.insert(to.clone(), v);
+                }
+                if let Some(v) = m.add.remove(&a) {
+                    m.add.insert(to, v);
+                }
+            }
+        }
+    }
+    doc_ops::diff(p, &r)
+}
+
+/// 要素 id の後ろの間隔を、基本と全部の状態（動きの表の値も）で d だけ延ばす操作
+pub(crate) fn lengthen(p: &Project, id: &str, d: f64) -> Result<Vec<DocOp>, String> {
+    let mut held = Held::read(p);
+    let (key, rows, i) = find_row(p, id)?;
+    let line = Line::read(p, key.clone(), &BTreeSet::new(), &held).ok_or_else(lost)?;
+    let gap = line.items[i].gap.as_ref().ok_or_else(lost)?;
+    let airs: Vec<String> = (rows.items[i].airs.iter())
+        .map(|b| format!("{}.t", b.id()))
+        .collect();
+    let mut w = Writer::new(p, &key, rows, &mut held);
+    w.set(Some(i), &gap.iter().map(|x| x + d).collect())?;
+    let mut r = w.done(&key)?;
+    held.write(&mut r)?;
+    for m in &mut r.motions {
+        if let Some(v) = airs.first().and_then(|a| m.values.get_mut(a)) {
+            v.iter_mut().flatten().for_each(|x| *x = clean(*x + d));
+        }
+    }
+    doc_ops::diff(p, &r)
+}
+
+/// 要素 id の後ろの間隔が、状態で違うか
+pub(crate) fn differs(p: &Project, id: &str) -> bool {
+    let gap = find_row(p, id).ok().and_then(|(key, _, i)| {
+        let l = Line::read(p, key, &BTreeSet::new(), &Held::read(p))?;
+        l.items.into_iter().nth(i)?.gap
+    });
+    gap.is_some_and(|g| g.iter().any(|x| clean(*x) != clean(g[0])))
+}
+
+/// 動き m の表に、空気 air の厚さがあるか
+fn has_motion(m: &lensbench_project::motions::Motion, air: &str) -> bool {
+    let key = format!("{air}.t");
+    m.values.contains_key(&key) || m.add.contains_key(&key)
+}
+
+/// 間隔の値（[`Vals`]）の中の、状態 state（None は基本）の番号
+fn state_row(p: &Project, state: Option<&str>) -> usize {
+    state
+        .and_then(|n| p.states.iter().position(|s| s.name == n))
+        .map_or(0, |i| i + 1)
+}
+
+fn lost() -> String {
+    tr("The spacings around the element cannot be kept").to_string()
+}
+
+/// 要素 id のある並びの鍵・行・並びの中の番号
+fn find_row(p: &Project, id: &str) -> Result<(String, Rows, usize), String> {
+    let found = (keys(p).into_iter()).find_map(|k| {
+        let rows = rows_at(p, &k)?;
+        let i = rows.items.iter().position(|it| it.block.id() == id)?;
+        Some((k, rows, i))
+    });
+    found.ok_or_else(lost)
 }
 
 /// 状態のピックアップで決まる値（文書の状態の順に、行と今の値）。間隔を決め直すときは、文書の代わりにここを読み書きし、
@@ -514,11 +620,7 @@ impl<'a> Writer<'a> {
         let need = v[1..].iter().any(|x| *x != v[0]);
         if id.is_empty() && need {
             // 状態の値を持てるよう、画面と同じ名前を付ける
-            if owner.is_empty() {
-                return Err(tr("This value cannot be changed here").into());
-            }
-            let j = serde_json::to_value(&self.q).map_err(|e| e.to_string())?;
-            *id = lensbench_project::air_name(&lensbench_project::refs::ids(&j), &owner);
+            *id = new_air_name(&self.q, &owner)?;
         }
         for (n, (s, x)) in self.q.states.iter_mut().zip(&v[1..]).enumerate() {
             if self.held.set(n, &air_at(id), *x) {
@@ -532,6 +634,22 @@ impl<'a> Writer<'a> {
             }
         }
         Ok(())
+    }
+
+    /// 行 i の後ろの空気の名前（無ければ付ける）
+    fn name_air(&mut self, i: usize) -> Result<String, String> {
+        let it = &mut self.rows.items[i];
+        let owner = it.block.id().to_string();
+        if it.airs.is_empty() {
+            it.airs.push(crate::elem::Air::new(0.0).block());
+        }
+        let Block::Air { id, .. } = &mut it.airs[0] else {
+            return Err(tr("This value cannot be changed here").into());
+        };
+        if id.is_empty() {
+            *id = new_air_name(&self.q, &owner)?;
+        }
+        Ok(id.clone())
     }
 
     /// 有限の物体までの距離を v にする
@@ -560,6 +678,18 @@ impl<'a> Writer<'a> {
             }
         }
     }
+}
+
+/// 要素 owner の後ろの空気に付ける、文書 q に無い名前
+fn new_air_name(q: &Project, owner: &str) -> Result<String, String> {
+    if owner.is_empty() {
+        return Err(tr("This value cannot be changed here").into());
+    }
+    let j = serde_json::to_value(q).map_err(|e| e.to_string())?;
+    Ok(lensbench_project::air_name(
+        &lensbench_project::refs::ids(&j),
+        owner,
+    ))
 }
 
 /// 動かした後の並び（文書 q の行 rows、動かす前は old）の間隔を決め直した文書

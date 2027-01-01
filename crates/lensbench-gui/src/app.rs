@@ -1026,24 +1026,40 @@ impl Core {
             // 焦点を頼んだ後に文書が変わった: 組み直した系で頼み直す
             Some(_) if !self.d.is_built() => self.d.doc.refocus = Some(how),
             Some(p) if p.allows(how) => {
-                let was = self.d.doc.gap_was.take();
-                let was = match how {
-                    Refocus::Added => was,
-                    _ => image_gap(&self.d.sys.ld_rows),
+                let added = self.d.doc.gap_was.take();
+                let was = image_gap(&self.d.sys.ld_rows);
+                let done = match how {
+                    Refocus::Added => self.image_after_added(&p),
+                    _ => self.set_image_gap(p.gap),
                 };
-                if let Err(e) = self.set_image_gap(p.gap) {
+                if let Err(e) = done {
                     return self.fail(e);
                 }
                 // 組み直しが終わった知らせに消されないように、その後にも出す
-                let note = how.moved(was, p.gap);
+                let note = match how {
+                    Refocus::Added => Refocus::added(added, Some(p.gap)),
+                    _ => how.moved(was, p.gap),
+                };
                 self.d.load_note = Some(note.clone());
                 self.info(note);
             }
             None if how.asked() => self.fail(how.none()),
             _ => {
                 let was = self.d.doc.gap_was.take();
-                self.info(Refocus::not_moved(was));
+                self.info(Refocus::added(was, None));
             }
+        }
+    }
+
+    /// 並びの最後に足した要素の後の間隔を、近軸の焦点 to まで、基本と全部の状態で延ばす
+    fn image_after_added(&mut self, to: &FocusPoint) -> Result<(), String> {
+        let truth = self.d.doc.truth();
+        let on = self.d.doc.gui_view().on_path(&truth);
+        let v = self.d.doc.view();
+        match lensbench_gui_model::refocus::added_ops(&on, &v, &self.d.sys.ld_rows, to) {
+            Some(ops) => self.apply_doc_ops(&ops?),
+            // 往路を戻る鏡が最後
+            None => self.set_image_gap(to.gap),
         }
     }
 

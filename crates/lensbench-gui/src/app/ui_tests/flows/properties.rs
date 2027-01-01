@@ -341,3 +341,53 @@ fn flow_number_fields_keep_every_digit() {
         assert!(ops.is_empty(), "{key:?} × {n} changed the value: {ops:?}");
     }
 }
+
+/// 状態の表のセルで視野の種類を替えると、値も同じ光になるように換算する（状態ごとの焦点距離で。元に戻すは 1 段）。一緒に貼った
+/// 値は、換算した値でなく貼った値になる
+#[test]
+fn flow_the_type_cells_of_the_states_convert_the_values() {
+    use lensbench_gui_model::state_table::{Item, McEdit, SysQ, Val};
+    let p17 = "examples/projects/P17_zoom_three_groups.json";
+    let mut d = Drive::new("types in the table of states", open(p17));
+    let set =
+        |it: SysQ, st: Option<&str>, v: Val| McEdit::Set(Item::Sys(it), st.map(Into::into), v);
+    let kind = |st: Option<&str>, i: usize| set(SysQ::FieldType, st, Val::Choice(i, &[]));
+    let put = |d: &mut Drive, e: Vec<McEdit>| {
+        let c = &mut d.h.state_mut().c;
+        c.d.p.states.pending.extend(e);
+        assert!(c.apply_mc_edits());
+        d.settle();
+    };
+    let fields = |d: &Drive, st: &str| {
+        let p = d.app().c.d.doc.truth_ref().with_state(st).unwrap();
+        let most = p.fields.points.iter().map(|p| p[1]).fold(0.0, f64::max);
+        (serde_json::json!(p.fields.kind), most)
+    };
+    let was = fields(&d, "tele");
+    assert_eq!(was.0, "angle");
+    let steps = d.app().c.undo_list(true).len();
+    // 2 つの状態を角度から実像高に
+    put(&mut d, vec![kind(Some("wide"), 3), kind(Some("tele"), 3)]);
+    let (w, t) = (fields(&d, "wide"), fields(&d, "tele"));
+    assert_eq!((&w.0, &t.0), (&"real_image_height".into(), &t.0));
+    assert_eq!(fields(&d, "mid"), was);
+    assert!((w.1 - was.1).abs() > 0.1 && t.1 > 1.2 * w.1, "{w:?} {t:?}");
+    assert_eq!(d.app().c.undo_list(true).len(), steps + 1);
+    d.press("Undo");
+    d.settle();
+    assert_eq!(
+        (fields(&d, "wide"), fields(&d, "tele")),
+        (was.clone(), was.clone())
+    );
+    // 基本の種類は、同じ種類を使う全部の状態で換算する。一緒に貼った値はそのまま
+    let y = set(SysQ::FieldY(1), Some("mid"), Val::Num(0.25));
+    put(&mut d, vec![kind(None, 3), y]);
+    let (a, b) = (fields(&d, "wide"), fields(&d, "tele"));
+    assert!(
+        (a.1 - w.1).abs() < 1e-6 && (b.1 - t.1).abs() < 1e-6,
+        "{a:?} {b:?}"
+    );
+    let mid = d.app().c.d.doc.truth_ref().with_state("mid").unwrap();
+    assert_eq!(mid.fields.points[1][1], 0.25);
+    assert_eq!(d.app().c.undo_list(true).len(), steps + 1);
+}

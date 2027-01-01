@@ -73,6 +73,9 @@ pub enum FigEdit {
         split: bool,
         lock: bool,
     },
+    /// 並びの最後に足した要素（最後の行）の前の間隔を [`END_GAP`] に。基本と全部の状態で変え、状態ごとの違いは最後の行の後の
+    /// 間隔へ移す
+    EndGap,
     /// 前の絞り（先頭の id の無い絞り）を、後の空気ごと先頭の要素にする
     MakeStop,
 }
@@ -118,12 +121,6 @@ pub fn add_edits(
     };
     let last = at >= n && n > 0;
     let mut edits = Vec::new();
-    if last && v.air(n - 1).is_some() {
-        edits.push(FigEdit::Gap {
-            k: Some(n - 1),
-            t: END_GAP,
-        });
-    }
     edits.push(FigEdit::Insert {
         at,
         pick: Box::new(pick),
@@ -131,6 +128,9 @@ pub fn add_edits(
         split: !last,
         lock,
     });
+    if last && v.air(n - 1).is_some() {
+        edits.push(FigEdit::EndGap);
+    }
     (edits, last || n == 0)
 }
 
@@ -164,6 +164,23 @@ pub fn duplicate_edits(
     }
     let place = crate::selection::Place::After(k);
     Some(add_edits(v, place, pick, air, v.locked(k)))
+}
+
+/// 並び v（文書 p の今の経路）の最後の要素の後の間隔を、基本と全部の状態で d だけ延ばす操作（足した要素に像面を合わせる）。
+/// 後ろに間隔の無い要素が最後なら None
+pub fn lengthen_last(
+    p: &Project,
+    v: &crate::doc_view::DocView,
+    d: f64,
+) -> Option<Result<Vec<DocOp>, String>> {
+    let k = v.len().checked_sub(1)?;
+    v.air(k)?;
+    Some(crate::gap_keep::lengthen(p, &v.rows[k].id, d))
+}
+
+/// 並び v（文書 p の今の経路）の最後の要素の後の間隔が、状態で違うか
+pub fn last_gap_differs(p: &Project, v: &crate::doc_view::DocView) -> bool {
+    (v.rows.last()).is_some_and(|r| crate::gap_keep::differs(p, &r.id))
 }
 
 /// 行の前と後の間隔（無い側は None）
@@ -306,6 +323,10 @@ pub fn fig_ops_of(
             }
             _ => insert_ops(p, &rs, *at, pick, *air, *split),
         },
+        FigEdit::EndGap => {
+            let id = id(rs.len().checked_sub(1)?)?;
+            Some(crate::gap_keep::end_gap(p, state, id, END_GAP))
+        }
         FigEdit::MakeStop => Some(Ok(make_stop_ops(p).unwrap_or_default())),
     }
 }

@@ -682,6 +682,43 @@ fn flow_adding_at_the_end_tells_the_moved_image() {
     assert!(!error && told, "{why}: {before} {now}");
 }
 
+/// 状態 tele を見たまま最後に足すと、足した要素の前の間隔は全部の状態で 5 mm、像面までの間隔はどの状態でも同じ分だけ動く。
+/// 元に戻すは 1 段
+#[test]
+fn flow_adding_at_the_end_in_a_state_changes_every_state() {
+    let mut d = Drive::new("added at the end in a state", open(P17));
+    d.choose("State", 0, "tele");
+    let n = d.view_ids().len();
+    let gaps = |d: &Drive| -> Vec<Vec<f64>> {
+        let p = d.app().c.d.doc.truth_ref();
+        let at = |s: &str| {
+            let q = p.with_state(s).unwrap();
+            let rows = lensbench_docedit::doc_view::DocView::build(&q, None, &Default::default());
+            (0..rows.len()).filter_map(|k| rows.air(k)).collect()
+        };
+        ["wide", "mid", "tele"].map(at).to_vec()
+    };
+    let before = gaps(&d);
+    let v = d.app().c.d.doc.view();
+    let steps = d.app().c.undo_list(true).len();
+    let pick = lensbench_docedit::elem::Block::new(lensbench_docedit::elem::ElemKind::Lens);
+    let place = lensbench_docedit::selection::Place::End;
+    let (edits, refocus) = lensbench_docedit::fig_edit::add_edits(&v, place, pick, 5.0, false);
+    d.h.state_mut()
+        .c
+        .apply_cat(lensbench_gui_model::catalog::CatEdit::Fig { edits, refocus });
+    d.settle();
+    let now = gaps(&d);
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let moved = now[2][n] - before[2][n - 1];
+    for (was, now) in before.iter().zip(&now) {
+        assert!(near(now[n - 1], 5.0), "{now:?}");
+        assert!(near(now[n] - was[n - 1], moved), "{was:?} {now:?}");
+    }
+    assert!(!near(now[2][n], 5.0), "{now:?}");
+    assert_eq!(d.app().c.undo_list(true).len(), steps + 1);
+}
+
 /// 像面を最小スポットへ: 近軸の焦点とは違う所へ動き、もう一度頼んでも動かず、メニューからも同じ所。元に戻す 1 段で戻る
 #[test]
 fn flow_image_at_smallest_spot() {

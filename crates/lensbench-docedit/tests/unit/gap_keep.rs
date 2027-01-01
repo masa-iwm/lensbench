@@ -1,6 +1,7 @@
 //! 要素を動かす・外すときの間隔の決まり（`gap_keep`）: 間隔の合計が変わらない、後へ動かして前へ動かすと元に戻る
 
 use lensbench_docedit::doc_edit::{remove_elem_ops, swap_ops};
+use lensbench_docedit::elem::prelude::*;
 use lensbench_docedit::fig_edit::{fig_ops, FigEdit};
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::port_edit::{port_ops, PortEdit};
@@ -629,4 +630,90 @@ pub(super) fn walk_ids(bs: &[Block], at: String, out: &mut Vec<(String, String)>
             }
         }
     }
+}
+
+/// 並びの最後に足すと、どの状態を見ていても前の間隔は全部の状態で 5 mm、状態ごとの違いは足した要素の後ろへ移る。
+/// 像面を合わせて延ばす分も全部の状態で同じ
+#[test]
+fn adding_at_the_end_changes_every_state() {
+    use lensbench_docedit::doc_view::DocView;
+    use lensbench_docedit::fig_edit::{add_edits, last_gap_differs, lengthen_last};
+    use lensbench_docedit::selection::Place;
+    let at = |t: f64| json!({ "type": "air", "id": "Z", "t": t });
+    let blocks = json!([stop(), air(10.0), plate("A"), at(30.0)]);
+    let cases = [
+        // 状態で違わない間隔
+        (json!([{ "name": "a" }, { "name": "b" }]), [30.0; 3]),
+        // b だけ違う
+        (
+            json!([{ "name": "a" }, { "name": "b", "set": { "Z": { "t": 42.0 } } }]),
+            [30.0, 30.0, 42.0],
+        ),
+        // ピックアップ
+        (
+            json!([{ "name": "a" }, { "name": "b", "picks": [
+                { "to": { "block": "Z", "item": "t" }, "from": "a", "scale": 2.0 } ] }]),
+            [30.0, 30.0, 60.0],
+        ),
+    ];
+    for (states, was) in cases {
+        let p = doc(blocks.clone(), json!({ "states": states }));
+        for (k, st) in [None, Some("a"), Some("b")].into_iter().enumerate() {
+            let view = GuiView {
+                state: st.map(String::from),
+                ..Default::default()
+            };
+            let d = lensbench_docedit::doc::Doc::of(std::sync::Arc::new(p.clone()), view);
+            let v = d.base_rows();
+            assert_eq!(last_gap_differs(&p, &v), was[2] != was[0]);
+            let pick = Block::new(lensbench_docedit::elem::ElemKind::Plate);
+            let (edits, _) = add_edits(&v, Place::End, pick, 20.0, false);
+            let d = d.apply(&d.place(&edits).unwrap().ops).unwrap();
+            let gaps = |p: &Project| {
+                [None, Some("a"), Some("b")].map(|s| {
+                    let l = list(p, s);
+                    [l[3].clone(), l[5].clone()].map(|x| x.parse::<f64>().unwrap())
+                })
+            };
+            let want = |more: f64| was.map(|w| [5.0, 20.0 + w - was[k] + more]);
+            assert_eq!(gaps(&d.project), want(0.0), "{st:?} {states}");
+            let v: DocView = d.base_rows();
+            let ops = lengthen_last(&d.project, &v, 7.5).unwrap().unwrap();
+            let q = d.apply(&ops).unwrap();
+            assert_eq!(gaps(&q.project), want(7.5), "{st:?} {states}");
+            if was[2] == was[0] {
+                assert!(q.project.states.iter().all(|s| s.set.is_empty()));
+            }
+        }
+    }
+}
+
+/// 動きの表が持つ最後の間隔も、足した要素の後ろへ移る
+#[test]
+fn adding_at_the_end_moves_the_motion_table() {
+    use lensbench_docedit::fig_edit::lengthen_last;
+    let z = json!({ "type": "air", "id": "Z", "t": 30.0 });
+    let p = doc(
+        json!([stop(), air(10.0), plate("A"), z]),
+        json!({ "motions": [{ "name": "zoom", "role": "zoom", "axis": "free",
+            "at": [0.0, 1.0], "values": { "Z.t": [30.0, 45.0] } }] }),
+    );
+    let d = lensbench_docedit::doc::Doc::of(std::sync::Arc::new(p), GuiView::default());
+    let (edits, _) = lensbench_docedit::fig_edit::add_edits(
+        &d.base_rows(),
+        lensbench_docedit::selection::Place::End,
+        Block::new(lensbench_docedit::elem::ElemKind::Plate),
+        20.0,
+        false,
+    );
+    let d = d.apply(&d.place(&edits).unwrap().ops).unwrap();
+    let ops = lengthen_last(&d.project, &d.base_rows(), 1.0);
+    let d = d.apply(&ops.unwrap().unwrap()).unwrap();
+    let Some(Block::Air { id, t, .. }) = d.project.blocks.last() else {
+        panic!("{:?}", d.project.blocks)
+    };
+    assert_eq!(*t, 21.0);
+    let values = &d.project.motions[0].values;
+    assert_eq!(values.len(), 1);
+    assert_eq!(values[&format!("{id}.t")], [Some(21.0), Some(36.0)]);
 }

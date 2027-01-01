@@ -21,7 +21,7 @@ pub struct ComboDoc {
     /// 像面を動かす先の計算を頼んだ（返事を待っている）
     pub focusing: Option<crate::refocus::Refocus>,
     /// 要素を足した続きの像面合わせ（[`crate::refocus::Refocus::Added`]）の、足す前の像面までの間隔
-    pub gap_was: Option<f64>,
+    pub gap_was: Option<crate::refocus::LastGap>,
     /// 文書の版。文書を置くたび（[`ComboDoc::set_doc`]）に 1 つ進める（写しと同じかは版で見て、毎フレーム文書を
     /// 丸ごと比べない）
     pub rev: u64,

@@ -199,6 +199,8 @@ The field values were converted so that the chief rays stay the same ({} → {})
 The aperture was converted so that the light stays the same ({} → {})	開口の値を、光が変わらないように換算しました（{} → {}）
 stop radius {} mm	絞りの半径 {} mm
 Converting the values of all states and motions…	全部の状態と動きの値を換算しています…
+The type was changed without converting the values ({}): {}	値を換算せずに種類だけを替えました（{}）: {}
+The values were converted so that the light stays the same: {}	光が変わらないように値を換算しました: {}
 The values could not be converted for all states and motions: {}	全部の状態と動きの値を換算することはできませんでした: {}
 The states with their own values keep the previous type: {}	自分の値を持つ状態は前の種類のままです: {}
 The tables of the motions still hold values of the previous type, which no longer give the same light: {}	動きの表に前の種類の値が残っていて、前と同じ光になりません: {}
@@ -237,6 +239,7 @@ Custom lens	カスタムレンズ
 Add	追加
 No paraxial focus (the light leaves the system parallel to the axis)	近軸の焦点がありません（光が軸と平行に出ていくシステム）
 The gap before the added element is {} mm (was {} mm)	足した要素の前の間隔は {} mm です（前は {} mm）
+The differences between the states are now in the gap after the added element	状態ごとの間隔の違いは、足した要素の後ろへ移しました
 The image was not moved (the added element forms no real paraxial image nearby)	像面は動かしていません（足した要素の後の近くに、近軸の実像がありません）
 Mirror	ミラー
 Gap	間隔

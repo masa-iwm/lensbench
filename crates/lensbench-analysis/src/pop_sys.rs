@@ -20,9 +20,11 @@
 //!
 //! 位相の約束・パイロットの持ち方は [`pop`] と同じ（全体の場は u·exp(−i k (パイロットの光路長))）。
 
+mod focus;
 mod map;
 mod parts;
 
+use self::focus::corrected_fresnel;
 use self::map::{bilinear_map, cell_area, local_jacobian, mean_slope};
 use self::parts::{Parts, NEGLIGIBLE};
 use crate::pop::{self, Beam, OutGrid, Pilot, PopMethod, RayBeamOpts};
@@ -659,8 +661,8 @@ fn free_space(b: &Beam, d: f64, method: PopMethod, n: usize) -> Result<pop::Prop
         return Ok(r);
     }
     match fresnel {
-        // Fresnel 近似の誤差が大きく、Rayleigh-Sommerfeld が重すぎて選ばれなかった（速い集光）: 入力の点ごとの
-        // 近似の誤差を出力の窓の中心で補って Fresnel の積分をする
+        // Fresnel 近似の誤差が大きく、Rayleigh-Sommerfeld が重すぎて選ばれなかった（速い集光）: 入力の点を
+        // 出力の窓の中心から見た角度の正弦の座標へ移し、近似の誤差を補って Fresnel の積分をする
         Some(p) if method == PopMethod::Fresnel && p.fresnel_error > 0.01 && d > 0.0 => {
             corrected_fresnel(b, d, &p)
         }
@@ -692,53 +694,6 @@ fn to_sphere(b: &Beam, sg: f64) -> Beam {
         }
     }
     o
-}
-
-/// Fresnel の核 exp(−ik(d + ρ²/(2d)))（ρ は入力と出力の点の横のずれ）と Rayleigh-Sommerfeld の核
-/// (d/r) exp(−ikr)/r（r = √(d² + ρ²)）の比を、出力の窓の中心 x_c で入力の点ごとに入力の場へ掛けてから Fresnel の積分で伝える。
-/// 残る誤差は出力の点の窓の中心からのずれの分だけ（集光の窓は小さいので、ρ⁴ の項がそのまま残る Fresnel より桁で小さい）。
-/// 戻す fresnel_error はその残りの誤差の目安
-fn corrected_fresnel(b: &Beam, d: f64, plan: &pop::Prop) -> Result<pop::Prop> {
-    let o = &plan.beam;
-    let k = b.k();
-    let (xc, yc) = (o.x0, o.y0);
-    let corr = |x1: f64, y1: f64, x2: f64, y2: f64| -> (f64, f64) {
-        let r2 = (x1 - x2).powi(2) + (y1 - y2).powi(2);
-        let r = (d * d + r2).sqrt();
-        // 位相 k (r − d − ρ²/(2d))（相殺を避けて ρ⁴ から）と振幅 d²/r²
-        let ph = k * (r - d - r2 / (2.0 * d));
-        (ph, d * d / (r * r))
-    };
-    let mut nb = b.clone();
-    let th = 1e-6 * b.peak();
-    let corners = [
-        (o.x(0), o.y(0)),
-        (o.x(o.nx - 1), o.y(0)),
-        (o.x(0), o.y(o.ny - 1)),
-        (o.x(o.nx - 1), o.y(o.ny - 1)),
-    ];
-    let mut err: f64 = 0.0;
-    for j in 0..b.ny {
-        for i in 0..b.nx {
-            let q = j * b.nx + i;
-            let (x, y) = (b.x(i), b.y(j));
-            let (ph, a) = corr(x, y, xc, yc);
-            nb.u[q] *= C64::from_polar(a, -ph);
-            if b.u[q].norm_sqr() > th {
-                for c in corners {
-                    err = err.max((corr(x, y, c.0, c.1).0 - ph).abs());
-                }
-            }
-        }
-    }
-    let out = OutGrid {
-        n: Some((o.nx, o.ny)),
-        half: Some((o.dx * o.nx as f64 / 2.0, o.dy * o.ny as f64 / 2.0)),
-        center: Some((xc, yc)),
-    };
-    let mut r = pop::propagate(&nb, d, PopMethod::Fresnel, out)?;
-    r.fresnel_error = err;
-    Ok(r)
 }
 
 /// 格子の中央の n × n（偶奇が合わなければ n + 1）を切り出す（中心は変えない）

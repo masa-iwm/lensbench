@@ -3636,3 +3636,33 @@ fn zmx_merit_rows_are_checked_in_their_own_configuration() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 状態・光束を別に読む解析（状態の比較）も、レポートに HTML・Excel とも中身が出る
+#[test]
+fn report_puts_in_the_analyses_that_read_the_states() {
+    let dir = std::env::temp_dir().join(format!("lensbench-report-states-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for ext in ["html", "xlsx"] {
+        let f = dir.join(format!("r.{ext}")).display().to_string();
+        let (ok, out, err) = run(&[
+            "report",
+            "examples/projects/P17_zoom_three_groups.json",
+            "--glass-dir",
+            "tests/glass",
+            "--analyses",
+            "state-compare",
+            "-o",
+            &f,
+            "--json",
+        ]);
+        assert!(ok, "{err}");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(!v["notes"].to_string().contains("system file"), "{v}");
+        if ext == "html" {
+            let h = std::fs::read_to_string(&f).unwrap();
+            let sec = h.split("id=\"state-compare\"").nth(1).unwrap();
+            assert!(["wide", "mid", "tele"].iter().all(|n| sec.contains(n)));
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -353,9 +353,38 @@ fn write_zmx(
     Ok(json!({ "written": path, "notes": notes, "configs": names }))
 }
 
-/// `change_type` {state, fields | aperture}: 視野か開口の種類を、全部の状態と動きの表で替える操作（[`crate::retype`]）
+/// `change_type` {state, fields | aperture} か {changes: [それの並び]}: 視野か開口の種類を、全部の状態と動きの表で替える操作
+/// （[`crate::retype`]）
 fn change_type(fs: &crate::source::FileSource, p: &Value) -> Result<Value, RpcErr> {
-    use crate::retype::{change_type, To};
+    use crate::retype::{change_type, change_types, Retyped};
+    let of = |r: &Retyped| json!({"from": r.from, "to": r.to, "left": r.left, "notes": r.notes});
+    if let Some(l) = p.get("changes") {
+        known_keys(p, &["changes"])?;
+        let bad = || RpcErr::params("changes must be a list");
+        let list = l.as_array().ok_or_else(bad)?;
+        let list = list.iter().map(one_type).collect::<Result<Vec<_>, _>>()?;
+        let done = change_types(&*fs.file()?, fs.c, &list)?;
+        let ops: Vec<_> = done.iter().flatten().flat_map(|r| &r.ops).collect();
+        let told = done.iter().map(|r| match r {
+            Ok(r) => {
+                let mut v = of(r);
+                v["was"] = json!(r.was.map(|k| k.key()));
+                v
+            }
+            Err(e) => json!({ "error": e.to_string() }),
+        });
+        return Ok(json!({ "ops": ops, "changes": told.collect::<Vec<_>>() }));
+    }
+    let (state, to) = one_type(p)?;
+    let r = change_type(&*fs.file()?, fs.c, state.as_deref(), to)?;
+    let mut v = of(&r);
+    v["ops"] = json!(r.ops);
+    Ok(v)
+}
+
+/// {state, fields | aperture} を、状態と種類に
+fn one_type(p: &Value) -> Result<(Option<String>, crate::retype::To), RpcErr> {
+    use crate::retype::To;
     known_keys(p, &["state", "fields", "aperture"])?;
     let read = |e: serde_json::Error| RpcErr::params(e.to_string());
     let given = |k: &str| p.get(k).filter(|v| !v.is_null()).cloned();
@@ -368,8 +397,5 @@ fn change_type(fs: &crate::source::FileSource, p: &Value) -> Result<Value, RpcEr
         (None, Some(v)) => To::Aperture(serde_json::from_value(v).map_err(read)?),
         _ => return Err(RpcErr::params("give fields or aperture (one of them)")),
     };
-    let r = change_type(&*fs.file()?, fs.c, state.as_deref(), to)?;
-    Ok(json!({
-        "ops": r.ops, "from": r.from, "to": r.to, "left": r.left, "notes": r.notes,
-    }))
+    Ok((state, to))
 }

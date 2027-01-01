@@ -190,6 +190,17 @@ impl Core {
         if !t.kinds.req.is_for(rev) {
             return self.type_failed("");
         }
+        if let Some((q, edits)) = t.kinds.table.take() {
+            t.kinds.req.done(Ok(Vec::new()));
+            let done = q.done(v).and_then(|(ops, said)| {
+                self.apply_doc_ops(&ops)?;
+                Ok(said)
+            });
+            return match done {
+                Ok(said) => self.types_done(edits, &said),
+                Err(e) => self.fail(e),
+            };
+        }
         let Some((q, _)) = t.kinds.draft.take() else {
             return;
         };
@@ -211,9 +222,16 @@ impl Core {
         let same = self.d.p.sys_tables.kinds.req.is_for(rev);
         let k = &mut self.d.p.sys_tables.kinds;
         if !same {
+            if k.table.take().is_some() {
+                k.req.done(Ok(Vec::new()));
+                return self.fail(tr("The document has changed; try again"));
+            }
             return (k.req).done(Err(tr("The document has changed; try again").to_string()));
         }
         k.req.done(Ok(Vec::new()));
+        if let Some((q, edits)) = k.table.take() {
+            return self.types_done(edits, &q.failed(why));
+        }
         let Some((q, sd)) = k.draft.take() else {
             return;
         };
@@ -221,6 +239,21 @@ impl Core {
         match self.apply_sys_doc(&sd, Vec::new()) {
             Ok(()) => self.d.p.sys_tables.kinds.note = Some(note),
             Err(e) => self.fail(e),
+        }
+    }
+
+    /// 状態の表で替えた種類の換算が済んだ: 表の編集 edits をその上に当て、知らせ said を下の行に出す
+    fn types_done(
+        &mut self,
+        edits: Vec<lensbench_gui_model::state_table::McEdit>,
+        said: &lensbench_gui_model::state_table::TypesSaid,
+    ) {
+        if !self.run_mc_edits(edits) {
+            return;
+        }
+        match said.bad {
+            true => self.fail(said.text()),
+            false => self.info(said.text()),
         }
     }
 
@@ -516,7 +549,10 @@ impl Core {
         let was = match waits {
             // 続けて足したときは、最初に足す前の間隔
             true => self.d.doc.gap_was,
-            false => last_gap(&self.d.doc.view()),
+            false => {
+                let t = self.d.doc.truth();
+                last_gap(&self.d.doc.gui_view().on_path(&t), &self.d.doc.view())
+            }
         };
         let r = self.d.doc.target().ops(&e).and_then(|(ops, sel, locks)| {
             let v = self.d.doc.gui_view().locking(&locks);

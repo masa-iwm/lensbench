@@ -27,11 +27,18 @@ fn the_point_follows_the_light_and_only_near_real_images_move_by_themselves() {
 fn adding_at_the_end_tells_the_changed_gap() {
     let note = "The gap before the added element is 5 mm (was 600 mm)";
     let at = "Image at paraxial focus (last air 90 mm)";
-    let moved = |was| Refocus::Added.moved(was, 90.0);
-    assert_eq!(moved(Some(600.0)), format!("{note} / {at}"));
-    assert_eq!((moved(Some(5.0)), moved(None)), (at.into(), at.into()));
-    assert!(Refocus::not_moved(Some(600.0)).starts_with(note));
-    assert!(Refocus::not_moved(None).starts_with("The image was not moved"));
+    let was = |t, differs| Some(LastGap { t, differs });
+    let moved = |was| Refocus::added(was, Some(90.0));
+    assert_eq!(moved(was(600.0, false)), format!("{note} / {at}"));
+    assert_eq!(
+        (moved(was(5.0, false)), moved(None)),
+        (at.into(), at.into())
+    );
+    let states = "The differences between the states are now in the gap after the added element";
+    let all = format!("{note} / {states} / {at}");
+    assert_eq!(moved(was(600.0, true)), all);
+    assert!(Refocus::added(was(600.0, false), None).starts_with(note));
+    assert!(Refocus::added(None, None).starts_with("The image was not moved"));
 }
 
 /// 最小スポットは spot の結果から（鏡が奇数枚なら面の表の厚みは負）。求めていない結果からは決めない

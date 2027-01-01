@@ -1,5 +1,6 @@
 //! `lensbench_engine::report` の試験（元はソースの中の単体試験。ライブラリを試験用に二重にビルドしないよう結合試験へ移した）
 
+use lensbench_analysis::Cx;
 use lensbench_core::System;
 
 use lensbench_engine::report::*;
@@ -37,7 +38,7 @@ fn a0() -> System {
 fn report_has_every_section() {
     let s = a0();
     let r = html(
-        &s,
+        &Cx::new(&s),
         &[],
         &Options {
             source: "tests/refs/A0/system.zmx".into(),
@@ -74,7 +75,7 @@ fn report_has_every_section() {
     assert!(!h.contains("<?xml"));
     assert!(h.contains("2026-12-01") && h.starts_with("<!doctype html>"));
     let r = html(
-        &s,
+        &Cx::new(&s),
         &[],
         &Options {
             no_analyses: true,
@@ -95,7 +96,7 @@ fn chosen_analyses_in_order() {
         analyses: vec!["wavefront".into(), "seidel".into(), "mtf".into()],
         ..Default::default()
     };
-    let h = html(&s, &[], &o, &one()).unwrap().html;
+    let h = html(&Cx::new(&s), &[], &o, &one()).unwrap().html;
     let at = |id: &str| h.find(&format!(r#"<h2 id="{id}">"#)).unwrap();
     // 同じ名前を重ねても節は 1 つ
     let twice = Options {
@@ -123,7 +124,7 @@ fn chosen_analyses_in_order() {
             analyses: vec![bad.into()],
             ..Default::default()
         };
-        let e = html(&s, &[], &o, &one()).unwrap_err().to_string();
+        let e = html(&Cx::new(&s), &[], &o, &one()).unwrap_err().to_string();
         assert!(e.contains(bad), "{e}");
     }
 }
@@ -160,7 +161,7 @@ fn parts_list_marks_the_lens_table() {
         row("L1", "X-1", vec![[1, 2]]),
         row("L2", "X-1", vec![[3, 4]]),
     ];
-    let r = html(&s, &placed, &Options::default(), &one()).unwrap();
+    let r = html(&Cx::new(&s), &placed, &Options::default(), &one()).unwrap();
     assert!(r.html.contains(r#"<h2 id="parts">"#));
     assert!(
         r.html.contains("<td>LB X-1</td>"),
@@ -182,7 +183,7 @@ fn parts_list_marks_the_lens_table() {
         ..row(at, "X-1", vec![[1, 2]])
     };
     let placed = vec![priced("L1", 120.0, "USD"), priced("L2", 120.0, "USD")];
-    let r = html(&s, &placed, &Options::default(), &one()).unwrap();
+    let r = html(&Cx::new(&s), &placed, &Options::default(), &one()).unwrap();
     assert!(r.html.contains("<th>Lead time</th>"), "{}", r.html);
     assert!(
         r.html
@@ -203,7 +204,7 @@ fn tilted_system_has_no_distortion_chart() {
     };
     let s = lensbench_formats::zmx::load_with(&root.join("tests/huygens_refs/A0_tilt10.zmx"), &opt)
         .unwrap();
-    let r = html(&s, &[], &Options::default(), &one()).unwrap();
+    let r = html(&Cx::new(&s), &[], &Options::default(), &one()).unwrap();
     assert!(
         r.notes
             .iter()
@@ -354,7 +355,7 @@ fn a_section_at_an_intermediate_surface_says_so() {
         layout: Some(ReportLayout::from_value(&v).unwrap()),
         ..Default::default()
     };
-    let r = html(&s, &[], &o, &one()).unwrap();
+    let r = html(&Cx::new(&s), &[], &o, &one()).unwrap();
     assert!(r.notes.is_empty(), "{:?}", r.notes);
     assert!(r.html.contains(">Spot diagram @ 3 +1.1 mm</h2>"));
     assert!(r.html.contains(">Spot diagram</h2>"));
@@ -379,7 +380,7 @@ fn layout_orders_sections() {
         layout: Some(ReportLayout::from_value(&v).unwrap()),
         ..Default::default()
     };
-    let h = html(&s, &[], &o, &one()).unwrap().html;
+    let h = html(&Cx::new(&s), &[], &o, &one()).unwrap().html;
     let ids: Vec<&str> = h
         .match_indices(r#"<h2 id=""#)
         .map(|(i, m)| {
@@ -399,7 +400,7 @@ fn layout_orders_sections() {
         no_analyses: true,
         ..o.clone()
     };
-    assert!(!html(&s, &[], &no, &one())
+    assert!(!html(&Cx::new(&s), &[], &no, &one())
         .unwrap()
         .html
         .contains(r#"id="mtf""#));
@@ -465,7 +466,7 @@ fn states_stand_side_by_side_in_the_html() {
         t[..t.find("<h2 ").unwrap()].to_string()
     };
     let h = html(
-        &s,
+        &Cx::new(&s),
         &[],
         &o,
         &Ok((two.clone(), vec!["a note of a state".into()])),
@@ -491,13 +492,15 @@ fn states_stand_side_by_side_in_the_html() {
 
     let mut three = two.clone();
     three.push(("cut".into(), cut));
-    let t = sec(&html(&s, &[], &o, &Ok((three, vec![]))).unwrap().html);
+    let t = sec(&html(&Cx::new(&s), &[], &o, &Ok((three, vec![])))
+        .unwrap()
+        .html);
     assert!(t.contains("<td>7.125</td><td></td>"), "{t}");
     assert!(t.contains("The surfaces of cut are not compared"), "{t}");
 
-    let h = html(&s, &[], &o, &Ok((two[..1].to_vec(), vec![]))).unwrap();
+    let h = html(&Cx::new(&s), &[], &o, &Ok((two[..1].to_vec(), vec![]))).unwrap();
     assert!(!h.html.contains(r#"id="states""#) && !h.html.contains("State: near"));
-    let h = html(&s, &[], &o, &Err("no such file".into())).unwrap();
+    let h = html(&Cx::new(&s), &[], &o, &Err("no such file".into())).unwrap();
     assert!(!h.html.contains(r#"id="states""#));
     assert!(h.notes.iter().any(|n| n == "states: no such file"));
 }
@@ -521,7 +524,9 @@ fn many_states_are_split_to_fit_the_paper() {
         no_analyses: true,
         ..Default::default()
     };
-    let h = html(&s, &[], &o, &Ok((states, vec![]))).unwrap().html;
+    let h = html(&Cx::new(&s), &[], &o, &Ok((states, vec![])))
+        .unwrap()
+        .html;
     let i = h.find(r#"<h2 id="states">"#).unwrap();
     let t = &h[i..i + 1 + h[i + 1..].find("<h2 ").unwrap()];
     let heads: Vec<usize> = (t.split("<thead>").skip(1))

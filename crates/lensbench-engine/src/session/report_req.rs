@@ -142,13 +142,19 @@ pub fn report(sess: &Session, r: &ReportReq) -> Result<Value, RpcErr> {
         Some(l) => super::layout::overlaid(&c.spec, &l, Some(&c)).map_err(|e| e.msg),
         None => Ok((Vec::new(), Vec::new())),
     };
-    let (bytes, notes) = if crate::report::is_xlsx(&path) {
-        let b = crate::report::xlsx(&c.sys, &placed, &o, &states)?;
-        (b.bytes, b.notes)
-    } else {
-        let rep = crate::report::html(&c.sys, &placed, &o, &states)?;
-        (rep.html.into_bytes(), rep.notes)
-    };
+    let (bytes, notes) = crate::session::with_source(sess, |src| {
+        let cx = lensbench_analysis::Cx {
+            system: &c.sys,
+            source: Some(src),
+        };
+        Ok::<_, RpcErr>(if crate::report::is_xlsx(&path) {
+            let b = crate::report::xlsx(&cx, &placed, &o, &states)?;
+            (b.bytes, b.notes)
+        } else {
+            let rep = crate::report::html(&cx, &placed, &o, &states)?;
+            (rep.html.into_bytes(), rep.notes)
+        })
+    })??;
     lensbench_core::vfs::write(&path, &bytes)
         .map_err(|e| RpcErr::app(format!("{}: {e}", path.display())))?;
     Ok(json!({

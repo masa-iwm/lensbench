@@ -221,3 +221,118 @@ fn a_motion_that_overrules_a_state_is_told() {
     p["states"][3]["system"]["fields"] = p["fields"].clone();
     assert_eq!(said(&p), None);
 }
+
+/// いくつかの状態をまとめて替える: 前の変更を当てた文書に順に当て、どの状態も前と同じ光。換算できない変更だけ飛ばす
+#[test]
+fn a_list_of_changes_is_applied_in_order() {
+    let mut p = zoom();
+    p.as_object_mut().unwrap().remove("motions");
+    let (q, r) = change(
+        &p,
+        json!({"changes": [
+            {"state": null, "fields": "real_image_height"},
+            {"state": "tele", "fields": "angle"},
+            {"state": "nowhere", "fields": "angle"},
+            {"state": "mid", "aperture": "epd"},
+            {"state": "mid", "fields": "real_image_height"},
+        ]}),
+    );
+    let of = |i: usize, k: &str| q["states"][i]["system"][k]["type"].clone();
+    assert_eq!(q["fields"]["type"], "real_image_height");
+    assert_eq!(
+        (of(1, "fields"), of(2, "fields")),
+        (json!("real_image_height"), json!("angle"))
+    );
+    assert_eq!(
+        (of(1, "aperture"), of(2, "aperture")),
+        (json!("epd"), json!("fnum"))
+    );
+    let c = r["changes"].as_array().unwrap();
+    assert_eq!(
+        (&c[0]["was"], &c[1]["was"]),
+        (&json!("angle"), &json!("real_image_height"))
+    );
+    assert!(c[2]["error"].is_string() && c[4]["was"].is_null(), "{r}");
+    same_light(&p, &q, &ALL, &[None], 4e-5);
+}
+
+/// ほかの状態の値のピックアップの視野も、種類を替えた後に前と同じ光
+#[test]
+fn picked_up_fields_keep_their_light() {
+    let mut p = zoom();
+    p.as_object_mut().unwrap().remove("motions");
+    p["states"][2]["picks"] =
+        json!([{"to": {"system": "fields/points/2/1"}, "from": "wide", "scale": 0.5}]);
+    for q in [
+        json!({"fields": "real_image_height"}),
+        json!({"state": "wide", "fields": "real_image_height"}),
+        json!({"state": "tele", "fields": "real_image_height"}),
+    ] {
+        let (q, r) = change(&p, q);
+        assert!(
+            r["notes"].to_string().contains("fields/points/2/1 (tele)"),
+            "{r}"
+        );
+        same_light(&p, &q, &ALL, &[None], 2e-5);
+    }
+}
+
+/// ピックアップの鎖（wide → mid → tele）: 途中の状態だけ替えても、その先の状態は前と同じ光
+#[test]
+fn a_chain_of_picked_up_fields_keeps_its_light() {
+    let mut p = zoom();
+    p.as_object_mut().unwrap().remove("motions");
+    for (i, from, k) in [(1, "wide", 0.8), (2, "mid", 0.5)] {
+        p["states"][i]["picks"] =
+            json!([{"to": {"system": "fields/points/2/1"}, "from": from, "scale": k}]);
+    }
+    for (q, tele) in [
+        (json!({"state": "mid", "fields": "real_image_height"}), true),
+        (
+            json!({"state": "wide", "fields": "real_image_height"}),
+            false,
+        ),
+        (
+            json!({"state": "tele", "fields": "real_image_height"}),
+            true,
+        ),
+        (json!({"fields": "real_image_height"}), true),
+    ] {
+        let (q, r) = change(&p, q);
+        let told = r["notes"].to_string().contains("fields/points/2/1 (tele)");
+        assert_eq!(told, tele, "{r}");
+        same_light(&p, &q, &ALL, &[None], 2e-5);
+    }
+}
+
+/// 絞りの半径のピックアップ（鎖も）は、絞りの径への換算で書いた半径を上書きしない。もともと絞りの径を使う状態が写す・
+/// 受け継ぐ半径も前のまま
+#[test]
+fn picked_up_stop_radii_keep_their_light() {
+    let mut p = zoom();
+    p.as_object_mut().unwrap().remove("motions");
+    p["blocks"][0]["id"] = json!("S");
+    let pick = |from: &str| json!([{"to": {"block": "S", "item": "semi"}, "from": from}]);
+    let mut one = p.clone();
+    one["states"][2]["picks"] = pick("wide");
+    let mut chain = one.clone();
+    chain["states"][1]["picks"] = pick("wide");
+    chain["states"][2]["picks"] = pick("mid");
+    let mut float = p.clone();
+    float["states"][2]["system"]["aperture"] = json!({"type": "float", "value": 0});
+    let mut follows = float.clone();
+    follows["states"][2]["picks"] = pick("mid");
+    for (p, picked) in [(one, true), (chain, true), (float, false), (follows, true)] {
+        for q in [
+            json!({"aperture": "float"}),
+            json!({"state": "mid", "aperture": "float"}),
+            json!({"state": "tele", "aperture": "float"}),
+        ] {
+            let (after, r) = change(&p, q.clone());
+            same_light(&p, &after, &ALL, &[None], 2e-5);
+            if q["state"].is_null() && picked {
+                assert!(r["notes"].to_string().contains("S.semi (tele)"), "{r}");
+            }
+        }
+    }
+}

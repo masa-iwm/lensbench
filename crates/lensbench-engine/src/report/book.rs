@@ -69,13 +69,14 @@ pub struct Book {
 /// 系のまとめを Excel のブックに（レポートと同じ中身を、表は値を全桁で）。states は状態（.zmx は構成）ごとの
 /// 系と名前で、2 つ以上なら状態ごとの主な値と、状態で変わる面の値のシートを足す
 pub fn xlsx(
-    s: &System,
+    cx: &Cx<'_>,
     placed: &[crate::defs::bom::BomRow],
     o: &Options,
     states: &States,
 ) -> Result<Book> {
     use lensbench_export::xlsx::{Sheet, Style};
-    let d = build(s, placed, o, states)?;
+    let d = build(cx, placed, o, states)?;
+    let s = cx.system;
     let mut notes = d.notes.clone();
     let mut sheets = Vec::new();
 

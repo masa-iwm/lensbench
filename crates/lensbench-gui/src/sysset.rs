@@ -14,6 +14,7 @@ use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::fields;
 use lensbench_gui_model::ext;
+use lensbench_gui_model::state_table;
 use lensbench_gui_model::sys_fields::{self as sf, SysForm};
 
 pub(crate) mod form;
@@ -443,6 +444,8 @@ pub(crate) struct KindReq {
     pub(crate) req: OpsReq,
     /// 頼みと、頼めなかったときに当てる、欄だけを替えた写し
     pub(crate) draft: Option<(sf::TypeRequest, SysWin)>,
+    /// 状態の表のセルで替えた種類の頼みと、そのときの表の編集（換算を当てた後に当てる）
+    pub(crate) table: Option<(state_table::TypeEdits, Vec<state_table::McEdit>)>,
     pub(crate) note: Option<sf::TypeNote>,
     /// 押した「動きの表から外す」の量
     pub(crate) remove: Option<std::collections::BTreeSet<String>>,
@@ -453,6 +456,13 @@ impl KindReq {
     pub(crate) fn ask(&mut self, q: sf::TypeRequest, draft: SysWin) {
         self.req.ask(q.params.clone());
         self.draft = Some((q, draft));
+        self.note = None;
+    }
+
+    /// 状態の表の編集 edits の種類の変更 q を頼む
+    pub(crate) fn ask_table(&mut self, q: state_table::TypeEdits, edits: Vec<state_table::McEdit>) {
+        self.req.ask(q.params.clone());
+        self.table = Some((q, edits));
         self.note = None;
     }
 

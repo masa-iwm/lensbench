@@ -430,15 +430,15 @@ fn kind_label(kind: &str) -> &str {
     }
 }
 
-/// 系のレポートの HTML。placed はプロジェクトの部品表の置いた品ごとの行（[`crate::defs::bom::placements`]。.zmx などは空）。
+/// 系 cx のレポートの HTML（cx の系の読み方は、状態・光束を別に読む解析が使う）。placed はプロジェクトの部品表の置いた品ごとの行（[`crate::defs::bom::placements`]。.zmx などは空）。
 /// states は状態（.zmx は構成）ごとの系と名前（[`states_of`]）で、2 つ以上なら状態の節を書く
 pub fn html(
-    s: &System,
+    cx: &Cx<'_>,
     placed: &[crate::defs::bom::BomRow],
     o: &Options,
     states: &States,
 ) -> Result<Report> {
-    let d = build(s, placed, o, states)?;
+    let d = build(cx, placed, o, states)?;
     let mut body = String::new();
     let _ = writeln!(body, "<h1>{}</h1>", esc(&d.title));
     let meta: Vec<String> = d
@@ -493,7 +493,7 @@ pub fn html(
 
 /// レポートの中身を作る
 fn build(
-    s: &System,
+    cx: &Cx<'_>,
     placed: &[crate::defs::bom::BomRow],
     o: &Options,
     states: &States,
@@ -503,10 +503,10 @@ fn build(
     check_layout(&lay)?;
     let mut notes: Vec<String> = Vec::new();
     let a = crate::analyses();
-    let cx = Cx::new(s);
+    let s = cx.system;
     let run = |name: &str, p: Value| -> Result<lensbench_analysis::Typed> {
         let d = a.get(name).ok_or_else(|| format!("no analysis {name}"))?;
-        d.run_typed(&cx, &p)
+        d.run_typed(cx, &p)
     };
     let pr = run("prescription", json!({}))?;
     let pr: &PrescriptionOut = pr.get().ok_or("the prescription result has another type")?;

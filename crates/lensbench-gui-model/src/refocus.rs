@@ -3,8 +3,10 @@
 use crate::lens_data::Row;
 use lensbench_core::text::fmt_num;
 use lensbench_docedit::doc_view::DocView;
-use lensbench_docedit::fig_edit::END_GAP;
+use lensbench_docedit::fig_edit::{last_gap_differs, lengthen_last, END_GAP};
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_project::doc_ops::DocOp;
+use lensbench_project::Project;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -55,17 +57,9 @@ impl Refocus {
         (cmd, Map::from_iter([(key.to_string(), value)]))
     }
 
-    /// 動かした知らせ: 最後の間隔が was から gap に変わった（was が無い・同じなら、今の値だけ）。要素を足した続きの was は、
-    /// 足す前の最後の間隔（足した要素の前の間隔が [`END_GAP`] に変わったことも言う）
+    /// 利用者が選んで動かした知らせ: 最後の間隔が was から gap に変わった（was が無い・同じなら、今の値だけ）
     pub fn moved(self, was: Option<f64>, gap: f64) -> String {
         let now = mm(gap);
-        if self == Refocus::Added {
-            let at = trf("Image at paraxial focus (last air {} mm)", &[&now]);
-            return match end_gap_note(was) {
-                Some(n) => format!("{n} / {at}"),
-                None => at,
-            };
-        }
         match (self, was.map(mm).filter(|w| *w != now)) {
             (Refocus::Spot, Some(w)) => trf(
                 "Moved the image to the smallest spot (last air {} mm, was {} mm)",
@@ -80,14 +74,22 @@ impl Refocus {
         }
     }
 
-    /// 要素を足したが、像面を動かさなかった知らせ。was は [`Refocus::moved`] と同じ
-    pub fn not_moved(was: Option<f64>) -> String {
-        let why =
-            tr("The image was not moved (the added element forms no real paraxial image nearby)");
-        match end_gap_note(was) {
-            Some(n) => format!("{n} / {why}"),
-            None => why.into(),
-        }
+    /// 並びの最後に要素を足した続きの知らせ: 足した要素の前の間隔が was（足す前の最後の間隔）から [`END_GAP`] に変わったことと、
+    /// 像面を動かした先の間隔 gap（動かさなかったら None）
+    pub fn added(was: Option<LastGap>, gap: Option<f64>) -> String {
+        let at = match gap {
+            Some(g) => trf("Image at paraxial focus (last air {} mm)", &[&mm(g)]),
+            None => tr(
+                "The image was not moved (the added element forms no real paraxial image nearby)",
+            )
+            .into(),
+        };
+        let differs = was.filter(|w| w.differs).map(|_| {
+            tr("The differences between the states are now in the gap after the added element")
+                .to_string()
+        });
+        let notes = [end_gap_note(was.map(|w| w.t)), differs, Some(at)];
+        notes.into_iter().flatten().collect::<Vec<_>>().join(" / ")
     }
 
     /// 位置が無いときの理由
@@ -128,9 +130,32 @@ pub struct FocusPoint {
     efl: Option<f64>,
 }
 
-/// 並び v の最後の要素（外した要素も）の後の間隔。最後に足した要素の前になる間隔で、[`Refocus::Added`] の was に使う
-pub fn last_gap(v: &DocView) -> Option<f64> {
-    v.rows.last().map(|r| r.after)
+/// 要素を足す前の、並びの最後の間隔
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LastGap {
+    /// 見ている状態の長さ
+    pub t: f64,
+    /// 状態で違うか
+    pub differs: bool,
+}
+
+/// 文書 p の並び v の最後の要素（外した要素も）の後の間隔。最後に足した要素の前になる間隔で、[`Refocus::added`] に渡す
+pub fn last_gap(p: &Project, v: &DocView) -> Option<LastGap> {
+    Some(LastGap {
+        t: v.rows.last()?.after,
+        differs: last_gap_differs(p, v),
+    })
+}
+
+/// 並びの最後に足した要素の後の間隔を近軸の焦点 to までにする操作: 今の系の面の表 rows の像面までの間隔から動く分だけ、基本と
+/// 全部の状態で延ばす（足した要素は全部の状態に入る）。後ろに間隔の無い要素が最後なら None
+pub fn added_ops(
+    p: &Project,
+    v: &DocView,
+    rows: &[Row],
+    to: &FocusPoint,
+) -> Option<Result<Vec<DocOp>, String>> {
+    lengthen_last(p, v, to.gap - image_gap(rows)?)
 }
 
 /// 組んだ系の面の表 rows の、像面の前の面から像面までの間隔（光の進む向きに正）。選んで像面を動かすときの

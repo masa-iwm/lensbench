@@ -926,8 +926,13 @@ fn too_fast_a_beam_is_refused_instead_of_gaining_power() {
         assert!((got / want - 1.0).abs() < 0.02, "w0 {w0}: {got} vs {want}");
         assert!((r.beam.power() - 1.0).abs() < 0.03, "{}", r.beam.power());
     }
-    // 直す前のパワーは 8.9・156・8.7 倍
-    for (w0, n) in [(7.0, 256), (10.0, 256), (8.0, 512)] {
+    // 前は 8.7 倍になった場（角度の正弦の座標に移すと標本が足り、標本 2 倍の場と同じになる）
+    let (a, b) = (go(8.0, 512).unwrap().beam, go(8.0, 1024).unwrap().beam);
+    assert!((b.power() - 1.0).abs() < 1e-4, "{}", b.power());
+    assert!((a.power() - 1.0).abs() < 3e-3, "{}", a.power());
+    assert!((a.rms_width() / b.rms_width() - 1.0).abs() < 0.01);
+    // それでも標本が足りない: 直す前のパワーは 8.9・156 倍と、10 mm の標本 512
+    for (w0, n) in [(7.0, 256), (10.0, 256), (10.0, 512)] {
         let e = go(w0, n).unwrap_err().to_string();
         assert!(e.contains("cannot be followed to surface 3"), "{w0}: {e}");
     }
@@ -1263,5 +1268,53 @@ fn a_tilted_plane_near_the_focus_sees_the_cosine() {
             assert!((p - 1.0).abs() < 5e-3, "{z} {top_hat}: power {p}");
             assert!((i / 0.5 - 1.0).abs() < 0.03, "{z} {top_hat}: peak {i}");
         }
+    }
+}
+
+/// 速い集光（NA 0.14、焦点 6 mm）を焦点へ伝える: 標本が多くて Rayleigh-Sommerfeld の積分を使わないときも、パワーが減らず、
+/// 積分（標本 128）と同じ場になる。中心から外れたビーム（斜めに集まる）も。直す前はパワーが 1〜3 % 減っていた
+#[test]
+fn a_fast_focus_keeps_its_power() {
+    // 焦点距離・x と y のウエスト・窓の半幅・中心のずれ（x と y で違う窓と、NA を 2 倍にした物も）
+    for (f, waist, half, decenter) in [
+        (6.0, (0.5, 0.5), (1.6, 1.6), 0.0),
+        (6.0, (0.5, 0.5), (1.6, 1.6), 0.6),
+        (6.0, (0.5, 0.3), (1.6, 1.0), 0.1),
+        (3.0, (0.5, 0.5), (1.6, 1.6), 0.0),
+        (3.0, (0.5, 0.35), (1.6, 1.1), 0.0),
+    ] {
+        let s = sys(&format!(
+            "{HEAD}SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 1\n\
+         SURF 2\n  TYPE PARAXIAL\n  PARM 1 {f}\n  PARM 2 0\n  DISZ {f}\n\
+         SURF 3\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n"
+        ));
+        let go = |n: usize| {
+            let o = PopSysOpts {
+                start: 2,
+                end: s.image(),
+                n,
+                half: Some(half),
+                ..Default::default()
+            };
+            let b = StartBeam::Gauss {
+                waist,
+                waist_z: (0.0, 0.0),
+                decenter: (0.0, decenter),
+            };
+            pop_system(&s, &b, &o).unwrap()
+        };
+        let (a, b) = (go(256), go(128));
+        let how = |p: &lensbench_analysis::pop_sys::PopSys| p.steps.last().unwrap().method;
+        use lensbench_analysis::pop::PopMethod::{Direct, Fresnel};
+        assert_eq!((how(&a), how(&b)), (Some(Fresnel), Some(Direct)));
+        let p = a.beam.power();
+        assert!((p - 1.0).abs() < 1e-4, "{f} {waist:?} {decenter}: {p}");
+        let (w, want) = (a.beam.rms_width(), b.beam.rms_width());
+        assert!(
+            (w / want - 1.0).abs() < 2e-3,
+            "{f} {waist:?} {decenter}: {w} {want}"
+        );
+        let ov = full_overlap(&a.beam, &b.beam);
+        assert!(ov > 0.9999, "{f} {waist:?} {decenter}: {ov}");
     }
 }

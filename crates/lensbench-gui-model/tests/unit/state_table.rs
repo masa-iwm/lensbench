@@ -1656,3 +1656,65 @@ fn a_group_has_an_on_off_row() {
     let v = serde_json::to_value(&d.p.blocks[2]).unwrap();
     assert!(v.get("on").is_none(), "{v}");
 }
+
+/// 種類を替える編集は、1 度の編集の分をまとめて換算を頼む。条件で定める視野・今と同じ種類だけなら頼まない
+#[test]
+fn type_cells_ask_for_the_conversion() {
+    let d = Doc::new(vec![lens("L1")], &["a", "b"]);
+    let (f, a) = (Item::Sys(SysQ::FieldType), Item::Sys(SysQ::ApType));
+    let set = |it: &Item, st: Option<&str>, i: usize| {
+        McEdit::Set(it.clone(), st.map(Into::into), Val::Choice(i, &[]))
+    };
+    let asked = |e: &[McEdit]| TypeEdits::of(&d.p, e).map(|q| q.params["changes"].clone());
+    assert_eq!(asked(&[set(&f, None, 0), set(&a, Some("a"), 0)]), None);
+    assert_eq!(asked(&[set(&f, None, 4)]), None);
+    let x = McEdit::Set(Item::Sys(SysQ::FieldX(0)), None, Val::Num(1.0));
+    assert_eq!(asked(std::slice::from_ref(&x)), None);
+    assert_eq!(
+        asked(&[
+            set(&f, None, 3),
+            x,
+            set(&f, Some("b"), 0),
+            set(&a, Some("a"), 1)
+        ]),
+        Some(json!([
+            {"state": null, "fields": "real_image_height"},
+            {"state": "b", "fields": "angle"},
+            {"state": "a", "aperture": "fnum"},
+        ]))
+    );
+    // 基本の種類に戻すのも、同じ編集で替えた基本の種類への換算
+    assert_eq!(
+        asked(&[set(&f, None, 3), McEdit::Clear(f.clone(), "a".into())]).unwrap()[1],
+        json!({"state": "a", "fields": "real_image_height"})
+    );
+    let src = picks::Src::conf("a");
+    let d2 = {
+        let mut d = Doc::new(vec![lens("L1")], &["a", "b"]);
+        d.edit(set(&f, Some("a"), 3));
+        d
+    };
+    let q = TypeEdits::of(&d2.p, &[McEdit::Pick(f, "b".into(), Some((src, 1.0, 0.0)))]).unwrap();
+    assert_eq!(
+        q.params["changes"],
+        json!([{"state": "b", "fields": "real_image_height"}])
+    );
+
+    let q = TypeEdits::of(&d.p, &[set(&a, None, 1), set(&a, Some("b"), 2)]).unwrap();
+    let one = json!({"was": "epd", "from": [10], "to": [5], "left": [], "notes": []});
+    let (_, said) = q
+        .done(&json!({"ops": [], "changes": [one, {"error": "no"}]}))
+        .unwrap();
+    assert!(
+        said.bad && said.text().contains("(b): no"),
+        "{}",
+        said.text()
+    );
+    assert!(said.text().contains("F/# 5"), "{}", said.text());
+    let (_, said) = q.done(&json!({"ops": [], "changes": [one, one]})).unwrap();
+    assert!(
+        !said.bad && said.text().ends_with("Base, b"),
+        "{}",
+        said.text()
+    );
+}

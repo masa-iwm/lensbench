@@ -25,6 +25,7 @@ use lensbench_project::Environment;
 
 use crate::fields::{List, Row};
 
+pub(crate) use change_type::{left_text, type_told};
 pub use change_type::{remove_label, remove_left, type_request, TypeNote, TypeRequest, CONVERTING};
 pub use detector::{
     camera_specs, fit_params, fit_problems, has_plates, keep_sensor, mount_ids, notes_of,

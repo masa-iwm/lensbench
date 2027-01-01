@@ -7,6 +7,7 @@
 //!   持っていれば、表の数の意味は 1 つなので全部
 //! - 換算した値が基本と同じになった状態は自分の値を外し、違うようになった状態は自分の値を持つ。換算できない状態は、前の種類の
 //!   値を自分で持つ（光線は変わらない）
+//! - ほかの状態の値のピックアップは、新しい種類の値でも同じ倍率・オフセットで決まれば残し、決まらなくなれば外して値を書く
 //! - 動きの表は、最初の印の状態（無ければ替えた所）で換算する。どの位置でも同じ値になれば表から外し、位置で違うように
 //!   なれば足す。換算できない表は残し、[`Retyped::left`] に書く
 //! - 表は全部の状態に同じ値を当てるので、表を作った状態とレンズの違う状態では前と同じにならないことがある。位置ごとに比べて、
@@ -22,6 +23,7 @@ use lensbench_core::{Result, System};
 use lensbench_project::doc_ops::{self, DocOp};
 use lensbench_project::motions::{Motion, MotionPos};
 use lensbench_project::open::{Opened, Source};
+use lensbench_project::value_at::ValueAt;
 use lensbench_project::{ApertureSpec, Block, Project};
 use serde_json::{json, Map, Value};
 
@@ -37,9 +39,21 @@ pub enum To {
     Aperture(ApertureKind),
 }
 
+impl To {
+    /// 種類の名前（プロジェクトに書く形）
+    pub fn key(self) -> Value {
+        match self {
+            To::Fields(k) => json!(k),
+            To::Aperture(k) => json!(k),
+        }
+    }
+}
+
 /// 種類を替えた結果
 #[derive(Debug, Default)]
 pub struct Retyped {
+    /// 替えた所（state）の前の種類。もうその種類なら None（操作も無い）
+    pub was: Option<To>,
     /// 当てる文書の操作
     pub ops: Vec<DocOp>,
     /// 替えた所（state）の前の値と新しい値（視野は x・y の並び、開口は 1 つ。絞りの径は半径）
@@ -325,6 +339,31 @@ pub fn change_type(
     job.run(state)
 }
 
+/// 種類の変更 changes（状態と種類）を、前の変更を当てた文書に順に当てる。換算できない変更は飛ばし、理由を返す
+pub fn change_types(
+    src: &Source,
+    c: &SysSpec,
+    changes: &[(Option<String>, To)],
+) -> lensbench_core::Result<Vec<Result<Retyped>>> {
+    let mut now: Option<Source> = None;
+    let mut out = Vec::new();
+    for (state, to) in changes {
+        let src = now.as_ref().unwrap_or(src);
+        let r = change_type(src, c, state.as_deref(), *to);
+        if matches!(r, Err(Error::Cancelled)) {
+            return Err(Error::Cancelled);
+        }
+        if let (Ok(r), Some(p)) = (&r, src.project()) {
+            if !r.ops.is_empty() {
+                let p = doc_ops::apply(p, &r.ops).map_err(Error::Invalid)?;
+                now = src.with_project(p);
+            }
+        }
+        out.push(r);
+    }
+    Ok(out)
+}
+
 impl Job<'_> {
     fn run(&self, state: Option<&str>) -> Result<Retyped> {
         let (p, item) = (self.p, self.item());
@@ -342,6 +381,7 @@ impl Job<'_> {
         if from == self.to {
             return Ok(out);
         }
+        out.was = Some(from);
 
         // 替える所。表がその値を持てば、1 つの状態だけを替えることはできない
         let tabled = (p.motions.iter()).any(|m| m.moves().iter().any(|k| self.moves(k)));
@@ -439,6 +479,7 @@ impl Job<'_> {
         if places.contains(&None) && !values.contains_key(&None) {
             kept.push(named(&None));
         }
+        let mut wanted = BTreeMap::new();
         for s in &places {
             let Some(name) = s else { continue };
             let w = match values.get(s) {
@@ -448,6 +489,7 @@ impl Job<'_> {
                     self.kept(&docs[s])
                 }
             };
+            wanted.insert(name.clone(), w.clone());
             if same_item(&w, &base) {
                 if has(name) {
                     ops.push(set_state(name, Value::Null));
@@ -460,34 +502,96 @@ impl Job<'_> {
             }
         }
         let mut doc = doc_ops::apply(p, &ops).map_err(Error::Invalid)?;
+        let mut unpicked = Vec::new();
         if self.to == To::Aperture(ApertureKind::Float) {
-            for s in places.iter().filter(|s| s.is_some()) {
-                let Some(name) = s else { continue };
-                let (Some(v), Some(at)) = (values.get(s), stops.get(s)) else {
-                    continue;
-                };
-                let now = self.source(&doc)?;
-                let now = self.open(&now, Some(name), &[]).ok();
-                let now = now.map(|o| o.system.surfaces[o.system.stop()].semi);
-                if now.is_some_and(|r| near(&[r], v, TIDY_ROUND)) {
-                    continue;
+            // 絞りの半径を書く所: 替えた状態と、もともと絞りの径を使う状態（基本の半径に付いていく値を前のままに）
+            let mut stop_at: Vec<(String, f64, Option<StopAt>)> = Vec::new();
+            for s in &p.states {
+                let key = Some(s.name.clone());
+                if let (Some(v), Some(at)) = (values.get(&key), stops.get(&key)) {
+                    stop_at.push((s.name.clone(), v[0], Some(at.clone())));
+                } else if !places.contains(&key) {
+                    let d = p.with_state(&s.name)?;
+                    let Ok(o) = self.open(self.src, Some(&s.name), &[]) else {
+                        continue;
+                    };
+                    if d.aperture.kind == ApertureKind::Float {
+                        let r = o.system.surfaces[o.system.stop()].semi;
+                        stop_at.push((s.name.clone(), r, StopAt::of(&o, &d)));
+                    }
                 }
-                let add = match at.op(&doc, Some(name), v[0]) {
-                    Some(op) => {
-                        if !has(name) && !own.contains(name) {
-                            own.push(name.clone());
-                        }
-                        op
-                    }
-                    // 前の絞りの径は状態で変えられないので、前の種類の値を持つ
-                    None => {
-                        kept.push(name.clone());
-                        set_state(name, self.kept(&docs[s]))
-                    }
-                };
-                doc = doc_ops::apply(&doc, std::slice::from_ref(&add)).map_err(Error::Invalid)?;
-                ops.push(add);
             }
+            // 書いた半径をほかの状態のピックアップが写すので、どの状態も変わらなくなるまで
+            let mut round = 0;
+            loop {
+                let mut again = false;
+                let mut given_up = Vec::new();
+                for (name, r, at) in &stop_at {
+                    let now = self.open(&self.source(&doc)?, Some(name), &[]).ok();
+                    let now = now.map(|o| o.system.surfaces[o.system.stop()].semi);
+                    if now.is_some_and(|x| near(&[x], &[*r], TIDY_ROUND)) {
+                        continue;
+                    }
+                    let write = at.as_ref().and_then(|at| at.op(&doc, Some(name), *r));
+                    let add = match write.filter(|_| round <= stop_at.len()) {
+                        Some(op) => {
+                            if places.contains(&Some(name.clone()))
+                                && !has(name)
+                                && !own.contains(name)
+                            {
+                                own.push(name.clone());
+                            }
+                            let key = at.as_ref().and_then(StopAt::key);
+                            let state = doc.states.iter().find(|x| x.name == *name);
+                            let picks = state.map(|x| x.picks.clone()).unwrap_or_default();
+                            let (gone, picks): (Vec<_>, Vec<_>) = (picks.into_iter())
+                                .partition(|x| Some(x.to.to_string()) == key);
+                            let mut add = Vec::new();
+                            if !gone.is_empty() {
+                                unpicked.extend(key.map(|k| format!("{k} ({name})")));
+                                add.push(DocOp::SetPicks {
+                                    state: name.clone(),
+                                    picks,
+                                });
+                            }
+                            add.push(op);
+                            add
+                        }
+                        // 書けない状態（前の絞りの径は状態で変えられない）は、前の種類の値を持つ
+                        None if places.contains(&Some(name.clone())) => {
+                            let w = self.kept(&docs[&Some(name.clone())]);
+                            kept.push(name.clone());
+                            own.retain(|x| x != name);
+                            wanted.insert(name.clone(), w.clone());
+                            given_up.push(name.clone());
+                            vec![set_state(name, w)]
+                        }
+                        None => {
+                            return Err(Error::Invalid(
+                                "the stop's radius can't be written in the project (give the stop surface's block an id)".into(),
+                            ))
+                        }
+                    };
+                    doc = doc_ops::apply(&doc, &add).map_err(Error::Invalid)?;
+                    ops.extend(add);
+                    again = true;
+                }
+                stop_at.retain(|x| !given_up.contains(&x.0));
+                if !again {
+                    break;
+                }
+                round += 1;
+            }
+        }
+        // 外したピックアップの値を写す状態もあるので、外す物が無くなるまで
+        loop {
+            let (more, told) = self.unpick(&doc, &wanted)?;
+            if more.is_empty() {
+                break;
+            }
+            doc = doc_ops::apply(&doc, &more).map_err(Error::Invalid)?;
+            ops.extend(more);
+            unpicked.extend(told);
         }
 
         // 動きの表
@@ -549,6 +653,12 @@ impl Job<'_> {
                 own.join(", ")
             ));
         }
+        if !unpicked.is_empty() {
+            out.notes.push(format!(
+                "the pickups of these values were removed, because the same light is no longer a multiple of the value they follow: {}",
+                unpicked.join(", ")
+            ));
+        }
         if !kept.is_empty() {
             out.notes.push(format!(
                 "these states keep the old type, because their values can't be written in the new one: {}",
@@ -566,6 +676,73 @@ impl Job<'_> {
         }
         out.ops = ops;
         Ok(out)
+    }
+
+    /// 種類を替えた文書 doc で、状態のピックアップが項目の値を替えてしまう所: 値が前と違うようになったピックアップを外し、値
+    /// （wanted、替えなかった状態は前の値）を状態に書く操作と、外した所の名前
+    fn unpick(
+        &self,
+        doc: &Project,
+        wanted: &BTreeMap<String, Value>,
+    ) -> Result<(Vec<DocOp>, Vec<String>)> {
+        let item = self.item();
+        let mut off = Vec::new();
+        for s in &doc.states {
+            let of = |at: &ValueAt| match at {
+                ValueAt::System(x) => x.system.strip_prefix(item).map(str::to_string),
+                _ => None,
+            };
+            if !s.picks.iter().any(|x| of(&x.to).is_some()) {
+                continue;
+            }
+            let want = match wanted.get(&s.name) {
+                Some(w) => w.clone(),
+                None => self.kept(&self.p.with_state(&s.name)?),
+            };
+            let now = self.kept(&doc.with_state(&s.name)?);
+            let same = |k: &str| match (want.pointer(k), now.pointer(k)) {
+                (Some(a), Some(b)) => match (a.as_f64(), b.as_f64()) {
+                    (Some(a), Some(b)) => near(&[a], &[b], TIDY_ROUND),
+                    _ => a == b,
+                },
+                (a, b) => a == b,
+            };
+            let (gone, picks): (Vec<_>, Vec<_>) =
+                (s.picks.iter().cloned()).partition(|x| of(&x.to).is_some_and(|k| !same(&k)));
+            if gone.is_empty() {
+                continue;
+            }
+            let keys = gone.iter().filter_map(|x| of(&x.to));
+            let told: Vec<String> = keys.map(|k| format!("{item}{k} ({})", s.name)).collect();
+            let from: Vec<String> = gone.iter().map(|x| x.from.clone()).collect();
+            let ops = vec![
+                DocOp::SetPicks {
+                    state: s.name.clone(),
+                    picks,
+                },
+                DocOp::SetState {
+                    state: s.name.clone(),
+                    block: None,
+                    fields: one(item, want),
+                    rows: Some(Vec::new()),
+                },
+            ];
+            off.push((&s.name, from, ops, told));
+        }
+        // 写す元の状態も直すなら、元を直してから見る（元が前の値に戻れば、ピックアップは残せる）
+        let waits = |x: &(&String, Vec<String>, _, _)| {
+            (off.iter()).any(|y| y.0 != x.0 && x.1.contains(y.0))
+        };
+        let first: Vec<bool> = off.iter().map(|x| !waits(x)).collect();
+        let all = !first.contains(&true);
+        let (mut ops, mut told) = (Vec::new(), Vec::new());
+        for (x, now) in off.into_iter().zip(first) {
+            if now || all {
+                ops.extend(x.2);
+                told.extend(x.3);
+            }
+        }
+        Ok((ops, told))
     }
 
     fn source(&self, p: &Project) -> Result<Source> {

@@ -9,8 +9,8 @@
 //!   面はレンズデータの TCE の列。温度差 ΔT は元の系の温度から
 //! - 曲率 c / (1 + α ΔT)、非球面（偶数次）の r^(2n) の係数 × (1 + α ΔT)^(1 − 2n)、円錐係数はそのまま。半直径・機械半径・
 //!   チップゾーンは × (1 + α ΔT)。ガラスの厚さは × (1 + α ΔT)（そのガラスの α）
-//! - 面タイプのパラメータ（2026 R1.01 で 10 種を確かめた）は [`asph_exponent`]。表に置けないもの（トロイダル面・Binary 2・
-//!   Fresnel の曲率と係数、Zernike の項など）は変えずに注意を出す
+//! - 面タイプのパラメータ（2026 R1.01 で 10 種を確かめた）は [`asph_exponent`]。表に置けないもの（トロイダル面・Fresnel の
+//!   曲率と係数、Zernike の項、Binary 2 の位相の正規化半径など）は変えずに注意を出す
 //! - 空気の間隔は、間隔の前後の面の縁を結ぶ薄い円筒のスペーサー（α は間隔の面のレンズデータの TCE）とみる。
 //!   0 なら設定の鏡筒の係数 [`ThermalSpec::housing_tce`]。スペーサーの長さ（縁から縁）が × (1 + α_m ΔT)、縁の高さの伸びは面ごとに [`Edge`]。中心の厚さは縁の長さと、その高さでの
 //!   温度の後の矢高から決める
@@ -213,7 +213,7 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
         if d.ignore || d.is_coord_break() || !lens[j] {
             continue;
         }
-        // 曲率を表に置けない面（Tilted は形に効かない。トロイダル面・Binary 2 は lensbench の表に置けない）
+        // 曲率を表に置けない面（Tilted は形に効かない。トロイダル面・Fresnel は lensbench の表に置けない）
         if s0.check_param(Param::new(j, Kind::Curv)).is_err() {
             if d.c != 0.0 {
                 warnings.push(format!("surface {j}: the curvature is not scaled (it can't be a configuration row of this surface type)"));

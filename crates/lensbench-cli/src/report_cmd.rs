@@ -41,9 +41,8 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
         eprintln!("{}", lensbench_core::i18n::warning(w));
     }
     let spec = c.spec();
-    let placed = lensbench_engine::defs::bom::placements(
-        &lensbench_engine::source::FileSource::new(&spec, None),
-    )?;
+    let src = lensbench_engine::source::FileSource::new(&spec, None);
+    let placed = lensbench_engine::defs::bom::placements(&src)?;
     let layout = match &a.layout {
         Some(p) => {
             let t = std::fs::read_to_string(p).map_err(AppError::io_at(p))?;
@@ -67,11 +66,15 @@ pub(crate) fn report(a: ReportArgs) -> Result<Value, AppError> {
         state: lensbench_engine::report::state_label(&r.sys, &spec, &spec.at),
     };
     let states = lensbench_engine::report::states_of(&spec);
+    let cx = lensbench_analysis::Cx {
+        system: &r.sys,
+        source: Some(&src),
+    };
     let (bytes, notes) = if lensbench_engine::report::is_xlsx(&a.out) {
-        let b = lensbench_engine::report::xlsx(&r.sys, &placed, &o, &states)?;
+        let b = lensbench_engine::report::xlsx(&cx, &placed, &o, &states)?;
         (b.bytes, b.notes)
     } else {
-        let rep = lensbench_engine::report::html(&r.sys, &placed, &o, &states)?;
+        let rep = lensbench_engine::report::html(&cx, &placed, &o, &states)?;
         (rep.html.into_bytes(), rep.notes)
     };
     lensbench_core::vfs::write(&a.out, &bytes).map_err(AppError::io_at(&a.out))?;

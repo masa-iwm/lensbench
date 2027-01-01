@@ -27,6 +27,7 @@ mod read;
 mod sheet;
 mod stages;
 mod sys_faces;
+mod types;
 mod view;
 pub use edits::{EditOps, McEdit};
 pub use faces::face_items;
@@ -34,6 +35,7 @@ pub use read::{McDoc, McElem, McRead};
 pub use sheet::{check, Act, CellMenu, Done, McSheet, PartChoice, Parts, Row, Source};
 pub use stages::stage_ranges;
 pub use sys_faces::{FaceIndex, FaceSigns, SysFaces};
+pub use types::{TypeEdits, TypesSaid};
 pub use view::{about, row_mark, stateless, View};
 
 /// 要素の面の値（マルチコンフィグの面の行）。面は要素の面のうち座標ブレークを除いた番号、field は面の値の名前
