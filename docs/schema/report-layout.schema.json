@@ -138,7 +138,7 @@
       ]
     }
   },
-  "$id": "https://masa-iwm.github.io/lensbench/schema/v0.33/report-layout.schema.json",
+  "$id": "https://masa-iwm.github.io/lensbench/schema/v0.34/report-layout.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "系のまとめに載せる節（Excel ではシート）の並び。注意の節は並びに書かず、いつも最後に付く",

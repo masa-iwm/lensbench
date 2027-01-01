@@ -848,7 +848,7 @@
       "type": "object"
     }
   },
-  "$id": "https://masa-iwm.github.io/lensbench/schema/v0.33/tolerance.schema.json",
+  "$id": "https://masa-iwm.github.io/lensbench/schema/v0.34/tolerance.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "設定（すべて省略可。省いた項目は [`Default`] の値）",
