@@ -9,6 +9,7 @@ use lensbench_gui_kit::theme;
 use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 use lensbench_gui_kit::widgets::{fields::row, menu::menu_button, word, Num};
 use lensbench_gui_model::run_set::focus::{self as fs, sheet::VarSheet};
+use lensbench_gui_model::run_set::gap;
 use lensbench_gui_model::run_set::names::Sys;
 use lensbench_project::{FocusSaved, FocusVarRow, Project};
 
@@ -96,6 +97,10 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut FocusSaved, doc: &Project) {
             ui.selectable_value(&mut p.focus, "image".into(), tr("Sharpest image"));
             ui.selectable_value(&mut p.focus, "paraxial".into(), tr("Paraxial image"));
         });
+        gap_row(ui, &mut p.min_gap);
+        if let Some(t) = fs::gap_note(p) {
+            note(ui, t);
+        }
         row(ui, tr("Image merit"), |ui, _| {
             ui.selectable_value(&mut p.merit, "spot".into(), tr("Spot"));
             ui.selectable_value(&mut p.merit, "wavefront".into(), tr("Wavefront"));
@@ -107,6 +112,14 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut FocusSaved, doc: &Project) {
         row(ui, tr("Pupil rings"), |ui, id| {
             ui.add(Num::new(&mut p.rings).range(1..=20)).labelled_by(id);
         });
+    });
+}
+
+/// 間隔の下限の欄
+pub(crate) fn gap_row(ui: &mut Ui, x: &mut f64) {
+    row(ui, gap::label(), |ui, id| {
+        let num = ui.add(Num::new(x).range(gap::RANGE));
+        num.labelled_by(id).on_hover_text(gap::tip());
     });
 }
 

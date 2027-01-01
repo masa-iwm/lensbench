@@ -5,7 +5,9 @@ use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::sheet::Sheet;
 use lensbench_gui_model::run_apply::focus::apply_ops;
 use lensbench_gui_model::run_out::{focus::parts, Cell, Grid, Part};
-use lensbench_gui_model::run_set::focus::{params, saved, sheet::VarSheet, var_names, zoom_text};
+use lensbench_gui_model::run_set::focus::{
+    gap_note, params, saved, sheet::VarSheet, var_names, zoom_text,
+};
 use lensbench_gui_model::run_set::names::Sys;
 use lensbench_gui_model::run_set::sets::Sets;
 use lensbench_project::motions::Motion;
@@ -36,6 +38,12 @@ fn settings_become_params() {
     assert_eq!(p["linked"], json!([{"name": "G4.shift", "ratio": -0.5}]));
     assert_eq!((&p["near"], &p["far"]), (&json!(300.0), &Value::Null));
     assert!(p.get("state").is_none() && p.get("distances").is_none());
+    // 間隔の下限が効くのは、比の無い量が 2 つ以上のときだけ
+    assert!(gap_note(&s).is_some());
+    s.vars[1].name = "G3.shift".into();
+    s.min_gap = 0.5;
+    assert!(gap_note(&s).is_none());
+    assert_eq!(params(&s).unwrap()["min_gap"], 0.5);
     s.distances = "inf, 2000,500".into();
     s.zoom = "50, 100".into();
     s.state = "wide".into();

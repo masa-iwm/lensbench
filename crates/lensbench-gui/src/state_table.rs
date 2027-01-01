@@ -4,9 +4,11 @@
 use egui::{RichText, Ui};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::sheet::Sheet;
-use lensbench_gui_kit::widgets::menu::{context_menu, menu_button};
+use lensbench_gui_kit::widgets::menu::{context_menu, menu_button, menu_button_stay};
 use lensbench_gui_kit::widgets::sheet::{SheetState, SheetUi};
+use lensbench_gui_kit::widgets::Num;
 use lensbench_gui_model::run_apply::motion;
+use lensbench_gui_model::run_set::gap;
 use lensbench_gui_model::state_table::{
     about, add, CellMenu, HeadAct, Item, McRead, McSheet, PartChoice, Source, View,
 };
@@ -27,7 +29,7 @@ pub(crate) fn ui(ui: &mut Ui, view: &mut View, sheet: &mut SheetState, src: Sour
             view.add_state(c);
         }
         add_row_menu(ui, &src, view);
-        menu_button(ui, "…", |ui| {
+        menu_button_stay(ui, "…", |ui| {
             ui.checkbox(&mut view.all, tr("Show values not changed in any state"));
             ui.separator();
             motion_items(ui, &c.states(), view);
@@ -88,6 +90,14 @@ fn motion_items(ui: &mut Ui, states: &[String], view: &mut View) {
     let mut solve = !view.interpolate;
     ui.checkbox(&mut solve, name).on_hover_text(tip);
     view.interpolate = !solve;
+    // 補間だけなら、間隔は状態の値で決まる
+    ui.add_enabled_ui(solve, |ui| {
+        ui.horizontal(|ui| {
+            let name = ui.label(gap::label());
+            let num = ui.add(Num::new(&mut view.min_gap).range(gap::RANGE));
+            num.labelled_by(name.id).on_hover_text(gap::tip());
+        });
+    });
 }
 
 /// 「+ 行」のメニュー: 系の値（波長・開口・視野・その他）、絞りの面、要素ごと（ON/OFF・後の空気・偏心と傾き・
@@ -297,11 +307,11 @@ fn pick_menu(ui: &mut Ui, m: &CellMenu) {
         ui.horizontal(|ui| {
             ui.label("×");
             let a = ui
-                .add(lensbench_gui_kit::widgets::Num::new(&mut k).max_decimals(6))
+                .add(Num::new(&mut k).max_decimals(6))
                 .accessible_name(tr("Scale"));
             ui.label("+");
             let b = ui
-                .add(lensbench_gui_kit::widgets::Num::new(&mut o).max_decimals(6))
+                .add(Num::new(&mut o).max_decimals(6))
                 .accessible_name(tr("Offset"));
             if a.changed() || b.changed() {
                 m.scale(k, o);

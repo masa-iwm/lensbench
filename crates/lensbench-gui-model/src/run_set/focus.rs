@@ -5,7 +5,7 @@ pub mod sheet;
 use super::names::{names, Set, Sys};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::motions::{MotionAxis, MotionRole};
-use lensbench_project::{FocusSaved, Project};
+use lensbench_project::{FocusSaved, FocusVarRow, Project};
 use serde_json::Value;
 
 /// プロジェクトに残す形（既定のままなら None）
@@ -53,6 +53,15 @@ pub fn zoom_label() -> &'static str {
 /// 物体距離の並びの欄の説明
 pub fn distances_tip() -> &'static str {
     tr("Comma-separated distances to solve (inf, 2000, 500). The nearest and farthest distances and the number of distances are not used then")
+}
+
+/// 間隔の下限の欄の下の説明。別々に解く量が 2 つ以上なら下限が効くので None（計算の側と同じ）
+pub fn gap_note(s: &FocusSaved) -> Option<&'static str> {
+    let own = |v: &&FocusVarRow| !v.name.trim().is_empty() && v.ratio.trim().is_empty();
+    let alone = s.vars.iter().filter(own).count() < 2;
+    alone.then(|| {
+        tr("Used only when two or more values are solved separately (rows without a ratio)")
+    })
 }
 
 /// 「変数」の表の下の説明

@@ -122,6 +122,7 @@ fn known(k: &str) -> Option<&'static str> {
         "housing_tce" => tr("Housing expansion [1e-6/°C]"),
         "pmag" => tr("Paraxial magnification"),
         "steps" => tr("Points between states"),
+        "min_gap" => crate::run_set::gap::label(),
         "merit" => tr("Merit function"),
         "reference" => tr("Reference"),
         "rings" => tr("Pupil rings"),

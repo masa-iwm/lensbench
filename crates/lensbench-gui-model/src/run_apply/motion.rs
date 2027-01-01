@@ -21,12 +21,12 @@ pub fn put(t: &Project, m: &Motion) -> Vec<DocOp> {
     }]
 }
 
-/// 文書 t の状態から役 role の動きを作る頼み（使う状態と、間の点を解くかは表の表示の設定 v から）。名前は、同じ役の動きが
+/// 文書 t の状態から役 role の動きを作る頼み（使う状態と、間の点を解くか・間隔の下限は表の表示の設定 v から）。名前は、同じ役の動きが
 /// あればそのまま
 pub fn from_states(t: &Project, role: MotionRole, v: &View) -> Value {
     let names = t.states.iter().map(|s| &s.name);
     let used: Vec<&String> = names.filter(|n| !v.unused.contains(n)).collect();
-    json!({"role": role, "name": name(t, role), "states": used, "solve": !v.interpolate})
+    json!({"role": role, "name": name(t, role), "states": used, "solve": !v.interpolate, "min_gap": v.min_gap})
 }
 
 /// 状態の名前 states から動きを作れるか（使う状態が 2 つ以上あるか）
@@ -34,7 +34,7 @@ pub fn enough(states: &[String], v: &View) -> bool {
     states.iter().filter(|n| !v.unused.contains(n)).count() > 1
 }
 
-/// ズームカーブの実行（設定 p）が解いた状態から、ズームの動きを作る頼み。解くパラメータと像の測り方は実行と同じ
+/// ズームカーブの実行（設定 p）が解いた状態から、ズームの動きを作る頼み。解くパラメータ・間隔の下限・像の測り方は実行と同じ。
 /// 間の点なしで回した結果なら、点の数は計算の側の既定
 pub fn from_zoom(t: &Project, p: &Value) -> Value {
     let role = MotionRole::Zoom;
@@ -45,6 +45,7 @@ pub fn from_zoom(t: &Project, p: &Value) -> Value {
     }
     for k in [
         "vars",
+        "min_gap",
         "merit",
         "reference",
         "rings",

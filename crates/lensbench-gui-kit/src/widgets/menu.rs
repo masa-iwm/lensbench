@@ -68,6 +68,15 @@ pub fn menu_button<'a, R>(
     menu_button_in(ui, atoms, false, add)
 }
 
+/// [`menu_button`]。中を押しても閉じない（数の欄や、続けて切り替える印のあるメニュー。済んだら `ui.close()` を呼ぶ）
+pub fn menu_button_stay<'a, R>(
+    ui: &mut Ui,
+    atoms: impl IntoAtoms<'a>,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<Option<R>> {
+    menu_button_in(ui, atoms, true, add)
+}
+
 /// [`menu_button`]。`keep_open` なら、中を押しても閉じない（外を押すか、中身が `ui.close()` を呼んだときだけ閉じる。
 /// 印の付く項目を続けて切り替えられる）。中のメニューの閉じ方は、根のメニューのものに従う
 fn menu_button_in<'a, R>(

@@ -1072,6 +1072,11 @@ fn flow_run_focus_curve_becomes_a_motion() {
     d.press("front.shift");
     assert!(d.app().c.run_ready(k).unwrap_err().contains("nearest"));
     d.type_into("Nearest object distance [mm]", 0, "500");
+    // 間隔の下限は、別々に解く量が 1 つの間は効かないと書く
+    d.type_into("Smallest gap [mm]", 0, "0.5");
+    assert_eq!(d.app().c.d.p.focus.min_gap, 0.5);
+    let note = "Used only when two or more values are solved separately (rows without a ratio)";
+    assert!(d.says(note), "[run focus curve] no note");
     d.h.state_mut().c.d.p.focus.points = 4;
     d.settle();
     d.press_run();

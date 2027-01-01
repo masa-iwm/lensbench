@@ -34,7 +34,15 @@ fn flow_states_become_a_motion() {
         let said = d.app().c.d.status.text.clone();
         assert!(said.starts_with("Made the motion"), "{said}");
     }
-    d.h.state_mut().c.msgs.push(Msg::Undo(true, 2));
+    // 間隔の下限は、打ってもメニューが閉じず、そのまま作れる
+    d.press("More state table actions");
+    d.type_into("Smallest gap [mm]", 0, "90");
+    assert_eq!(d.app().c.d.p.states.min_gap, 90.0);
+    d.press(make);
+    d.settle_rest();
+    let said = d.app().c.d.status.text.clone();
+    assert!(said.contains("less than the limit 90 mm"), "{said}");
+    d.h.state_mut().c.msgs.push(Msg::Undo(true, 3));
     d.settle();
     assert!(*d.app().c.d.doc.truth_ref() == before);
 }

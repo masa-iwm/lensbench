@@ -578,6 +578,12 @@ fn flow_zoom() {
         3,
         "[zoom] the points were not set"
     );
+    d.type_into("Smallest gap [mm]", 0, "0.5");
+    assert_eq!(
+        d.app().c.d.p.zoom.min_gap,
+        0.5,
+        "[zoom] the gap was not set"
+    );
     d.expect("▶ Zoom curves (F9)", "the panel closed");
 }
 

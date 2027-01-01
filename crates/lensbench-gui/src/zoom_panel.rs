@@ -138,6 +138,7 @@ fn run_ui(ui: &mut Ui, p: &mut ZoomSaved, weak: egui::Color32) {
         ui.add(Num::new(&mut p.steps).range(0..=100))
             .labelled_by(id);
     });
+    crate::focus_panel::gap_row(ui, &mut p.min_gap);
     row(ui, tr("Max iterations"), |ui, id| {
         ui.add(Num::new(&mut p.iters).range(1..=1000))
             .labelled_by(id);

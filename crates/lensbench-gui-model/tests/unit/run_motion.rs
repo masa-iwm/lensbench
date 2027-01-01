@@ -35,15 +35,16 @@ fn asks_with_the_chosen_states() {
     let p = from_states(&doc(json!([motion("cam", "d1.t")])), MotionRole::Zoom, &v);
     assert_eq!(
         p,
-        json!({"role": "zoom", "name": "cam", "states": ["a", "b"], "solve": true})
+        json!({"role": "zoom", "name": "cam", "states": ["a", "b"], "solve": true, "min_gap": 0.0})
     );
     v.toggle_used("b");
-    v.interpolate = true;
+    (v.interpolate, v.min_gap) = (true, 0.5);
     assert!(!enough(&names, &v));
     v.toggle_used("b");
     v.toggle_used("c");
     let p = from_states(&doc(json!([])), MotionRole::Focus, &v);
     assert_eq!((&p["name"], &p["solve"]), (&Value::Null, &json!(false)));
+    assert_eq!(p["min_gap"], 0.5);
     assert_eq!(p["states"], json!(["a", "b", "c"]));
 }
 
@@ -51,12 +52,12 @@ fn asks_with_the_chosen_states() {
 #[test]
 fn asks_from_a_zoom_run() {
     let t = doc(json!([]));
-    let run = json!({"configs": ["a", "b"], "vars": [{"name": "d1.t"}], "steps": 0, "merit": "spot",
+    let run = json!({"configs": ["a", "b"], "vars": [{"name": "d1.t"}], "steps": 0, "min_gap": 2.0, "merit": "spot",
         "efl": [50, 60], "iters": 5});
     let p = from_zoom(&t, &run);
     assert_eq!(
         p,
-        json!({"role": "zoom", "name": null, "states": ["a", "b"], "vars": [{"name": "d1.t"}], "merit": "spot"})
+        json!({"role": "zoom", "name": null, "states": ["a", "b"], "vars": [{"name": "d1.t"}], "min_gap": 2.0, "merit": "spot"})
     );
     assert_eq!(from_zoom(&t, &json!({"steps": 4}))["steps"], 4);
 }

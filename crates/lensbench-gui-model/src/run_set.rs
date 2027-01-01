@@ -8,6 +8,7 @@ pub mod extras;
 pub mod flip;
 pub mod focus;
 pub mod follow;
+pub mod gap;
 pub mod kept_cards;
 pub mod names;
 pub mod opt;

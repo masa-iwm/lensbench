@@ -1125,6 +1125,9 @@ Parameters to solve	解くパラメータ
 Add parameters to solve (G2.shift, 7.t, etc.)	解くパラメータ（G2.shift・7.t など）を追加してください
 Paraxial magnification	近軸倍率
 The selected states are solved in order. A state with an empty target is solved for the image only.	選択した状態を並びの順に解きます。目標が空の状態は像だけで解きます（目標がすべて空なら像だけ）。
+Smallest gap [mm]	間隔の下限 [mm]
+The elements that the solved values move are kept at least this far apart, out to their edges. 0 only keeps them from overlapping	解く量で動く要素どうしを、縁まで見てこの値以上離しておきます。0 なら重ならないようにするだけです
+Used only when two or more values are solved separately (rows without a ratio)	別々に解く量（「比」が空の行）が 2 つ以上のときだけ効きます
 Points between states	間の点の数
 Points between adjacent states are traced by continuation (targets change geometrically).	間の点は隣り合う状態の間を継続法でたどります（目標は等比に）。
 Mode	モード

@@ -27,6 +27,8 @@ pub struct View {
     pub show: Option<Item>,
     /// 状態から作る動きの間の点を解かず、補間だけにする
     pub interpolate: bool,
+    /// 状態から作る動きの間の点で、解く量が動かす要素の間隔の下限 [mm]
+    pub min_gap: f64,
     /// 動きに使わない状態
     pub unused: Vec<String>,
     /// 状態から作るよう頼まれた動きの役（頼む側が取り出す）
