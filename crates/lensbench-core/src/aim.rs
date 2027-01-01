@@ -104,6 +104,9 @@ pub(crate) struct Stuck {
     prev: Option<([f64; 2], f64)>,
 }
 
+/// [`Branch::steep`] の、瞳の中心に対する行列式の比の下限（1 では、折り返しの陰の光線がわずかに混じる）
+const STEEP: f64 = 10.0;
+
 /// [`Branch::folds`] で折り返しとみなす、行列式が 0 になる所までの距離の上限（たどる刻みの下限に対して）
 const FOLD_REACH: f64 = 8.0;
 
@@ -175,6 +178,13 @@ impl Branch {
                 || self.joined(&q, a.v)
         };
         a.steady && !(a.det * self.det < 0.0) && near()
+    }
+
+    /// 光線 v の行列式が、瞳の中心の [`STEEP`] 倍以上か（全反射の縁のすぐ内側。そこへ向かって限りなく大きくなる。
+    /// 折り返しの近くでは逆に 0 へ向かう）
+    pub(crate) fn steep(&self, q: impl Fn(&[[f64; 2]]) -> Vec<[f64; 2]>, v: [f64; 2]) -> bool {
+        let (_, j) = jac_at(|v| q(&[v])[0], v, self.h);
+        (j[0] * j[3] - j[1] * j[2]) / self.det >= STEEP
     }
 
     /// 隣の解けた光線からたどって解けた光線 v（絞りの点 t）が、瞳の中心の光線と別の枝にないか。折り返しが島になっている

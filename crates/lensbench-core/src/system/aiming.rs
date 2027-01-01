@@ -717,23 +717,32 @@ impl System {
         // 本数の多い束でも、細かい格子の解けた点が近くに無い光線は解かない（光の届かない所。解けない光線は、反復の上限
         // まで回るので、解ける光線より何倍も長くかかる）
         let hd = 2.0 / (DENSE_GRID - 1) as f64;
-        let unlit = |d: &AimDense, i: usize| {
-            let near = d.grid.nearest(&d.qs, [px[i], py[i]], None);
-            near.is_none_or(|(_, dd)| dd > DARK * hd)
-        };
         let mut dark = vec![false; n];
+        // 当てはめからは解かない光線。光の届く縁の外側の当てはめは外挿なので、ほとんどの光線が解けず、反復を重ねる
+        // だけになる。細かい格子の解けた点が近くにあるものは、下でその点から解く
+        let mut skip = vec![false; n];
         if how == AimUse::Dense {
-            if let Some(d) =
-                (first.as_deref().filter(|s| s.partial())).and_then(|s| self.aim_dense(spec, w, s))
+            if let Some((s, d)) = (first.as_deref().filter(|s| s.partial()))
+                .and_then(|s| Some((s, self.aim_dense(spec, w, s)?)))
             {
-                dark = if n >= PAR_MIN_RAYS && !crate::par::sequential() {
+                // (光の届かない所か, 当てはめから解かないか)
+                let look = |i: usize| -> (bool, bool) {
+                    let q = [px[i], py[i]];
+                    let dd = d
+                        .grid
+                        .nearest(&d.qs, q, None)
+                        .map_or(f64::INFINITY, |x| x.1);
+                    let out = dd > DARK * hd;
+                    (out, out || dd <= DENSE_REACH * hd && !s.inside(q))
+                };
+                (dark, skip) = if n >= PAR_MIN_RAYS && !crate::par::sequential() {
                     (0..n)
                         .into_par_iter()
                         .with_min_len(PAR_CHUNK)
-                        .map(scoped(|i| unlit(d, i)))
-                        .collect()
+                        .map(scoped(look))
+                        .unzip()
                 } else {
-                    (0..n).map(|i| unlit(d, i)).collect()
+                    (0..n).map(look).unzip()
                 };
             }
         }
@@ -759,7 +768,7 @@ impl System {
                 let lit = |&i: &usize| s.nearer([px[i], py[i]], LIT);
                 some((0..n).filter(lit).collect(), &start)
             }
-            None if dark.contains(&true) => some((0..n).filter(|&i| !dark[i]).collect(), &init),
+            None if skip.contains(&true) => some((0..n).filter(|&i| !skip[i]).collect(), &init),
             None => solve(n, &init),
         };
         // 解けなかった光線は、細かい格子の解けた光線のうち DENSE_REACH 区間以内で最も近いものを初期値に
@@ -807,6 +816,14 @@ impl System {
                     }
                 }
             }
+        }
+        // 細かい格子の点から解けなかった光線は、当てはめからも解いてみる（束の中で離れている光線は、下の縁を広げる
+        // 解き直しにも当たらない）
+        let late: Vec<usize> = (0..n)
+            .filter(|&i| skip[i] && !dark[i] && (out[i].1 || out[i].2))
+            .collect();
+        for (&i, r) in late.iter().zip(solve(late.len(), &|k| init(late[k]))) {
+            out[i] = r;
         }
         // 近軸の初期値で解けなかった光線は、当てはめの初期値から解き直す
         if n < AIM_FIT_MIN && out.iter().any(|o| o.1 || o.2) {
@@ -1026,6 +1043,8 @@ impl System {
             // 縁として失敗した光線の、そのときの隣までの距離（隣が半分より近くなったらニュートン法だけで試し直す）
             let mut tried = vec![f64::INFINITY; n];
             let mut cand = bad;
+            let sd = seeds().filter(|_| how == AimUse::Dense);
+            let dense = sd.as_deref().and_then(|s| self.aim_dense(spec, w, s));
             loop {
                 let front: Vec<(usize, usize)> = cand
                     .iter()
@@ -1064,8 +1083,17 @@ impl System {
                     } else {
                         v
                     };
+                    // 細かい格子の点から解いた光線と同じ見分けで済むものは、瞳の中心まで戻してたどらない（間に光の届かない所が
+                    // ある光線では、途切れる所まで刻みを細かくするので、解くより何倍も重い）
+                    let by_dense = || {
+                        let d = dense?;
+                        let (m, dd) = d.grid.nearest(&d.qs, pts[i], None)?;
+                        (dd <= DENSE_REACH * hd && branch.steep(at_stop_n, v))
+                            .then(|| branch.beside(at_stop_n, d.vs[m], v))
+                    };
                     let ok = branch.beside(at_stop_n, out[j].0, v)
-                        && branch.rooted(at_stop_n, v, tgt(pts[i]), lim, FRONT_DT_MIN);
+                        && (by_dense() == Some(true)
+                            || branch.rooted(at_stop_n, v, tgt(pts[i]), lim, FRONT_DT_MIN));
                     ok.then_some(v)
                 };
                 // 光線ごとに独立なので結果はスレッド数によらず同じビット
