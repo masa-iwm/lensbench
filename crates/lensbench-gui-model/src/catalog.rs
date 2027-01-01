@@ -29,7 +29,7 @@ pub use dirs::{add_dir, tidy_dirs};
 pub use edit::{add_button, not_placed_text, AddAct, CatEdit, CatOps, Replaced, Target};
 pub use filter::{
     filter_glasses, filter_lenses, fit_hint, kind_name, mech_for, parse_spec_filters, GlassFilter,
-    KindChip, KindChoices,
+    KindChip, KindChoices, ASPHERIC_TIP,
 };
 pub use held::{candidates, element_diameter, held_diameter, stale_id, Candidate};
 pub use list::List;

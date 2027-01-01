@@ -70,8 +70,7 @@ impl Core {
         let r = lensbench_gui_kit::widgets::menu::menu_button(ui, "…", |ui| {
             if let Some(d) = &self.d.layout_data {
                 ui.weak(tr("Copy"));
-                shot = copy_items(ui, || d.json(), true);
-                fig_nav::image_back_menu(ui);
+                shot = copy_items(ui, "layout", || d.json(), true);
                 ui.separator();
             }
             export = ui

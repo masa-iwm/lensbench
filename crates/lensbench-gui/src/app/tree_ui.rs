@@ -647,11 +647,11 @@ impl Core {
                 }
                 _ => self.tree_pick(n),
             },
-            (Do::Node(NodeAct::Rename, _), _) => {
-                if let What::Element(id) | What::Group(id) = &n.what {
-                    self.ask_rename(id);
-                }
-            }
+            (Do::Node(NodeAct::Rename, _), _) => match &n.what {
+                What::Element(id) | What::Group(id) => self.ask_rename(id),
+                What::State(Some(s)) => self.ask_rename_state(s),
+                _ => {}
+            },
             (Do::Node(NodeAct::Lock, _), Some(at)) => self.apply_fig(FigAct::Lock(at)),
             (Do::Node(NodeAct::Reverse, _), Some(at)) => {
                 if !rows.fixed(at) {
@@ -686,6 +686,11 @@ impl Core {
                 What::Beam(b) => self.remove_beam(b),
                 What::Source(s) => self.remove_source(s),
                 What::Finish(at) => self.remove_finish(at),
+                What::State(Some(s)) => {
+                    self.put_ops(Ok(vec![lensbench_project::doc_ops::DocOp::RemoveState {
+                        state: s.clone(),
+                    }]));
+                }
                 _ => {}
             },
             (Do::Node(NodeAct::Save, _), Some(at)) => {

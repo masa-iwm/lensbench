@@ -140,14 +140,10 @@ fn lock_ui(ui: &mut Ui, d: &mut ElemDoc) {
             ));
         }
     });
-    let n = ef::table_edits(&d.pick);
     // 上書きの中身はレンズデータの表のセルの印で見る
-    if n > 0 {
+    if let Some(t) = ef::table_edits(&d.pick) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(trf("Changed in Lens Data: {}", &[&n]))
-                    .color(ui.visuals().warn_fg_color),
-            );
+            ui.label(RichText::new(t).color(ui.visuals().warn_fg_color));
             if ui
                 .add_enabled(!d.locked, egui::Button::new(tr("Revert")))
                 .on_hover_text(tr(

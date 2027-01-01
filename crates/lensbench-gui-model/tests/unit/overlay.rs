@@ -29,7 +29,10 @@ fn picks_survive_a_reload() {
     // serve の params（xz 面ではずらす量の縦が x）
     o.offset = [10.0, 5.0];
     let p = serde_json::Value::Object(o.params(ViewPlane::Xz));
-    assert_eq!(p, json!({ "cfgs": "1,3", "offset": [5.0, 0.0, 10.0] }));
+    // 1 つずつ選べば今の系も一緒に描く（選んだ物だけにすると、今見ている系が図から消える）
+    let all =
+        json!({ "cfgs": "1,3", "with_current": "Current system", "offset": [5.0, 0.0, 10.0] });
+    assert_eq!(p, all);
 }
 
 /// ファイルに書いて開き直しても、重ねる選びとずらす量が残る。無くなった状態は一覧が届くと外れる
@@ -71,6 +74,7 @@ fn all_follows_the_list() {
     o.set(Kind::State, "s1", true);
     o.set_all(Kind::State, true);
     assert_eq!(o.pick(Kind::State).as_deref(), Some("all"));
+    assert_eq!(o.with_current(), None);
     // 頼む字は同じ（serve の all が今の全部）なので頼み直さない。足した物にも印が付く
     assert!(!o.update(&states(3)));
     assert!(o.of(Kind::State).all(|x| o.is_on(x)));

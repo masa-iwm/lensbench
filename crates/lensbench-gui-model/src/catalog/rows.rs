@@ -35,6 +35,8 @@ pub struct LensRow {
     pub mirror: Option<(f64, f64)>,
     /// ガラスの枚数（貼り合わせは 2 枚以上、鏡は 0）
     pub pieces: usize,
+    /// 非球面の面がある（円錐係数だけの面も）
+    pub aspheric: bool,
     /// 品の種類
     pub kind: RowKind,
     /// lensbench 形式のカタログの品: カタログのファイル（絶対パス。同じカタログの行で分け合う）
@@ -384,6 +386,7 @@ fn lens_row(mut l: Value, files: &[Arc<str>]) -> LensRow {
             .unwrap_or_default(),
         error: l["error"].as_str().map(str::to_string),
         pieces: l["pieces"].as_u64().unwrap_or(0) as usize,
+        aspheric: l["aspheric"] == true,
         mirror: (l["mirror"] == true && l["radius"].is_number()).then(|| {
             (
                 l["radius"].as_f64().unwrap_or(0.0),

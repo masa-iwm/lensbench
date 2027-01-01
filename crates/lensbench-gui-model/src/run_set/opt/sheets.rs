@@ -340,6 +340,10 @@ impl TermSheet<'_> {
             1 if self.fold => Col::Summary,
             2 if self.fold => Col::Target,
             c if c <= np => Col::Par(c - 1),
+            // たたんだ表では、値を目標の隣に（幅の狭い区画で右へ隠れない）
+            c if self.fold && self.vals.is_some() => {
+                [Col::Value, Col::Weight, Col::Config, Col::Contrib][(c - np - 1).min(3)]
+            }
             c => [Col::Weight, Col::Config, Col::Value, Col::Contrib][(c - np - 1).min(3)],
         }
     }
@@ -443,7 +447,8 @@ impl Sheet for TermSheet<'_> {
     fn width(&self, col: usize) -> f32 {
         match self.col(col) {
             Col::Type => 90.0,
-            Col::Summary => 240.0,
+            Col::Summary => 180.0,
+            Col::Value => 66.0,
             _ => 54.0,
         }
     }

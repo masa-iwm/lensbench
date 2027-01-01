@@ -88,6 +88,12 @@ mod tests {
             let en = p.image_height_name();
             assert_ne!(lensbench_core::i18n::translate(en), en);
         }
+        // The reason at the end of a warning is a message too, also one with a colon
+        let en = "the intensity ratio of 2 of 6 ghosts could not be computed: not supported: surface 1(STANDARD, N-BK7, coating X): coating X (interface X|AIR|N-BK7): not in the coating file, and no measured table or model (an encrypted coating?)";
+        assert_eq!(
+            lensbench_core::i18n::translate(en),
+            "6 本のゴーストのうち 2 本は強度比を求められません: 未対応: 面 1(STANDARD, N-BK7, coating X): コーティング X（境界 X|AIR|N-BK7）: コーティングファイルになく、実測表もモデルもありません（暗号化されたコーティング？）"
+        );
     }
 
     /// A JSON example in a message (`{"block": id}`) is literal text, not a slot, so the whole message is translated

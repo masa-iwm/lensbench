@@ -26,6 +26,18 @@ fn flow_figure_error_on_a_surface() {
         .position(|r| r.typ == "STANDARD" && r.r.is_finite())
         .unwrap();
     d.pick_face(j);
+    // 形を名前で選ぶと PV λ/4。取り消して、項から作る
+    d.press("Astigmatism");
+    d.settle();
+    assert_eq!(
+        d.figure(j),
+        Some((true, Some(0.25), None, 0.0)),
+        "{}",
+        d.status()
+    );
+    d.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    d.settle();
+    assert_eq!(d.figure(j), None);
     d.press("Add Zernike terms");
     d.settle();
     assert_eq!(
@@ -34,7 +46,7 @@ fn flow_figure_error_on_a_surface() {
         "{}",
         d.status()
     );
-    d.type_into("Z5", 0, "0.0002");
+    d.type_into("Z5 Astigmatism", 0, "0.0002");
     d.press("PV");
     d.settle();
     let (_, size, scale, _) = d.figure(j).unwrap();
@@ -140,7 +152,7 @@ fn flow_figure_error_units_of_two_surfaces() {
         d.pick_face(i);
         d.press("Add Zernike terms");
         d.settle();
-        d.type_into("Z5", 0, "0.0002");
+        d.type_into("Z5 Astigmatism", 0, "0.0002");
         d.press("PV");
         d.settle();
         d.type_into("Size", 0, size);

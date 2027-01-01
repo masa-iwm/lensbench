@@ -857,10 +857,10 @@ fn active_filters_are_removable_chips() {
     let mut h = harness_size(b, (1, 1), egui::vec2(300.0, 420.0));
     h.get_by_label("Filters (2)");
     h.get_by_label("1 / 3");
-    h.get_by_label("Negative  ✖").click();
+    h.get_by_label("✖  Negative").click();
     h.run_steps(3);
     h.get_by_label("2 / 3");
-    h.get_by_label("Acme  ✖").click();
+    h.get_by_label("✖  Acme").click();
     h.run_steps(3);
     h.get_by_label("Filters");
     h.get_by_label("3 / 3");

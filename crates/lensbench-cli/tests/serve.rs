@@ -1322,6 +1322,25 @@ fn layout_overlay_paths() {
     let rays = v["rays"].as_array().unwrap();
     let ncfg = rays.iter().map(|r| r["cfg"].as_u64().unwrap()).max();
     assert_eq!(ncfg, Some(paths.len() as u64 - 1));
+    // with_current: 選んだ経路に今の系が無いときだけ、今の系を最初に足す
+    let with = |sv: &mut Server, p: &str| {
+        let v = sv.call(
+            "layout",
+            json!({ "rays": 3, "beam_paths": [p], "with_current": "now" }),
+        );
+        let n = |k: u64| {
+            (v["rays"].as_array().unwrap().iter())
+                .filter(|r| r["cfg"] == k)
+                .count()
+        };
+        let c = v["configs"].as_array().unwrap().clone();
+        assert!((0..c.len() as u64).all(|k| n(k) > 0), "{c:?}");
+        assert_eq!(c.last().unwrap(), p);
+        c.len()
+    };
+    let n: Vec<usize> = paths.iter().map(|p| with(&mut sv, p)).collect();
+    assert_eq!(n.iter().filter(|k| **k == 1).count(), 1, "{n:?}");
+    assert!(n.iter().all(|k| *k <= 2), "{n:?}");
     // 並びで 2 つ選び、z に 50 mm ずらす
     let two = json!([paths[0], paths[1]]);
     let a = sv.call("layout", json!({ "rays": 3, "beam_paths": two }));

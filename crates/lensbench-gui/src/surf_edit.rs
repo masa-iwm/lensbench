@@ -356,14 +356,29 @@ fn figure_file(
     }
 }
 
+/// 面のデータ d の誤差の形を名前で選ぶボタン（誤差が無いか、まだ平らなとき）
+fn shapes_ui(ui: &mut Ui, d: &Value) -> Option<Map<String, Value>> {
+    ui.horizontal_wrapped(|ui| {
+        let mut out = None;
+        for (name, term) in figure::SHAPES {
+            if (ui.button(tr(name)).on_hover_text(figure::shape_hint())).clicked() {
+                out = Some(figure::with_shape(d, term));
+            }
+        }
+        out
+    })
+    .inner
+}
+
 /// 面の誤差の欄（面のデータ d）。変えた値を、面の値の名前で
 fn figure_ui(ui: &mut Ui, dj: usize, d: &Value, err: &mut Option<String>) -> Map<String, Value> {
     let mut out = Map::new();
     let Some(f) = figure::figure(d) else {
         note(ui, figure::about());
+        out.extend(shapes_ui(ui, d).into_iter().flatten());
         ui.horizontal_wrapped(|ui| {
             if ui.button(tr("Add Zernike terms")).clicked() {
-                out = figure::with_terms(d);
+                out.extend(figure::with_terms(d));
             }
             out.extend(figure_file(ui, dj, d, err).into_iter().flatten());
         });
@@ -387,6 +402,9 @@ fn figure_ui(ui: &mut Ui, dj: usize, d: &Value, err: &mut Option<String>) -> Map
     });
     if b != f.basis {
         got(figure::with_basis(d, b));
+    }
+    if f.flat {
+        got(Ok(shapes_ui(ui, d).unwrap_or_default()));
     }
     let num = |ui: &mut Ui, n: figure::Num| {
         let mut x = n.value;

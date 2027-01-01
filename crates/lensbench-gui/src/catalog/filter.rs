@@ -1,6 +1,7 @@
 //! カタログの一覧の絞り込みの欄（条件と絞り込みは [`lensbench_gui_model::catalog`]）
 
 use super::*;
+use lensbench_gui_model::catalog::ASPHERIC_TIP;
 
 /// 範囲の入力（チェックで有効にする）
 pub(super) fn range_ui(ui: &mut Ui, label: &str, r: &mut Range, default: (f64, f64)) {
@@ -107,6 +108,8 @@ fn filter_rows(ui: &mut Ui, q: &mut LensFilter, vendors: &[String], kinds: &Kind
         ui.selectable_value(&mut q.pieces, 1, "1");
         ui.selectable_value(&mut q.pieces, 2, "2");
         ui.selectable_value(&mut q.pieces, 3, "3+");
+        ui.checkbox(&mut q.aspheric, tr("Aspheric"))
+            .on_hover_text(tr(ASPHERIC_TIP));
     });
     ui.horizontal_wrapped(|ui| {
         range_ui(ui, tr("Focal length [mm]"), &mut q.efl, (10.0, 100.0));

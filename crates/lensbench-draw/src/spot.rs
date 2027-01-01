@@ -99,6 +99,8 @@ pub struct Cells {
 
 /// 枠の一辺の下限（狭すぎるときは、はみ出してもこれより小さくしない）と上限
 const SIDE: [f32; 2] = [60.0, 260.0];
+/// 全部の枠を見せるために下限から縮めてよい所まで
+const SQUEEZED: f32 = 50.0;
 
 /// 枠の並べ方。幅 w・高さ h に n 個の枠が入る中で枠がいちばん大きくなる列の数を選ぶ。枠の下には縮尺など（below）と
 /// 字の行（1 行の高さ line）。低い所では枠が列より狭くなるので、字の行は枠でなく列の幅で折る（行が増えて下が切れない）
@@ -134,6 +136,15 @@ pub fn grid(n: usize, w: f32, h: f32, below: f32, line: f32, text: Caption) -> C
         if c > best.1 + 0.5 {
             best = (cols, c);
         }
+    }
+    // 下限の枠では右へはみ出す並べ方（はみ出した枠は見えない）: 少し小さくして全部が入るなら小さくし、入らなければ、幅に
+    // 入る列の数で折り返して下へ送る
+    let fit = ((w + GAP) / (SIDE[0] + GAP)).floor() as usize;
+    if best.0 > fit.max(1) {
+        return match best.1 >= SQUEEZED {
+            true => cells(best.0, best.1),
+            false => cells(fit.max(1), SIDE[0]),
+        };
     }
     cells(best.0, best.1.max(SIDE[0]))
 }
@@ -323,6 +334,15 @@ mod tests {
         assert_eq!((g.cols, g.side, g.lines), (1, 260.0, 1));
         // 狭すぎるときは下限 60
         assert_eq!(grid(9, 100.0, 100.0, below, line, text).side, 60.0);
+        // 少し小さくすれば 1 行に全部入るなら、下限より小さくする（右へも下へもはみ出さない）
+        let g = grid(4, 240.0, 150.0, below, line, text);
+        assert_eq!((g.cols, g.side), (4, 54.0));
+        // 枠が下限まで小さくなる数では、幅で折り返す（1 行に並べて右へはみ出さない）
+        for n in [16, 80] {
+            let g = grid(n, 535.0, 150.0, below, line, text);
+            let w = g.cols as f32 * g.width + GAP * (g.cols as f32 - 1.0);
+            assert!(g.side == 60.0 && g.cols > 4 && w <= 535.5, "{n}: {g:?}");
+        }
         // 高さが決まらないときは幅だけ
         assert_eq!(grid(4, 500.0, f32::INFINITY, below, line, text).cols, 3);
     }

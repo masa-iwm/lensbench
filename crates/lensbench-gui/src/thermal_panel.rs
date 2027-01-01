@@ -10,7 +10,7 @@ use lensbench_gui_kit::widgets::sheet::{self, SheetState};
 
 use crate::optim_panel::section;
 use crate::run_out_ui;
-use lensbench_gui_model::run_out::thermal::{warnings, Configs, Rows};
+use lensbench_gui_model::run_out::thermal::{housing, warnings, Configs, Rows};
 use lensbench_gui_model::run_set::thermal::ThermalSet;
 
 /// 結果の 2 つの表の選択
@@ -54,6 +54,7 @@ pub(crate) fn settings(ui: &mut Ui, p: &mut ThermalSet) {
 
 /// 結果を描く
 pub(crate) fn result_ui(ui: &mut Ui, st: &mut ThermalSheets, r: &ThermalView) {
+    run_out_ui::show(ui, &housing(r));
     let mut rows = Rows(r);
     sheet::show(
         ui,

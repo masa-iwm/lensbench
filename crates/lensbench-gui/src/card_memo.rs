@@ -32,6 +32,10 @@ pub(crate) fn slot<T: Default + Send + Sync + 'static>(
     owner: u64,
     id: egui::Id,
 ) -> Arc<T> {
+    // 画面の外の紙では、画面の作り置き（テクスチャは画面の物で、紙では読めない）を使わず、足しもしない
+    if lensbench_gui_kit::image_util::off_screen(ctx) {
+        return Arc::new(T::default());
+    }
     let store = store(ctx);
     let mut all = store.lock();
     let o = all.entry(owner).or_default();

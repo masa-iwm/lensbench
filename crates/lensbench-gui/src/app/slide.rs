@@ -26,12 +26,12 @@ pub(super) fn row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     r
 }
 
-/// 幅 w のつまみを描き、操作を返す。t はつまみの割合、marks は印の割合と字、name は読み上げの名前、value は読み上げの値。
+/// 幅 w のつまみを描き、操作を返す。t はつまみの割合（None は今のシステムがどの位置でもない: 選んでいる間だけ始めに薄く描く）、marks は印の割合と字、name は読み上げの名前、value は読み上げの値。
 /// on でなければ、つまみを薄く描く（位置を選んでいない）
 pub(super) fn slide(
     ui: &mut Ui,
     w: f32,
-    t: f64,
+    t: Option<f64>,
     marks: &[(f64, String)],
     (name, value): (&str, f64),
     on: bool,
@@ -107,6 +107,10 @@ pub(super) fn slide(
             p.galley(egui::pos2(left, y + 8.0), g, weak);
         }
     }
+    if t.is_none() && !r.has_focus() {
+        return (out, r);
+    }
+    let t = t.unwrap_or(0.0);
     let fill = match on {
         true => vis.bg_fill,
         false => ui.visuals().panel_fill,

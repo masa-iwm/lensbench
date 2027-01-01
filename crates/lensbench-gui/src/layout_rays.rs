@@ -155,6 +155,7 @@ pub(crate) fn overlay_req(o: &Overlay, plane: ViewPlane) -> LayoutReq {
         states: o.pick(Kind::State),
         beams: o.pick(Kind::Beam),
         beam_paths: o.pick(Kind::Path),
+        with_current: o.with_current(),
         offset: o.shift(plane),
         plane: match plane {
             ViewPlane::Yz | ViewPlane::Unfold => View::YZ,

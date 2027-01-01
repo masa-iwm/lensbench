@@ -509,6 +509,27 @@ fn coating_choices_list_coatings_with_their_origin_and_used_names() {
     assert_eq!(ar, ["AR", "AR_V"]);
 }
 
+/// 膜の候補の頭に、膜のファイルの無い系でも使える理想の反射防止がある
+#[test]
+fn an_ideal_ar_coating_is_offered() {
+    let c = coat_choices(&json!({"available": [{"coat": "AR", "origin": "system"}]}));
+    let all = list_choices(Col::Coating, &c, &[], "", false);
+    assert_eq!(all[0].0, "I.995");
+    assert!(all.iter().any(|x| x.0 == "AR"));
+    for (name, desc) in list_choices(
+        Col::Coating,
+        &coat_choices(&json!({})),
+        &[],
+        "ar coat",
+        true,
+    ) {
+        assert!(
+            name.starts_with("I.9") && desc.contains('%'),
+            "{name} {desc}"
+        );
+    }
+}
+
 /// ガラスの欄: 空・空気・鏡、カタログか系で使っている名前、nd,νd のモデルガラスだけ。候補を読む前は何でも受ける
 #[test]
 fn material_names_that_can_be_written() {

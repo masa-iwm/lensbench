@@ -315,7 +315,7 @@ fn write_zmx(
     if let Some(t) = thermal {
         let th = thermal::make(&cur.sys, &t)?;
         notes.extend(th.warnings);
-        notes.extend(zmx_write::save(&to, &th.system)?);
+        notes.extend(zmx_write::save_titled(&to, &th.system, &th.names)?);
         return Ok(json!({ "written": path, "notes": notes }));
     }
     let set = match cur.src.project() {

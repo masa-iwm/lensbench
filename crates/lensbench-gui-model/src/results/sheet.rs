@@ -2,10 +2,11 @@
 //! 空の列と注意の文を省き、並べ替えの順を決める（描くのは使う側）
 
 use super::labels::Units;
-use super::tables::{tables, Cell, Kind, Table};
-use crate::notices::RESULT_NOTES;
+use super::tables::{delimited, tables, Cell, Kind, Table};
+use crate::notices::{result_notes, RESULT_NOTES};
 use lensbench_core::text::fmt_num;
 use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::table_io::{write, Sep};
 use serde_json::Value;
 
 /// 一度に出す表の数の上限（超えた分は数だけ示す）
@@ -37,6 +38,21 @@ pub struct Col {
     k: f64,
     /// 元の鍵
     pub key: String,
+}
+
+/// 列 key の値を画面の言葉に（部品表の種類と出所。ほかはそのまま）
+fn worded(cmd: &str, key: &str, x: Cell) -> Cell {
+    use lensbench_core::i18n::tr;
+    use lensbench_project::bom::{kind_label, Origin};
+    let t = match (cmd, key, &x) {
+        ("bom", "kind", Cell::Text(t)) => tr(kind_label(t)),
+        ("bom", "origin", Cell::Text(t)) => match t.as_str() {
+            "catalog" => tr(Origin::Catalog.label()),
+            _ => tr(Origin::Custom.label()),
+        },
+        _ => return x,
+    };
+    Cell::Text(t.to_string())
 }
 
 /// 並べ替え: 列の番号と、逆順か
@@ -148,7 +164,11 @@ impl Sheet {
                         })
                         .collect(),
                     rows: (t.rows.into_iter())
-                        .map(|mut r| keep.iter().map(|&c| std::mem::take(&mut r[c])).collect())
+                        .map(|mut r| {
+                            let take =
+                                |&c: &usize| worded(u.cmd, &t.cols[c], std::mem::take(&mut r[c]));
+                            keep.iter().map(take).collect()
+                        })
                         .collect(),
                     scale: Vec::new(),
                     pairs: false,
@@ -259,6 +279,67 @@ impl Sheets {
                 &[&MAX_TABLES, &self.total],
             )
         })
+    }
+}
+
+/// 解析 cmd の結果 v を、区切りの文字 sep の字で（CSV とタブ区切り）。部品表は人に渡す表なので、画面と同じ見出しと値の表
+/// 1 つに、合計と注意（合計に入れていない品など）を続ける。ほかは [`delimited`]（鍵の名前と丸めない数）
+pub fn spreadsheet(cmd: &str, v: &Value, sep: Sep) -> String {
+    if cmd != "bom" || v["compare"].is_object() {
+        return delimited(&tables(v), sep.ch());
+    }
+    let u = Units {
+        cmd,
+        unit: None,
+        with: None,
+    };
+    let text = |s: &Sheet, r: usize, c: usize| match &s.rows[r][c] {
+        x if x.is_empty() => String::new(),
+        _ => s.text(r, c),
+    };
+    let mut parts = Vec::new();
+    let mut totals = Vec::new();
+    for t in tables(v) {
+        match t.name.as_str() {
+            "rows" => {
+                let s = Sheet::new(t, &u, usize::MAX);
+                parts.push(s.cols.iter().map(|c| c.name.clone()).collect());
+                let line = |r| (0..s.cols.len()).map(|c| text(&s, r, c)).collect();
+                parts.extend((0..s.rows.len()).map(line));
+            }
+            "" => {
+                let s = Sheet::new(t, &u, usize::MAX);
+                let keep = (0..s.rows.len()).filter(|&r| s.rows[r][2].as_str() != "by");
+                // 状態を分けない表の「状態」のように、値の無い行は出さない
+                let rows = keep.map(|r| vec![text(&s, r, 0), text(&s, r, 1)]);
+                totals.extend(rows.filter(|r| !r[1].is_empty()));
+            }
+            _ => {}
+        }
+    }
+    for p in v["total_price"].as_array().into_iter().flatten() {
+        let amount = p["amount"].as_f64().map(fmt_num).unwrap_or_default();
+        let currency = p["currency"].as_str().unwrap_or_default().to_string();
+        totals.push(vec![u.title("total_price"), amount, currency]);
+    }
+    if !totals.is_empty() {
+        parts.push(vec![String::new()]);
+        parts.append(&mut totals);
+    }
+    let notes = result_notes(v, &[]);
+    if !notes.is_empty() {
+        parts.push(vec![String::new()]);
+        parts.extend((notes.into_iter()).map(|n| vec![lensbench_core::i18n::tr(n)]));
+    }
+    write(&parts, sep) + "\n"
+}
+
+/// [`spreadsheet`] の、ファイルに保存する CSV（部品表は、表計算が UTF-8 と読むよう頭に BOM を置く）
+pub fn csv_file(cmd: &str, v: &Value) -> String {
+    let t = spreadsheet(cmd, v, Sep::Comma);
+    match cmd {
+        "bom" => format!("\u{feff}{t}"),
+        _ => t,
     }
 }
 

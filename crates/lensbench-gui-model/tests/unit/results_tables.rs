@@ -168,3 +168,24 @@ fn every_row_has_all_columns() {
         assert!(t.rows.iter().all(|r| r.len() == t.cols.len()), "{t:?}");
     }
 }
+
+/// 番号ごとの行に繰り返す値（MTF のカットオフ）は、行ごとに違う値の後ろの列
+#[test]
+fn repeated_values_go_after_the_ones_that_differ() {
+    let v = json!({"mtf": [
+        {"field": 1, "cutoff": {"t": 300.0, "s": 310.0}, "freqs": [0.0, 10.0, 20.0], "tangential": [1.0, 0.5, 0.2], "sagittal": [1.0, 0.6, 0.3]}
+    ]});
+    let t = tables(&v);
+    assert_eq!(
+        t[0].cols,
+        [
+            "field",
+            "freqs",
+            "tangential",
+            "sagittal",
+            "cutoff.t",
+            "cutoff.s"
+        ]
+    );
+    assert_eq!(t[0].rows[1], ["1", "10.0", "0.5", "0.6", "300.0", "310.0"]);
+}

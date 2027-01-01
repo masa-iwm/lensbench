@@ -108,20 +108,21 @@ fn positions_follow_the_state_and_bring_the_zoom_a_focus_needs() {
     assert_eq!((at.at(), at.moving()), (json!({}), false));
     assert_eq!(
         (at.thumb(&z, None), at.thumb(&f, None)),
-        (Some(15.0), Some(800.0))
+        (z.ends()[0], f.ends()[0])
     );
-    // 印の無い状態のシステムは、どの位置でもない（つまみは最後の位置に残る）
+    // 印の無い状態のシステムは、どの位置でもない（前に動かした位置を残すと、そこにあるように見える）
     assert_eq!((at.placed(&z, None), at.placed(&f, None)), (None, None));
     assert!(at.ends(&p).is_empty());
+    // 足りない動きは、表の始めの位置から（前に動かした位置は使わない）
     at.put(&p, None, "near", None);
-    assert_eq!(at.at(), json!({ "near": null, "zoom": 15.0 }));
+    assert_eq!(at.at(), json!({ "near": null, "zoom": 10.0 }));
     // 図に重ねる両端は、最後に動かした動きのもの。ほかの動きは今の位置のまま
     let ends = |at: &Positions| at.ends(&p).iter().map(|e| to_json(e)).collect::<Vec<_>>();
     assert_eq!(
         ends(&at),
         [
-            json!({ "near": null, "zoom": 15.0 }),
-            json!({ "near": 500.0, "zoom": 15.0 })
+            json!({ "near": null, "zoom": 10.0 }),
+            json!({ "near": 500.0, "zoom": 10.0 })
         ]
     );
     at.put(&p, None, "zoom", Some(20.0));

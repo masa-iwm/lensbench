@@ -403,33 +403,6 @@ nav ol { columns: 2; margin: 4px 0; }
 }
 "#;
 
-/// 部品表の種類の名前（訳す元の英語）
-fn kind_label(kind: &str) -> &str {
-    match kind {
-        "lens" => "Lens",
-        "mirror" => "Mirror",
-        "splitter" => "Beam splitter",
-        "polarizer" => "Polarizer",
-        "waveplate" => "Waveplate",
-        "window" => "Window",
-        "filter" => "Filter",
-        "prism" => "Prism",
-        "detector" => "Detector",
-        "camera" => "Camera",
-        "source" => "Light source",
-        "paraxial" => "Paraxial lens",
-        "assembly" => "Imported system",
-        "tube" => "Lens tube",
-        "cage_plate" => "Cage plate",
-        "mount" => "Mount",
-        "rod" => "Rod",
-        "spacer" => "Spacer",
-        "retaining_ring" => "Retaining ring",
-        "adapter" => "Adapter",
-        _ => "Other",
-    }
-}
-
 /// 系 cx のレポートの HTML（cx の系の読み方は、状態・光束を別に読む解析が使う）。placed はプロジェクトの部品表の置いた品ごとの行（[`crate::defs::bom::placements`]。.zmx などは空）。
 /// states は状態（.zmx は構成）ごとの系と名前（[`states_of`]）で、2 つ以上なら状態の節を書く
 pub fn html(
@@ -852,7 +825,7 @@ fn build(
             .map(|(i, p)| {
                 vec![
                     ci(i + 1),
-                    ct(tr(kind_label(&p.kind))),
+                    ct(tr(lensbench_project::bom::kind_label(&p.kind))),
                     ct(p.vendor.clone()),
                     ct(if p.origin == lensbench_project::bom::Origin::Custom {
                         tr("custom")

@@ -195,3 +195,20 @@ fn an_automatic_lens_name_is_not_listed_beside_its_block() {
         assert_eq!(shifts, ["lens2", "lens3", "L1", "L2"], "{set:?}");
     }
 }
+
+/// 「群の移動を足す」の候補: 同じ玉を指す自動の名前（lens1）は、付けた名前（L1）があれば並べない
+#[test]
+fn a_lens_is_offered_once_for_its_shift() {
+    let auto = |auto: &str, whole| AutoLens {
+        auto: auto.into(),
+        block: "L1".into(),
+        whole,
+    };
+    let s = Sys {
+        units: ["lens1", "L1", "lens2", "G1"].map(String::from).to_vec(),
+        autos: vec![auto("lens1", true), auto("lens2", false)],
+        ..sys()
+    };
+    let v: Vec<&String> = s.shift_units().collect();
+    assert_eq!(v, ["L1", "lens2", "G1"]);
+}

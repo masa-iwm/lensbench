@@ -46,6 +46,21 @@ fn lens_list_has_efl() {
     // 貼り合わせは 2 枚、単レンズは 1 枚
     assert_eq!(a["pieces"], 2);
     assert_eq!(p["pieces"], 1);
+    // 円錐係数か非球面の係数がある玉は非球面
+    assert!(l.iter().all(|x| x["aspheric"] == false));
+    let dir = std::env::temp_dir().join(format!("lb-aspheric-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let raw = std::fs::read(root().join("examples/lenses/LB/PCX-100.zmx")).unwrap();
+    let units: Vec<u16> = (raw[2..].as_chunks::<2>().0.iter())
+        .map(|c| u16::from_le_bytes(*c))
+        .collect();
+    let text = String::from_utf16(&units).unwrap();
+    let conic = text.replacen("  DISZ 3", "  CONI -0.6\n  DISZ 3", 1);
+    assert_ne!(conic, text);
+    std::fs::write(dir.join("conic.zmx"), conic).unwrap();
+    let v = lenses(std::slice::from_ref(&dir), &[root().join("tests/glass")]).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(v["lenses"][0]["aspheric"], true, "{v}");
 }
 
 /// 一覧の控えを使って作った一覧が、全部を読んだとき（[`read_lenses`]）と同じ（並びも）ことを確かめ、作り直した行の

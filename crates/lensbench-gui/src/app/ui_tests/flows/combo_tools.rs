@@ -36,6 +36,19 @@ fn flow_combo_beams() {
     d.type_into("Beam name", 0, "test");
     assert_eq!(beams(&d)[0].name, "beam1");
     assert_eq!(d.app().test_state()["status_error"], true);
+    // 断った理由は欄の下にも出て、使える名前にすると消える。「ref」は参照光の名前なので使えない
+    let why = |d: &Drive| d.app().c.d.p.beam_name_err.clone().map(|e| e.1);
+    let said = why(&d).expect("no reason");
+    assert!(
+        d.texts().iter().filter(|t| t.contains(&said)).count() >= 2,
+        "{:?}",
+        d.texts()
+    );
+    d.type_into("Beam name", 0, "ref");
+    assert_eq!(beams(&d)[0].name, "beam1");
+    assert!(why(&d).is_some_and(|e| e != said));
+    d.type_into("Beam name", 0, "main");
+    assert_eq!((beams(&d)[0].name.as_str(), why(&d)), ("main", None));
     d.press("More for the selected item");
     d.press("Remove");
     assert_eq!(beams(&d).len(), 1);

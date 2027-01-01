@@ -633,6 +633,21 @@ fn a_table_goes_below_the_graphs() {
     assert!(y.is_some_and(|y| y > bottom), "{y:?} {bottom}");
 }
 
+/// 1 点だけの線（周波数を 1 つだけ指定した MTF）は印で見える。実線は塗った円、破線は輪
+#[test]
+fn a_curve_of_one_point_is_a_mark() {
+    let mut f = curve();
+    let p = &mut f.views[0].panels[0];
+    p.legend = false;
+    for s in &mut p.series {
+        s.points.truncate(1);
+    }
+    p.series[1].stroke = Stroke::Dashed;
+    let d = drawn(&f, &Look::default(), &Zoom::new());
+    let of = |k: fn(&Prim) -> bool| d.prims.iter().filter(|p| k(p)).count();
+    assert_eq!(of(|p| matches!(p, Prim::Dot(..))), 1);
+    assert_eq!(of(|p| matches!(p, Prim::Ring(..))), 1);
+}
 /// 対数の軸: 点は log10 でも、目盛りとカーソルは元の値で出す。狭い範囲でも目盛りが 2 つは出る
 #[test]
 fn a_log_axis_shows_the_values_themselves() {

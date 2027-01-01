@@ -222,6 +222,16 @@ fn thermal_lists_the_configurations_and_keeps_the_system() {
         json!({ "path": out, "thermal": { "temps": [-20, 60], "pressures": [1, 0.5] } }),
     );
     assert_eq!(call("surface", json!({})), before);
+    // 構成の題名は温度（読み戻すと状態の名前になる）
+    let u: Vec<u16> = (std::fs::read(&out).unwrap().as_chunks::<2>().0.iter())
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    let txt = String::from_utf16(&u).unwrap();
+    let titles: Vec<&str> = (txt.lines())
+        .filter(|l| l.starts_with("LTTL "))
+        .filter_map(|l| l.split('"').nth(1))
+        .collect();
+    assert_eq!(titles, ["20 °C", "-20 °C", "60 °C, 0.5 atm"]);
     for (k, c) in t.configs.iter().enumerate() {
         let opt = lensbench_formats::zmx::LoadOptions {
             cfg: k + 1,

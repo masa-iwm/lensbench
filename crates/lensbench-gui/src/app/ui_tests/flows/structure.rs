@@ -1418,6 +1418,36 @@ fn flow_elements_are_merged_and_split() {
     assert!(*d.app().c.d.doc.truth_ref() == start);
 }
 
+/// 状態の行の右クリック: 「名前の変更…」で、その状態だけを指す設定ごと名前が変わり、「外す」で消える。元に戻せる
+#[test]
+fn flow_structure_state_menu() {
+    let mut d = Drive::quiet("state menu", open(P17));
+    let names = |d: &Drive| -> Vec<String> {
+        let p = d.app().c.d.doc.truth_ref();
+        p.states.iter().map(|s| s.name.clone()).collect()
+    };
+    let was = names(&d);
+    d.right_click_row("State tele");
+    d.press("Rename…");
+    d.expect("Rename tele", "the name did not open");
+    // 使っている名前は断る
+    d.type_cell(&was[0]);
+    let want = format!("There is already a state named {}", was[0]);
+    assert!(d.texts().contains(&want), "{:?}", d.texts());
+    d.type_enter("long end");
+    assert!(
+        names(&d).contains(&"long end".to_string()) && !names(&d).contains(&"tele".to_string())
+    );
+    d.undo();
+    assert_eq!(names(&d), was);
+    d.right_click_row("State tele");
+    d.press("Remove");
+    assert_eq!(names(&d).len(), was.len() - 1);
+    assert!(!names(&d).contains(&"tele".to_string()));
+    d.undo();
+    assert_eq!(names(&d), was);
+}
+
 /// インポートした .zmx の要素を、面の表の右クリックで空気の所で 2 つに分ける。系の面は変わらず、1 段で元に戻る
 #[test]
 fn flow_an_import_is_split() {

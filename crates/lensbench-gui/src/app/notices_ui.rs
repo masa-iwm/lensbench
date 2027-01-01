@@ -92,6 +92,9 @@ impl Core {
             clipping: self.known_clipping().unwrap_or_default(),
             unread: &self.d.p.unread_texts,
             kept_files: &self.kept_troubles,
+            written: (self.d.written.as_ref())
+                .filter(|w| w.0 == self.d.doc.rev)
+                .map_or(&[], |w| &w.1),
             builtin: &self.d.sys.builtin_glass,
         }
     }

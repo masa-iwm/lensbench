@@ -133,50 +133,62 @@ pub(crate) fn show(ui: &mut Ui, id: u64, gen: u64, v: &Value, fig: &mut FigState
         tr("Click a row to see the irradiance of that path only"),
     ));
     let seq = rows.iter().any(|r| !r["sequential"].is_null());
-    egui::ScrollArea::horizontal()
-        .id_salt(("nsc-paths", id))
-        .show(ui, |ui| {
-            egui::Grid::new(("nsc-paths-grid", id))
-                .striped(true)
-                .spacing([14.0, 4.0])
-                .show(ui, |ui| {
-                    ui.strong("#");
-                    ui.strong(tr("Detector"));
-                    ui.strong(tr("Reflections"));
-                    ui.strong(tr("Power [W]"));
-                    ui.strong(tr("Fraction"));
-                    ui.strong(tr("Rays"));
+    let area = egui::ScrollArea::horizontal().id_salt(("nsc-paths", id));
+    lensbench_gui_kit::widgets::scrolled(ui, area, |ui| {
+        egui::Grid::new(("nsc-paths-grid", id))
+            .striped(true)
+            .spacing([14.0, 4.0])
+            .show(ui, |ui| {
+                ui.strong("#");
+                ui.strong(tr("Detector"));
+                ui.strong(tr("Reflections"));
+                ui.strong(tr("Power [W]"));
+                ui.strong(tr("Fraction"));
+                ui.strong(tr("Rays"));
+                if seq {
+                    ui.strong(tr("Sequential"));
+                }
+                ui.strong(tr("Events"));
+                ui.end_row();
+                for (i, r) in rows.iter().enumerate() {
+                    let k = i + 1;
+                    let mark = RichText::new(r["rank"].to_string())
+                        .color(lensbench_gui_kit::draw::color(nsc::path_color(k)));
+                    let tip = tr("Show this path only (click again for all)");
+                    let mut hit = ui
+                        .selectable_label(*path == k, mark)
+                        .on_hover_text(tip)
+                        .clicked();
+                    // 行のどこを押しても選べる
+                    let mut cell = |ui: &mut Ui, t: String| {
+                        let t = match *path == k {
+                            true => RichText::new(t).strong(),
+                            false => RichText::new(t),
+                        };
+                        let l = egui::Label::new(t)
+                            .selectable(false)
+                            .sense(egui::Sense::click());
+                        hit |= ui.add(l).on_hover_text(tip).clicked();
+                    };
+                    let word = |k: &str| r[k].as_str().unwrap_or_default().to_string();
+                    cell(ui, word("detector"));
+                    cell(ui, r["reflections"].to_string());
+                    cell(ui, n(&r["power_w"]));
+                    cell(ui, n(&r["fraction"]));
+                    cell(ui, r["rays"].to_string());
                     if seq {
-                        ui.strong(tr("Sequential"));
+                        if let Some(a) = sequential_cell(ui, &r["sequential"]) {
+                            request(ui.ctx(), a);
+                        }
                     }
-                    ui.strong(tr("Events"));
+                    cell(ui, word("events"));
                     ui.end_row();
-                    for (i, r) in rows.iter().enumerate() {
-                        let k = i + 1;
-                        let mark = RichText::new(r["rank"].to_string())
-                            .color(lensbench_gui_kit::draw::color(nsc::path_color(k)));
-                        if ui
-                            .selectable_label(*path == k, mark)
-                            .on_hover_text(tr("Show this path only (click again for all)"))
-                            .clicked()
-                        {
-                            *path = if *path == k { 0 } else { k };
-                        }
-                        ui.label(r["detector"].as_str().unwrap_or_default());
-                        ui.label(r["reflections"].to_string());
-                        ui.label(n(&r["power_w"]));
-                        ui.label(n(&r["fraction"]));
-                        ui.label(r["rays"].to_string());
-                        if seq {
-                            if let Some(a) = sequential_cell(ui, &r["sequential"]) {
-                                request(ui.ctx(), a);
-                            }
-                        }
-                        ui.label(r["events"].as_str().unwrap_or_default());
-                        ui.end_row();
+                    if hit {
+                        *path = if *path == k { 0 } else { k };
                     }
-                });
-        });
+                }
+            });
+    });
     true
 }
 

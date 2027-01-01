@@ -270,6 +270,23 @@ fn arrows_scroll_sideways_to_the_current_cell() {
     assert!(sees(&b, "v0"), "{:?}", b.seen);
 }
 
+/// 右の列まで送って行の名前の列が隠れても、名前は左端に見えたまま。押すとその行の名前のセルへ戻る
+#[test]
+fn row_names_stay_when_scrolled_sideways() {
+    let mut b = Bench::new(3);
+    b.width = 110.0;
+    b.frame(vec![]);
+    b.click(b.cell_pos(0, "Name"));
+    b.key(Key::ArrowRight);
+    for _ in 0..3 {
+        b.frame(vec![]);
+    }
+    assert_eq!(b.st.cur(), Some((0, 1)));
+    for t in ["0.5", "v0", "v1", "v2", "Name"] {
+        assert!(b.seen.iter().any(|s| s == t), "{t}: {:?}", b.seen);
+    }
+}
+
 /// 打った文字から書き始め、Enter で確定（数でなければ理由を出して書き換えを続ける）
 #[test]
 fn type_and_commit() {

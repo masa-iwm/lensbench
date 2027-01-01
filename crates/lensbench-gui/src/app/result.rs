@@ -239,6 +239,8 @@ impl Core {
                 fx: &c.fx,
             })
         });
+        // 図の画像を頼まれていれば、下に書く注意
+        let picture = self.card_shot_notes(ui.ctx(), id);
         // スポット以外の図（描けない結果なら表）。スポットも比べる相手があれば図の記述で重ねる
         let plot = fig && (r.cmd != "spot" || cmp.is_some());
         if plot && crate::figure_view::has_figure(&r.cmd) {
@@ -256,7 +258,9 @@ impl Core {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     let prev = prev.map(|p| (p, r.prev_gen));
-                    figures::show(ui, id, r.gen, &r.cmd, out, prev, cmp, &mut cfg.fig)
+                    card_shot::with_shot(ui, (&mut self.card_shot, picture.as_deref()), |ui| {
+                        figures::show(ui, id, r.gen, &r.cmd, out, prev, cmp, &mut cfg.fig)
+                    })
                 })
                 .inner;
             lensbench_gui_kit::widgets::fig_nav::set_exports(ui.ctx(), true);
@@ -267,26 +271,24 @@ impl Core {
             // 描けない結果は、下の表を写す
             ana_menu::print_look(&mut self.print_shot, ui, id);
         }
+        let (waves, primary) = (self.waves_um(), self.primary());
         egui::ScrollArea::both()
             .id_salt(("res", id))
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if fig && r.cmd == "spot" {
-                    let waves = self.waves_um();
                     let sys = SysInfo {
                         waves_um: &waves,
-                        primary: self.primary(),
+                        primary,
                     };
-                    plots::spot(
-                        ui,
-                        (id, r.gen),
-                        out.get::<SpotOut>(ui, id, ("spot", id, "now"), r.gen)
-                            .as_deref(),
-                        prev.and_then(|p| p.get::<SpotOut>(ui, id, ("spot", id, "prev"), r.gen))
-                            .as_deref(),
-                        &sys,
-                        &mut cfg.fig,
-                    );
+                    let now = out.get::<SpotOut>(ui, id, ("spot", id, "now"), r.gen);
+                    let was =
+                        prev.and_then(|p| p.get::<SpotOut>(ui, id, ("spot", id, "prev"), r.gen));
+                    card_shot::with_shot(ui, (&mut self.card_shot, picture.as_deref()), |ui| {
+                        let of = (now.as_deref(), was.as_deref());
+                        plots::spot(ui, (id, r.gen), of.0, of.1, &sys, &mut cfg.fig);
+                        true
+                    });
                 } else if cfg.view == View::Json {
                     // 文字列は結果が変わったときだけ作る。大きい結果は頭だけ見せる（全文はコピー・保存で）
                     let t = figures::memo(ui, id, ("res-json", id), key, || {

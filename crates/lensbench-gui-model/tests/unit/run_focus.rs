@@ -224,3 +224,19 @@ fn the_curve_replaces_the_focus_motion() {
     let t = zoom_text(&doc(json!([zoom]))).unwrap();
     assert!(t.contains("zoom (0 to 1)"), "{t}");
 }
+
+/// 解けなかった理由は、表より先に注意の色で出す（表の下に出すと、空の表だけが見える）
+#[test]
+fn notes_come_before_the_table() {
+    let r = FocusView {
+        notes: vec!["no focus".into()],
+        ..view(&[None])
+    };
+    let p = parts(&r, (1.0, "mm"));
+    assert!(
+        matches!(&p[0], Part::Line { text: t, look: lensbench_gui_model::run_out::Look::Warn, .. } if t == "no focus"),
+        "{:?}",
+        p[0]
+    );
+    assert!(p.len() > 1);
+}

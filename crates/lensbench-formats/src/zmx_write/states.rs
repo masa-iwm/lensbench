@@ -38,6 +38,50 @@ pub fn save_configs(path: &Path, systems: &[System], names: &[String]) -> Result
     Ok(configs_notes(systems, more))
 }
 
+/// マルチコンフィグの系 s を [`super::save`] と同じく書き、構成に題名 names（構成の数だけ）を付ける。読み戻すと状態の名前に
+/// なる。表を書けない系（玉・群を動かした系）では題名も書かない
+pub fn save_titled(path: &Path, s: &System, names: &[String]) -> Result<Vec<String>> {
+    let coat = coat_file_for(path);
+    let mut txt = write_as(s, &coat)?;
+    let n = txt.lines().find_map(|l| l.strip_prefix("MNUM "));
+    let n = n.and_then(|l| l.split(' ').next()?.parse().ok());
+    // 構成のピックアップは表の行の番号で指すので、行を前に足せない
+    let linked = (s.configs()).is_some_and(|c| c.rows.iter().any(|r| !r.picks.is_empty()));
+    if n == Some(names.len()) && !linked {
+        insert_rows(&mut txt, &titles(names));
+    }
+    save_coating(path, &coat, s)?;
+    save_utf16(path, &txt)?;
+    Ok(write_notes(s))
+}
+
+/// 構成の題名の行（LTTL）
+fn titles(names: &[String]) -> String {
+    let mut t = String::new();
+    for (k, n) in names.iter().enumerate() {
+        let n: String = n
+            .chars()
+            .map(|c| match c {
+                '"' => '\'',
+                c if c.is_control() => ' ',
+                c => c,
+            })
+            .collect();
+        t += &format!("LTTL 0 {} \"{n}\" 0 0 0 1 1 0 0.0 \"\" 0\r\n", k + 1);
+    }
+    t
+}
+
+/// .zmx の本文 o のマルチコンフィグの表の先頭に行 t を入れる
+fn insert_rows(o: &mut String, t: &str) {
+    if t.is_empty() {
+        return;
+    }
+    let at = o.find("\r\nMNUM ").map(|i| i + 2);
+    let at = at.and_then(|i| o[i..].find("\r\n").map(|j| i + j + 2));
+    o.insert_str(at.unwrap_or(o.len()), t);
+}
+
 /// [`write_configs`] の本体。まとめた系（膜の表は全部の系の表を合わせる）と、まとめるときに変えたものの注意も返す
 fn write_configs_as(
     systems: &[System],
@@ -83,24 +127,10 @@ fn write_configs_as(
     let mut o = write_as(&m, coat_file)?;
     if names.len() == ss.len() {
         // 構成の題名（読み戻すと状態の名前になる）
-        for (k, n) in names.iter().enumerate() {
-            let n: String = n
-                .chars()
-                .map(|c| match c {
-                    '"' => '\'',
-                    c if c.is_control() => ' ',
-                    c => c,
-                })
-                .collect();
-            t += &format!("LTTL 0 {} \"{n}\" 0 0 0 1 1 0 0.0 \"\" 0\r\n", k + 1);
-        }
+        t += &titles(names);
     }
-    if !t.is_empty() {
-        // 表の行の番号を使う行（構成のピックアップ）は無いので、先頭に置ける
-        let at = o.find("\r\nMNUM ").map(|i| i + 2);
-        let at = at.and_then(|i| o[i..].find("\r\n").map(|j| i + j + 2));
-        o.insert_str(at.unwrap_or(o.len()), &t);
-    }
+    // 表の行の番号を使う行（構成のピックアップ）は無いので、先頭に置ける
+    insert_rows(&mut o, &t);
     let mut notes = Vec::new();
     if stop_fixed {
         notes.push(

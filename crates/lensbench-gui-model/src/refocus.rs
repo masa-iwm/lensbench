@@ -130,7 +130,7 @@ pub struct FocusPoint {
     efl: Option<f64>,
 }
 
-/// 要素を足す前の、並びの最後の間隔
+/// 足した要素の前の間隔の、足す前の値
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LastGap {
     /// 見ている状態の長さ
@@ -139,11 +139,18 @@ pub struct LastGap {
     pub differs: bool,
 }
 
-/// 文書 p の並び v の最後の要素（外した要素も）の後の間隔。最後に足した要素の前になる間隔で、[`Refocus::added`] に渡す
-pub fn last_gap(p: &Project, v: &DocView) -> Option<LastGap> {
-    Some(LastGap {
-        t: v.rows.last()?.after,
-        differs: last_gap_differs(p, v),
+/// 文書 p の並び old に要素を足して now になったときの、足した要素の前の間隔の、足す前の値。足した所（BS の口の先のこともある）の
+/// すぐ前の要素の後で見る。[`END_GAP`] に変わった所でなければ None。[`Refocus::added`] に渡す
+pub fn gap_before_added(p: &Project, old: &DocView, now: &DocView) -> Option<LastGap> {
+    let was = old.ids();
+    let ids = now.ids();
+    let i = ids.iter().position(|id| !was.contains(id))?;
+    let before = i.checked_sub(1)?;
+    let k = was.iter().position(|id| *id == ids[before])?;
+    (now.rows[before].after == END_GAP).then(|| LastGap {
+        t: old.rows[k].after,
+        // 状態ごとの違いが足した要素の後ろへ移るのは、並びの最後の間隔だけ
+        differs: k + 1 == old.rows.len() && last_gap_differs(p, old),
     })
 }
 

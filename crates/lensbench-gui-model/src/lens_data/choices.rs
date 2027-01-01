@@ -7,6 +7,7 @@ use lensbench_design::glass_sub::Closeness;
 use lensbench_gui_base::choices::{by_name, Named};
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_gui_base::num::half_width;
+use serde_json::Value;
 
 use super::{type_matches, type_off, Col, MatPlace, Row, TYPE_NAMES};
 
@@ -35,6 +36,34 @@ impl GlassChoice {
     fn full(&self) -> String {
         qualified(self.base(), &self.catalog)
     }
+}
+
+/// 一覧に出す理想の反射防止コーティング（名前 `I.透過率` と、反射 [%]）
+const IDEAL_AR: [(&str, f64); 3] = [("I.995", 0.5), ("I.99", 1.0), ("I.999", 0.1)];
+
+/// 計算の返事 v（`coatings`）の使える膜（`available`）を、膜の欄の候補にする。先頭に、膜のファイルが無くても使える理想の
+/// 反射防止を置く
+pub fn coat_choices(v: &Value) -> Vec<GlassChoice> {
+    let ideal = IDEAL_AR.iter().map(|(name, r)| {
+        let desc = trf("ideal AR coating, {} % reflection per surface", &[r]);
+        (name.to_string(), desc)
+    });
+    let own = v["available"].as_array().into_iter().flatten();
+    let own = own.filter_map(|c| {
+        let desc = match c["origin"].as_str().unwrap_or_default() {
+            "system" => tr("system settings"),
+            "store" => tr("shared store"),
+            o => o,
+        };
+        Some((c["coat"].as_str()?.to_string(), desc.to_string()))
+    });
+    (ideal.chain(own))
+        .map(|(name, desc)| GlassChoice {
+            name,
+            desc,
+            ..Default::default()
+        })
+        .collect()
 }
 
 /// フォルダの全部のガラス all（名前はカタログの中の名前）を、ガラスカタログが catalogs の文書の欄に入れる候補にする。

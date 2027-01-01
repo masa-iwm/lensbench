@@ -364,7 +364,11 @@ The project will be saved when the system is rebuilt	組み直しが終わった
 The thickness of a glass must be 0 or more	ガラスの厚みは 0 以上
 The spacing after this surface is on the coordinate row after it	この面の後の間隔は、後ろの座標の行にあります
 The position of the next element sets this spacing, so it can't be changed here	この間隔は次の要素の位置で決まるので、ここでは変えられません
-Changed in Lens Data: {}	面の表で変えた値 {} 件
+Values changed in Lens Data: {}	レンズデータで変えた値: {} 件
+Aspheric	非球面
+Current system	今のシステム
+Only lenses with an aspheric or conic surface	非球面かコーニックのある面を持つレンズだけ
+Solves and pickups: {}	ソルブ・ピックアップ: {} 件
 {} surfaces	{} 面
 Ignore this surface	この面を無視
 Offset	オフセット
@@ -1407,11 +1411,11 @@ Size given by	大きさの決め方
 Scale of the data	データの倍率
 fringes (λ/2)	縞（λ/2）
 Test wavelength	測った波長
-Radius measured over	測る円の半径
+Radius measured over (0 = auto)	測る円の半径（0 は自動）
 The size is measured inside this circle. 0 uses the normalization radius of the terms (data only: the circle inside the grid)	この円の中で大きさを測ります。0 なら項の正規化半径（データだけのときはグリッドに内接する円）です。
 Turns the error about the vertex	誤差を面の頂点のまわりに回します。
 Order of the terms	項の順
-The figure error is flat, so it has no size. Set the coefficients or load data first	面の誤差が平らなので、大きさを決められません。先に係数を入れるか、データを読み込んでください
+The figure error is flat, so it has no size. Pick a shape, set the coefficients or load data first	面の誤差が平らなので、大きさを決められません。先に形を選ぶか、係数を入れるか、データを読み込んでください
 The size in state {} can't be converted: {}	状態 {} の大きさを換算できません: {}
 the figure error itself is in the imported file, not in this document	面の誤差の中身が、この文書でなくインポートしたファイルにあります
 This figure error is given by a scale, not by a size	この面の誤差は大きさでなく倍率で決めています
@@ -4061,5 +4065,19 @@ Distance from the surface	面からの距離
 This analysis keeps its own field and wavelength. Click to follow the conditions bar again	この解析は自分の視野と波長を使います。クリックすると、また条件の帯に従います
 The gap after it is in a group that is OFF, so it is not in the system	後ろの間隔は OFF の群の中にあるので、システムに入っていません
 A stop here would leave the light path {} without a stop. Put it where every light path passes, such as before the beam splitter	ここに絞りを置くと、光路 {} の絞りがなくなります。ビームスプリッターの前など、全部の光路が通る所に置いてください
+Piston	ピストン
+Trefoil	トレフォイル
+Spherical	球面収差
+Secondary astigmatism	高次の非点収差
+Tetrafoil	テトラフォイル
+Secondary coma	高次のコマ収差
+Secondary trefoil	高次のトレフォイル
+Pentafoil	ペンタフォイル
+Secondary spherical	高次の球面収差
+Sets this shape with a size of λ/4 PV at 0.6328 µm. Change the size and the angle below	この形を、PV λ/4（波長 0.6328 µm）の大きさで付けます。大きさと角度は下の欄で変えられます
+Housing expansion	鏡筒の線膨張
+Housing expansion: {} ×1e-6/°C	鏡筒の線膨張: {} ×1e-6/°C
+Housing expansion: none (the air spaces keep their length)	鏡筒の線膨張: なし（空気の間隔は伸びません）
+ideal AR coating, {} % reflection per surface	理想の反射防止（AR）、反射 1 面 {} %
 Unpolarized input light	入射光は偏光なし
 The light used by every analysis with coatings and polarization. The polarization analyses can set their own in the card	コーティングと偏光を入れる解析の全部に使う入射の光です。偏光の解析はカードで別の偏光にもできます

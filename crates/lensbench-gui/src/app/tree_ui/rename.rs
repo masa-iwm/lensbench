@@ -1,14 +1,28 @@
-//! 要素・群の名前を変える窓（木とレンズデータの表の F2・右クリック、表のブロック名とプロパティの頭の名前のダブルクリック）。
+//! 要素・群・状態の名前を変える窓（木とレンズデータの表の F2・右クリック、表のブロック名とプロパティの頭の名前のダブルクリック）。
 //! 使えない名前は、打っている間に理由を出す
 
 use super::super::*;
 use lensbench_docedit::elem_doc::rename_ops;
+use lensbench_gui_model::state_table::rename_state_ops;
+use lensbench_project::doc_ops::DocOp;
 
 pub(in crate::app) struct RenameDlg {
     id: String,
+    /// 状態の名前（ほかは要素・群）
+    state: bool,
     to: String,
     /// 出したばかり（欄へ移り、全部を選ぶ）
     fresh: bool,
+}
+
+impl RenameDlg {
+    /// 打った名前にする操作（使えない名前は理由）
+    fn ops(&self, p: &lensbench_project::Project) -> Result<Vec<DocOp>, String> {
+        match self.state {
+            true => rename_state_ops(p, &self.id, &self.to),
+            false => rename_ops(p, &self.id, &self.to),
+        }
+    }
 }
 
 impl Core {
@@ -17,8 +31,18 @@ impl Core {
         if rename_ops(self.d.doc.truth_ref(), id, id).is_err() {
             return self.fail(tr("Only elements and groups can be renamed here"));
         }
+        self.show_rename(id, false);
+    }
+
+    /// 状態 `name` の名前を変える窓を出す
+    pub(in crate::app) fn ask_rename_state(&mut self, name: &str) {
+        self.show_rename(name, true);
+    }
+
+    fn show_rename(&mut self, id: &str, state: bool) {
         self.d.p.rename = Some(RenameDlg {
             id: id.to_owned(),
+            state,
             to: id.to_owned(),
             fresh: true,
         });
@@ -30,7 +54,7 @@ impl Core {
         let Some(mut dlg) = self.d.p.rename.take() else {
             return;
         };
-        let ops = rename_ops(self.d.doc.truth_ref(), &dlg.id, &dlg.to);
+        let ops = dlg.ops(self.d.doc.truth_ref());
         let mut open = true;
         let mut ok = false;
         let fresh = std::mem::take(&mut dlg.fresh);

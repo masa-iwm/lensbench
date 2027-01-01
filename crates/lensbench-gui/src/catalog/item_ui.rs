@@ -150,6 +150,7 @@ impl Browser {
     /// 探す: 検索の 1 行、種類の札の 1 行（件数と「…」つき）、効いている条件の札
     fn find_ui(&mut self, ui: &mut Ui, doc: &ComboDoc, dirs: (usize, usize)) -> Option<Action> {
         let mut act = None;
+        self.list.drop_lost_fit(&doc.target().doc.project);
         let picked = self.list.picked_element(&doc.target());
         let (vendors, kinds) = self.list.lens_meta();
         let total = self.list.lenses.len();
@@ -206,11 +207,12 @@ impl Browser {
                     // 札が 1 つ 2 つしか見えない幅では、選べると分からない。名前のボタンから選ぶ
                     let narrow = ui.available_width() < KINDS_WIDTH;
                     line_scroll(ui, "parts_kinds", |ui| {
-                        if narrow {
-                            kind_menu(ui, q, &kinds);
-                        }
+                        // 狭い幅でも切れないように、選んだ要素に合う物の札を先に
                         if let Some((id, d)) = picked.as_ref().filter(|_| kinds.has_mech) {
                             fits_chip(ui, q, id, *d);
+                        }
+                        if narrow {
+                            kind_menu(ui, q, &kinds);
                         }
                         if !narrow {
                             kind_chips(ui, q, &kinds)
@@ -225,7 +227,8 @@ impl Browser {
             line_scroll(ui, "parts_conds", |ui| {
                 for (c, t) in active {
                     if ui
-                        .small_button(format!("{t}  ✖"))
+                        // 長い札が右で切れても外せるように、✖ を先に
+                        .small_button(format!("✖  {t}"))
                         .on_hover_text(tr("Remove this filter"))
                         .clicked()
                     {

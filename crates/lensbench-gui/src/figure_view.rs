@@ -594,35 +594,33 @@ fn texture(
 
 /// 表のパネル（[`Panel::table`]）: 名前と値の列（比べる相手の値と差の列も。値は選んで写せる）
 fn table_panel(ui: &mut Ui, salt: (u64, usize, usize), p: &Panel, h: f32) {
-    egui::ScrollArea::both()
-        .id_salt(("figure-table-scroll", salt))
-        .max_height(h)
-        .show(ui, |ui| {
-            let cols = 2 + p.table.iter().map(|r| r.more.len()).max().unwrap_or(0);
-            egui::Grid::new(("figure-table", salt))
-                .num_columns(cols)
-                .striped(true)
-                .spacing([16.0, 2.0])
-                .show(ui, |ui| {
-                    // 見出し（比べる相手の値と差の列があるとき）
-                    if !p.head.is_empty() {
-                        for h in &p.head {
-                            ui.label(RichText::new(h.english()).strong());
-                        }
-                        ui.end_row();
+    let area = egui::ScrollArea::both().max_height(h);
+    lensbench_gui_kit::widgets::scrolled(ui, area.id_salt(("figure-table-scroll", salt)), |ui| {
+        let cols = 2 + p.table.iter().map(|r| r.more.len()).max().unwrap_or(0);
+        egui::Grid::new(("figure-table", salt))
+            .num_columns(cols)
+            .striped(true)
+            .spacing([16.0, 2.0])
+            .show(ui, |ui| {
+                // 見出し（比べる相手の値と差の列があるとき）
+                if !p.head.is_empty() {
+                    for h in &p.head {
+                        ui.label(RichText::new(h.english()).strong());
                     }
-                    for r in &p.table {
-                        ui.label(r.label.english());
-                        for v in std::iter::once(&r.value).chain(&r.more) {
-                            ui.add(
-                                egui::Label::new(RichText::new(v.english()).monospace())
-                                    .selectable(true),
-                            );
-                        }
-                        ui.end_row();
+                    ui.end_row();
+                }
+                for r in &p.table {
+                    ui.label(r.label.english());
+                    for v in std::iter::once(&r.value).chain(&r.more) {
+                        ui.add(
+                            egui::Label::new(RichText::new(v.english()).monospace())
+                                .selectable(true),
+                        );
                     }
-                });
-        });
+                    ui.end_row();
+                }
+            });
+    });
 }
 
 /// 図の見せ方の欄（設定の中）: 色の図の対数（[`lensbench_analysis::figure::Image::log`]）・干渉縞（[`lensbench_analysis::figure::Image::fringes`]）、スポット図の枠の幅、

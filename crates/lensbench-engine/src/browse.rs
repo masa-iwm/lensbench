@@ -211,6 +211,8 @@ fn system_summary(
         "glasses": mats,
         "mirror": e.surfaces.iter().any(|q| q.is_mirror()),
         "kind": "lens",
+        // 非球面の面がある（円錐係数だけの面も）
+        "aspheric": lenses.iter().flat_map(|l| &l.surfaces).any(|q| q.has_asph() || q.k != 0.0),
         // 最初の玉の前・後ろの面の曲率 [1/mm]（GUI の断面で無限共役の側を見る）
         "curv": [
             num(e.surfaces.first().map_or(0.0, |q| q.c)),

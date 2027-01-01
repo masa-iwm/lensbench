@@ -329,6 +329,14 @@ fn flow_card_notices() {
         panic!("[card notices] no image");
     };
     let tall = (fig.height() * ctx.pixels_per_point()) as usize + 20;
+    // カードの「コピー」の画像は図を描き直した物なので、注意の分だけ低いカードの図より縦に長い
+    d.h.state_mut().c.ask_card_shot(&ctx, id, true, "mtf");
+    let whole = take(&mut d);
+    let [w, h] = whole.resolution();
+    assert!(
+        w >= 1600 && h * fig.width() as usize > w * fig.height() as usize,
+        "{w} × {h}"
+    );
     d.h.state_mut().c.shot = Some((id, true, "mtf".into()));
     let got = take(&mut d);
     // 写しは赤一色なので、下の端が赤くなければ文が付いている
@@ -447,4 +455,37 @@ fn flow_files_not_kept_stay_in_the_notices() {
     d.h.state_mut().c.kept_troubles.clear();
     d.settle_rest();
     assert_eq!(rows(&d), 0, "{:?}", d.texts());
+}
+
+/// .zmx に書けなかった物は、下の行が次の知らせに変わっても「注意」に残り、文書を変えると消える
+#[test]
+fn flow_what_the_zmx_left_out_stays_in_the_notices() {
+    let mut d = Drive::new(
+        "zmx notes",
+        open("examples/projects/P17_zoom_three_groups.json"),
+    );
+    let c = &mut d.h.state_mut().c;
+    c.d.p.tol.set.insert("trials".into(), "3".into());
+    let file = std::env::temp_dir().join(format!("lb-zmx-notes-{}.zmx", std::process::id()));
+    c.call(
+        Tag::Write,
+        Call::Write {
+            path: file.clone(),
+            thermal: None,
+            current_state: false,
+        },
+    );
+    d.settle_rest();
+    std::fs::remove_file(&file).unwrap();
+    let notes = |d: &Drive| d.app().c.d.written.clone().unwrap().1;
+    let wrote = notes(&d);
+    assert!(!wrote.is_empty());
+    d.h.state_mut().c.d.status = Default::default();
+    d.h.state_mut().c.msgs.push(Msg::FocusKind(Kind::Notices));
+    d.settle();
+    let listed = |d: &Drive| d.texts().iter().any(|t| t.contains(&wrote[0]));
+    assert!(listed(&d), "{:?}", d.texts());
+    d.h.state_mut().c.set_param("d1.t".into(), 40.5);
+    d.settle_rest();
+    assert!(!listed(&d), "{:?}", d.texts());
 }

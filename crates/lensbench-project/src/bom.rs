@@ -11,6 +11,33 @@ use crate::catalog_spec::ItemKind;
 use crate::*;
 use serde::{Deserialize, Serialize};
 
+/// 部品表の種類の名前（訳す元の英語）
+pub fn kind_label(kind: &str) -> &'static str {
+    match kind {
+        "lens" => "Lens",
+        "mirror" => "Mirror",
+        "splitter" => "Beam splitter",
+        "polarizer" => "Polarizer",
+        "waveplate" => "Waveplate",
+        "window" => "Window",
+        "filter" => "Filter",
+        "prism" => "Prism",
+        "detector" => "Detector",
+        "camera" => "Camera",
+        "source" => "Light source",
+        "paraxial" => "Paraxial lens",
+        "assembly" => "Imported system",
+        "tube" => "Lens tube",
+        "cage_plate" => "Cage plate",
+        "mount" => "Mount",
+        "rod" => "Rod",
+        "spacer" => "Spacer",
+        "retaining_ring" => "Retaining ring",
+        "adapter" => "Adapter",
+        _ => "Other",
+    }
+}
+
 /// 品の出所
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -19,6 +46,16 @@ pub enum Origin {
     Catalog,
     /// カタログに無い品（特注の玉・その場で書いた鏡・BS・機構部品、取り込んだ .zmx の系）
     Custom,
+}
+
+impl Origin {
+    /// 画面の名前（訳す元の英語）
+    pub fn label(self) -> &'static str {
+        match self {
+            Origin::Catalog => "Catalog",
+            Origin::Custom => "Custom",
+        }
+    }
 }
 
 /// 置いた品 1 つ

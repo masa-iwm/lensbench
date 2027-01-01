@@ -458,6 +458,9 @@ pub struct FocusPoint {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ThermalView {
     pub configs: Vec<ThermalPoint>,
+    /// 使った鏡筒の線膨張係数 [1e-6/°C]（指定しなければ null で、空気の間隔は伸びない）
+    #[serde(default)]
+    pub housing_tce: Option<f64>,
     /// マルチコンフィグの表（構成ごとの温度・気圧・曲率・厚さなど）
     pub rows: Vec<ConfigRow>,
     pub warnings: Vec<String>,

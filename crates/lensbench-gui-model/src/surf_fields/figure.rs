@@ -8,7 +8,7 @@ use lensbench_core::figure::{FigureError, Measure};
 use lensbench_core::freeform::{GridSag, ZernSag};
 use lensbench_core::surface::SurfType;
 use lensbench_docedit::face_error::number_in;
-use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_base::num::Step;
 use lensbench_project::surface_edit::{figure_row, figure_set};
 use serde_json::{json, Map, Value};
@@ -23,6 +23,18 @@ const NEW_TERMS: usize = 16;
 
 /// 縞・波長で測った大きさの、初めの波長 [µm]（He-Ne）
 const TEST_WAVE: f64 = 0.6328;
+
+/// 形のボタンで付ける大きさ（PV、[`TEST_WAVE`] の波長で λ/4）
+const NEW_SIZE: f64 = 0.25;
+
+/// 名前で選べる形: 表示名と、Fringe の項の番号（1 から）
+pub const SHAPES: [(&str, usize); 5] = [
+    (n_("Astigmatism"), 5),
+    (n_("Coma"), 7),
+    (n_("Trefoil"), 10),
+    (n_("Spherical"), 9),
+    (n_("Power"), 4),
+];
 
 /// 大きさの決め方
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +96,8 @@ pub struct Figure {
     pub grid: Option<String>,
     /// 公差の不規則性がそのまま足した項があるか
     pub added: bool,
+    /// 形がまだ無いか（測ったデータが無く、項の係数が全部 0）
+    pub flat: bool,
 }
 
 /// 数の欄の、誤差の中の項目
@@ -167,7 +181,7 @@ impl Figure {
         if !scale {
             v.push(num(
                 Item::Radius,
-                tr("Radius measured over"),
+                tr("Radius measured over (0 = auto)"),
                 tr("The size is measured inside this circle. 0 uses the normalization radius of the terms (data only: the circle inside the grid)"),
                 "mm",
                 Step::Digits,
@@ -234,6 +248,9 @@ pub fn figure(d: &Value) -> Option<Figure> {
         fringe: z["fringe"] == true,
         grid: grid.is_object().then(|| grid_text(grid)),
         added: e["added"].is_object(),
+        flat: !grid.is_object()
+            && !e["added"].is_object()
+            && super::zern_coefs(z).iter().all(|c| *c == 0.0),
     })
 }
 
@@ -296,13 +313,36 @@ fn fresh(part: Value) -> Map<String, Value> {
     set(figure_set(part))
 }
 
+/// 面のデータ d の面に足す、係数 coef の Zernike の項（Fringe の順。正規化半径はクリア半径）
+fn terms(d: &Value, coef: &[f64]) -> Value {
+    let semi = d["semi"].as_f64().filter(|x| x.is_finite() && *x > 0.0);
+    json!({
+        "fringe": true, "norm": semi.unwrap_or(1.0), "coef": coef,
+        "extrapolate": true, "dx": 0.0, "dy": 0.0,
+    })
+}
+
+/// 面のデータ d の誤差を、項 term（[`SHAPES`] の番号）だけの形で PV λ/4 に（前の誤差によらない）
+pub fn with_shape(d: &Value, term: usize) -> Map<String, Value> {
+    let mut coef = [0.0; NEW_TERMS];
+    // 大きさは PV で決まるので、係数は 0 でなければよい
+    coef[term - 1] = 1e-3;
+    fresh(json!({
+        "zernike": terms(d, &coef),
+        "size": {
+            "measure": "pv", "unit": "wave", "wavelength": TEST_WAVE, "value": NEW_SIZE,
+        },
+    }))
+}
+
+/// 形のボタンの説明
+pub fn shape_hint() -> &'static str {
+    tr("Sets this shape with a size of λ/4 PV at 0.6328 µm. Change the size and the angle below")
+}
+
 /// 面のデータ d に Zernike の項を足す（Fringe の順、係数 0。正規化半径はクリア半径）
 pub fn with_terms(d: &Value) -> Map<String, Value> {
-    let semi = d["semi"].as_f64().filter(|x| x.is_finite() && *x > 0.0);
-    let part = json!({ "zernike": {
-        "fringe": true, "norm": semi.unwrap_or(1.0), "coef": vec![0.0; NEW_TERMS],
-        "extrapolate": true, "dx": 0.0, "dy": 0.0,
-    }});
+    let part = json!({ "zernike": terms(d, &[0.0; NEW_TERMS]) });
     match d[KEY].is_object() {
         true => set(part),
         false => fresh(part),

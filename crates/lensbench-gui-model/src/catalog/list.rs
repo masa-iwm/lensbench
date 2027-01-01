@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use lensbench_docedit::doc_edit::find_block;
 use lensbench_gui_base::parts::{FitFilter, FitMode, LensFilter, LensSort, Parts};
 
 use super::devices::Devices;
@@ -96,6 +97,7 @@ impl List {
             (FitMode::MechFor, r.diameter, 0.0)
         };
         Some(FitFilter {
+            of_element: false,
             mode,
             d,
             max,
@@ -149,6 +151,19 @@ impl List {
 
     fn glass_key(&self) -> ListKey {
         (self.cache.glass_gen, self.glasses.len())
+    }
+
+    /// 文書の要素に合わせた絞り込みを、その要素が無くなったら外す（消したレンズの札で一覧が絞られたまま残らない）
+    pub fn drop_lost_fit(&mut self, p: &lensbench_project::Project) {
+        if self.lost_fit(p) {
+            self.parts.filter.fit = None;
+        }
+    }
+
+    /// 絞り込みが、もう文書に無い要素に合わせた物か
+    pub fn lost_fit(&self, p: &lensbench_project::Project) -> bool {
+        let lost = |f: &FitFilter| f.of_element && find_block(&p.blocks, &f.label).is_none();
+        self.parts.filter.fit.as_ref().is_some_and(lost)
     }
 
     /// 文書で選んでいる要素の id と径（径が分からない・無い要素は None）

@@ -10,6 +10,7 @@ use lensbench_docedit::runs::RunKind;
 use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::motions::{Motion, MotionAxis, MotionPos, MotionRole, IRIS};
+use lensbench_project::notices::Notice;
 use lensbench_project::turn_edits::{turned_face, turned_ids};
 use lensbench_project::value_at::{FaceAt, ValueAt};
 use lensbench_project::{Project, SurfaceEdit};
@@ -176,8 +177,6 @@ pub struct Positions {
     pub iris: Option<f64>,
     /// 選んだ動きの位置（動きの名前ごと。無ければ状態の値のまま）
     motions: BTreeMap<String, At>,
-    /// 最後に見せた動きの位置（外した後のつまみの置き場）
-    last: BTreeMap<String, At>,
     /// 最後に動かした動き
     moved_last: Option<String>,
     /// 計算の側に当てている位置（最後の返事の `at`）
@@ -255,16 +254,12 @@ impl Positions {
         (self.chosen(&m.name)).or_else(|| m.mark_of(state?))
     }
 
-    /// 動き m のつまみの位置: [`Positions::placed`]、無ければ最後の位置、表の始めの順
+    /// 動き m のキー・再生の始まりの位置: [`Positions::placed`]、無ければ表の始め（画面はつまみを描かない）
     pub fn thumb(&self, m: &Motion, state: Option<&str>) -> At {
-        let last = || {
-            let at = self.last.get(&m.name).copied();
-            at.filter(|at| m.fraction(*at).is_some())
-        };
-        self.placed(m, state).or_else(last).unwrap_or(m.ends()[0])
+        self.placed(m, state).unwrap_or(m.ends()[0])
     }
 
-    /// 動き name を位置 at にする。量がズームの位置で変わるフォーカスは、ズームの位置が決まっていなければ、つまみの位置に決める
+    /// 動き name を位置 at にする。量がズームの位置で変わるフォーカスは、ズームの位置が決まっていなければ、表の始めに決める
     pub fn put(&mut self, p: &Project, state: Option<&str>, name: &str, at: At) {
         let Some(m) = p.motion(name) else { return };
         let over = m.over.as_ref().and_then(|o| p.motion(&o.motion));
@@ -275,7 +270,6 @@ impl Positions {
             }
         }
         self.motions.insert(name.into(), at);
-        self.last.insert(name.into(), at);
         self.moved_last = Some(name.into());
     }
 
@@ -296,6 +290,21 @@ impl Positions {
                 lensbench_project::motions::from_json(&json!(all)).unwrap_or_default()
             })
             .collect()
+    }
+
+    /// 動きの行の ⚠ の文: 位置を当てたときの注意と、文書の注意 `doc` のうち動きの物（状態の値が動きの表とずれた、など）
+    pub fn bar_notes(&self, doc: &[Notice]) -> Vec<String> {
+        let mut v = match self.moving() {
+            true => self.notes.clone(),
+            false => Vec::new(),
+        };
+        for n in doc.iter().filter(|n| n.kind == "motion") {
+            let t = named(&lensbench_core::i18n::tr(&n.text));
+            if !v.contains(&t) {
+                v.push(t);
+            }
+        }
+        v
     }
 
     /// 動きの位置を全部外す（状態の値に戻す）
@@ -365,7 +374,6 @@ impl Positions {
         if !same {
             self.iris = None;
             self.release();
-            self.last.clear();
             self.state = None;
             return None;
         }

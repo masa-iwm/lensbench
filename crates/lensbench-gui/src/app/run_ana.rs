@@ -159,6 +159,7 @@ impl Core {
             ui.label(RichText::new(t).small().color(c));
         }
         let top = ui.cursor().min;
+        let picture = self.card_shot_notes(ui.ctx(), id);
         let Some(cfg) = self.d.p.ana.cfg_mut(k) else {
             return;
         };
@@ -166,7 +167,10 @@ impl Core {
             let o = figures::Out::new(&v, None);
             let uid = RUN_ID + k as u64;
             fig_nav::set_owner(ui.ctx(), Some(id));
-            let drawn = figures::show(ui, uid, gen, &cfg.cmd, o, None, None, &mut cfg.fig);
+            let shot = (&mut self.card_shot, picture.as_deref());
+            let drawn = card_shot::with_shot(ui, shot, |ui| {
+                figures::show(ui, uid, gen, &cfg.cmd, o, None, None, &mut cfg.fig)
+            });
             fig_nav::set_owner(ui.ctx(), None);
             drawn
         };

@@ -33,6 +33,9 @@ pub struct LayoutReq {
     pub beam_paths: Option<String>,
     /// 重ねる光束（名前のカンマ区切りか "all"）
     pub beams: Option<String>,
+    /// 選んだ構成に今の系が無ければ、今の系も（最初に）描く。この字は、今の系が状態でも経路でもないときの名前
+    #[serde(default)]
+    pub with_current: Option<String>,
     /// 構成 k をずらす量 [dx, dy, dz]（空ならずらさない）
     pub offset: Vec<f64>,
     /// 今の位置の代わりに当てる動きと絞りの位置（この図だけ。`motion_at` の `at` と同じ）
@@ -162,6 +165,7 @@ impl LayoutReq {
             states: one("states")?,
             beam_paths: one("beam_paths")?,
             beams: one("beams")?,
+            with_current: one("with_current")?,
             offset,
             at: match &p["at"] {
                 Value::Null => None,
@@ -490,11 +494,11 @@ pub(super) fn overlaid(
     loaded: Option<&Current>,
 ) -> Result<crate::load::Overlaid, RpcErr> {
     let (systems, notes) = overlaid_faces(spec, sel, loaded)?;
-    Ok((systems.into_iter().map(|(n, s, _)| (n, s)).collect(), notes))
+    Ok((systems.into_iter().map(|o| (o.0, o.1)).collect(), notes))
 }
 
-/// [`overlaid`] の系 1 つ: 名前・系・面ごとの名前（今の系と同じ面の並びなら空）
-type NamedSystem = (String, System, crate::load::Faces);
+/// [`overlaid`] の系 1 つ: 名前・系・面ごとの名前（今の系と同じ面の並びなら空）・今の系そのものか
+type NamedSystem = (String, System, crate::load::Faces, bool);
 
 /// [`overlaid`] に、系の面ごとの名前も付けて返す
 fn overlaid_faces(
@@ -514,6 +518,14 @@ fn overlaid_faces(
             } else {
                 o.name.clone()
             };
+            // 今の状態・構成で、面の並びも今の系と同じ（既定の経路を名前で選んだときも）
+            let now = loaded.is_some_and(|c| match &c.moved.configs {
+                Some(_) => o.name == format!("C{}", active_cfg(&c.moved, spec)),
+                None => {
+                    let same = !o.faces.is_empty() && o.faces[..] == *from;
+                    o.edited || (o.state == spec.state && same)
+                }
+            });
             let (sy, faces) = if o.edited {
                 (o.sys, Vec::new())
             } else {
@@ -524,7 +536,7 @@ fn overlaid_faces(
                 Some(c) => c.stop(sy, &label, &mut notes)?,
                 None => sy,
             };
-            Ok((o.name, sy, faces))
+            Ok((o.name, sy, faces, now))
         })
         .collect::<lensbench_core::Result<Vec<_>>>()
         .map_err(RpcErr::app)?;
@@ -555,9 +567,17 @@ pub(super) fn layout_scene(
         }
         return Ok((lensbench_export::scene::build(s, &opt)?, notes));
     }
-    let (systems, notes) = overlaid_faces(spec, &sel, loaded)?;
+    let (mut systems, notes) = overlaid_faces(spec, &sel, loaded)?;
+    if let Some(name) = (r.with_current.as_ref()).filter(|_| !systems.iter().any(|o| o.3)) {
+        let own = match sel.paths.is_some() {
+            true => spec.path.clone(),
+            false => spec.state.clone(),
+        };
+        let name = own.unwrap_or_else(|| name.clone());
+        systems.insert(0, (name, s.clone(), Vec::new(), true));
+    }
     let (systems, faces): (Vec<_>, Vec<_>) =
-        (systems.into_iter().map(|(n, s, f)| ((n, s), f))).unzip();
+        (systems.into_iter().map(|(n, s, f, _)| ((n, s), f))).unzip();
     let offset = if r.offset.is_empty() {
         [0.0; 3]
     } else {

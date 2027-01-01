@@ -179,6 +179,8 @@ fn object_rows(
     let apart = |k: &str| spread.is_none() && (n.is_some() || RESULT_NOTES.contains(&k));
     let mut cols = Vec::new();
     let mut base = Vec::new();
+    // 番号ごとの行に繰り返す、中のオブジェクトの値（MTF のカットオフ）は並びの後ろに（前に置くと、どの行も同じ値が先頭に並ぶ）
+    let (mut tail, mut tail_vals) = (Vec::new(), Vec::new());
     let mut arrs: Vec<(&String, &Vec<Value>)> = Vec::new();
     let mut rest = Vec::new();
     for (k, v) in o {
@@ -200,9 +202,13 @@ fn object_rows(
                 base.push(cell(x).unwrap_or_default());
             }
         } else if let (Some(_), Some(m)) = (spread, small_object(v)) {
+            let (to, vals) = match n {
+                Some(_) => (&mut tail, &mut tail_vals),
+                None => (&mut cols, &mut base),
+            };
             for (kk, x) in m {
-                cols.push(format!("{k}.{kk}"));
-                base.push(cell(x).unwrap_or_default());
+                to.push(format!("{k}.{kk}"));
+                vals.push(cell(x).unwrap_or_default());
             }
         } else if spread.is_some_and(|s| s.contains(&k.as_str())) {
             for (i, r) in v.as_array().into_iter().flatten().enumerate() {
@@ -219,11 +225,13 @@ fn object_rows(
         }
     }
     cols.extend(arrs.iter().map(|x| x.0.clone()));
+    cols.append(&mut tail);
     let rows = match n {
         Some(n) => (0..n)
             .map(|i| {
                 let mut r = base.clone();
                 r.extend(arrs.iter().map(|(_, a)| cell(&a[i]).unwrap_or_default()));
+                r.extend(tail_vals.iter().cloned());
                 r
             })
             .collect(),

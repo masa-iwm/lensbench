@@ -2,7 +2,7 @@
 
 use lensbench_catalog::spec::SpecFilter;
 use lensbench_core::text::fmt_num;
-use lensbench_gui_base::i18n::{tr, trf};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_gui_base::parts::{FitFilter, FitMode, LensFilter, LensSort, Range, Sign};
 use serde_json::Value;
 
@@ -111,6 +111,7 @@ pub fn filter_lenses(rows: &[LensRow], q: &LensFilter, sort: LensSort, desc: boo
                     3 => r.pieces >= 3,
                     n => r.pieces == n,
                 }
+                && (!q.aspheric || r.aspheric)
                 && q.kind_group.is_none_or(|m| (r.kind == RowKind::Mech) == m)
                 && q.fit.as_ref().is_none_or(|f| match f.mode {
                     FitMode::MechFor => {
@@ -186,6 +187,11 @@ fn lens_search_text(r: &LensRow) -> String {
             h.push('\n');
             h.push_str(t);
         }
+    }
+    // 品の名前に無くても、面の形で見つかるように
+    if r.aspheric {
+        h.push_str("\naspheric asphere ");
+        h.push_str(tr("Aspheric"));
     }
     for (_, v) in r.specs() {
         h.push('\n');
@@ -272,12 +278,16 @@ impl KindChip {
 /// 径 d の要素 id が入る機構部品だけにする絞り込み
 pub fn mech_for(id: &str, d: f64) -> FitFilter {
     FitFilter {
+        of_element: true,
         mode: FitMode::MechFor,
         d,
         max: 0.0,
         label: id.to_string(),
     }
 }
+
+/// 「非球面」の条件の説明
+pub const ASPHERIC_TIP: &str = n_("Only lenses with an aspheric or conic surface");
 
 /// 合う品だけにするボタンの説明
 pub fn fit_hint(f: &FitFilter) -> String {

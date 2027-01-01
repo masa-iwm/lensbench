@@ -537,7 +537,27 @@ pub fn zern_max(z: &Value) -> usize {
     lensbench_core::freeform::ZernSag::max_terms(z["fringe"] == true)
 }
 
-/// i 番目（0 から）の項の名前と説明（次数 n・m と、cos か sin か）
+/// 次数 n・m の項の収差の名前（無い項は空）
+fn zern_name(n: u32, m: u32) -> &'static str {
+    match (n, m) {
+        (0, 0) => tr("Piston"),
+        (1, 1) => tr("Tilt"),
+        (2, 0) => tr("Power"),
+        (2, 2) => tr("Astigmatism"),
+        (3, 1) => tr("Coma"),
+        (3, 3) => tr("Trefoil"),
+        (4, 0) => tr("Spherical"),
+        (4, 2) => tr("Secondary astigmatism"),
+        (4, 4) => tr("Tetrafoil"),
+        (5, 1) => tr("Secondary coma"),
+        (5, 3) => tr("Secondary trefoil"),
+        (5, 5) => tr("Pentafoil"),
+        (6, 0) => tr("Secondary spherical"),
+        _ => "",
+    }
+}
+
+/// i 番目（0 から）の項の名前（番号と収差の名前）と説明（次数 n・m と、cos か sin か）
 pub fn zern_term(z: &Value, i: usize) -> (String, String) {
     let (n, m, cos) = lensbench_core::freeform::zern_nm(i + 1, z["fringe"] == true);
     let angle = match (m, cos) {
@@ -545,7 +565,11 @@ pub fn zern_term(z: &Value, i: usize) -> (String, String) {
         (_, true) => " cos".into(),
         (_, false) => " sin".into(),
     };
-    (format!("Z{}", i + 1), format!("n = {n}, m = {m}{angle}"))
+    let name = format!("Z{} {}", i + 1, zern_name(n, m));
+    (
+        name.trim_end().to_owned(),
+        format!("n = {n}, m = {m}{angle}"),
+    )
 }
 
 /// 項 z の i 番目の係数を x にした、`zern_coef` の値

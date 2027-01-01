@@ -19,7 +19,7 @@ mod composite;
 mod configs;
 mod states;
 use configs::{config_notes, config_op, config_pick_unwritable, config_row_numbers};
-pub use states::{save_configs, write_configs};
+pub use states::{save_configs, save_titled, write_configs};
 
 /// 数値を読み戻しで同じ値になる表記で（Rust の最短表記）
 fn f(v: f64) -> String {

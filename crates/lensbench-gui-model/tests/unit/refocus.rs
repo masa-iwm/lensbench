@@ -1,5 +1,7 @@
 //! 像面を近軸の焦点へ動かす決まりの試験
 
+use lensbench_docedit::doc_view::DocView;
+use lensbench_docedit::fig_edit::END_GAP;
 use lensbench_gui_model::refocus::*;
 use serde_json::{json, Value};
 
@@ -52,4 +54,69 @@ fn the_smallest_spot_comes_from_the_spot_analysis() {
     assert_eq!((p.gap, p.z), (30.0, -30.0));
     assert!(p.allows(Refocus::Spot));
     assert_eq!(FocusPoint::of(Refocus::Spot, &json!({"spot": []})), None);
+}
+
+/// 足した要素の前の間隔の、足す前の値は、足した所のすぐ前の要素の後で見る。像面を反射の側に置いた文書で、並びの途中
+/// （BS の口の先）に足したときに、ほかの所（反射の口の先の 90 mm）の値を言っていた
+#[test]
+fn the_gap_before_an_added_element_is_the_one_it_was_put_in() {
+    let lens = |id: &str| {
+        json!({"type": "lens", "id": id, "source": {"surfaces": [
+        {"radius": 50, "t": 4, "medium": 1.5}, {"radius": 0}]}})
+    };
+    let air = |t: f64| json!({"type": "air", "t": t});
+    let doc = |blocks: Value, states: Value| -> lensbench_project::Project {
+        serde_json::from_value(json!({
+            "wavelengths": [{"um": 0.55}], "aperture": {"type": "epd", "value": 8},
+            "blocks": blocks, "states": states
+        }))
+        .unwrap()
+    };
+    let rows = |p: &lensbench_project::Project| DocView::build(p, None, &Default::default());
+    let view = |blocks: Value| rows(&doc(blocks, json!([])));
+    let last = json!({"type": "air", "id": "Z", "t": 90.0});
+    let p = doc(
+        json!([lens("L1"), air(50.0), lens("L2"), last]),
+        json!([{"name": "a"}, {"name": "b", "set": {"Z": {"t": 95.0}}}]),
+    );
+    let old = rows(&p);
+    // 最後の間隔は状態で違うが、途中に足したときは違いは移らない
+    let gap = |now: &DocView| gap_before_added(&p, &old, now).map(|g| (g.t, g.differs));
+    let between = view(json!([
+        lens("L1"),
+        air(END_GAP),
+        lens("L3"),
+        air(20.0),
+        lens("L2"),
+        air(90.0)
+    ]));
+    assert_eq!(gap(&between), Some((50.0, false)));
+    let end = view(json!([
+        lens("L1"),
+        air(50.0),
+        lens("L2"),
+        air(END_GAP),
+        lens("L3"),
+        air(90.0)
+    ]));
+    assert_eq!(gap(&end), Some((90.0, true)));
+    // 前の間隔を変えずに足した・足していない・先頭に足したときは言わない
+    let kept = view(json!([
+        lens("L1"),
+        air(50.0),
+        lens("L2"),
+        air(90.0),
+        lens("L3")
+    ]));
+    assert_eq!(gap(&kept), None);
+    assert_eq!(gap(&old), None);
+    let first = view(json!([
+        lens("L3"),
+        air(END_GAP),
+        lens("L1"),
+        air(50.0),
+        lens("L2"),
+        air(90.0)
+    ]));
+    assert_eq!(gap(&first), None);
 }

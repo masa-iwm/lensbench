@@ -63,9 +63,14 @@ pub fn draft(p: &Project, v: &GuiView, id: &str) -> Option<ElemDoc> {
     Some(e)
 }
 
-/// レンズデータの表で変えた値の数
-pub fn table_edits(p: &Block) -> usize {
-    p.edits().len() + p.ops().len()
+/// レンズデータの表で当てた物の字（無ければ None）: 変えた値の数と、ソルブ・ピックアップの数。後の空気を決めるソルブは、
+/// ほかのレンズを直したときに足した物でも前の要素が持つので、変えた値とは分けて数える
+pub fn table_edits(p: &Block) -> Option<String> {
+    let edits = (!p.edits().is_empty())
+        .then(|| trf("Values changed in Lens Data: {}", &[&p.edits().len()]));
+    let ops = (!p.ops().is_empty()).then(|| trf("Solves and pickups: {}", &[&p.ops().len()]));
+    let v: Vec<String> = edits.into_iter().chain(ops).collect();
+    (!v.is_empty()).then(|| v.join(" · "))
 }
 
 /// レンズデータの表で変えた値を戻す

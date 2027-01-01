@@ -1068,3 +1068,23 @@ fn set_air_refuses_unknown_keys() {
     .unwrap_err();
     assert!(e.contains("unknown key thickness"), "{e}");
 }
+
+/// 前の要素の名前から付いた空気の id（状態の値のために書いた `L1_air`）は、要素の id に付いて行く。人が付けた名前は残す
+#[test]
+fn the_named_air_follows_its_element() {
+    for (air, want) in [("L1_air", "F1_air"), ("L1_air#2", "F1_air"), ("gap", "gap")] {
+        let mut v = json!({
+            "blocks": [
+                {"type": "lens", "id": "L1"},
+                {"type": "air", "id": air, "t": 5.0},
+                {"type": "lens", "id": "L2"},
+            ],
+            "states": [{"name": "far", "set": {air: {"t": 9.0}}}],
+            "design": {"variables": [{"param": format!("{air}.t")}]},
+        });
+        refs::rename_block(&mut v, "L1", "F1").unwrap();
+        assert_eq!(v["blocks"][1]["id"], want);
+        assert_eq!(v["states"][0]["set"][want]["t"], 9.0, "{v}");
+        assert_eq!(v["design"]["variables"][0]["param"], format!("{want}.t"));
+    }
+}

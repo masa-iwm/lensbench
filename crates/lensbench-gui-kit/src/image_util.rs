@@ -102,18 +102,21 @@ pub fn render(
         .or_default()
         .native_pixels_per_point = Some(ppp);
     let out = page.run_ui(raw, |ui| body(ui));
-    let mut atlas = egui::ColorImage::default();
-    let sent = out.textures_delta.set.get(&egui::TextureId::default());
-    for d in sent.into_iter().flatten() {
-        let egui::ImageData::Color(im) = &d.image;
-        match d.pos {
-            None => atlas = egui::ColorImage::clone(im),
-            Some([x, y]) => {
-                let ([w, h], aw) = (im.resolution(), atlas.resolution()[0]);
-                for j in 0..h {
-                    let to = (y + j) * aw + x;
-                    atlas.pixels_mut()[to..to + w]
-                        .copy_from_slice(&im.pixels()[j * w..(j + 1) * w]);
+    // 字体の表と、描く間に作った画像（色の図など）
+    let mut made = std::collections::HashMap::new();
+    for (id, sent) in &out.textures_delta.set {
+        let tex: &mut egui::ColorImage = made.entry(*id).or_default();
+        for d in sent {
+            let egui::ImageData::Color(im) = &d.image;
+            match d.pos {
+                None => *tex = egui::ColorImage::clone(im),
+                Some([x, y]) => {
+                    let ([w, h], aw) = (im.resolution(), tex.resolution()[0]);
+                    for j in 0..h {
+                        let to = (y + j) * aw + x;
+                        tex.pixels_mut()[to..to + w]
+                            .copy_from_slice(&im.pixels()[j * w..(j + 1) * w]);
+                    }
                 }
             }
         }
@@ -122,9 +125,12 @@ pub fn render(
     let mut img = egui::ColorImage::filled(dims, back);
     for p in page.tessellate(out.shapes, out.pixels_per_point) {
         if let egui::epaint::Primitive::Mesh(m) = &p.primitive {
+            let Some(tex) = made.get(&m.texture_id) else {
+                continue;
+            };
             for t in m.indices.as_chunks::<3>().0 {
                 let t = t.map(|i| m.vertices[i as usize]);
-                fill(&mut img, &atlas, t, p.clip_rect, out.pixels_per_point);
+                fill(&mut img, tex, t, p.clip_rect, out.pixels_per_point);
             }
         }
     }
@@ -149,24 +155,89 @@ pub fn redraw_figure(
     ppp: f32,
     mut draw: impl FnMut(&mut egui::Ui, &egui::Response),
 ) -> egui::ColorImage {
-    let ctx = ui.ctx();
-    let vis = if back.light() {
-        ctx.style_of(egui::Theme::Light).visuals.clone()
-    } else {
-        ui.visuals().clone()
-    };
-    let memory = ctx.data(|d| d.clone());
     let size = resp.rect.size();
-    let clear = egui::Color32::TRANSPARENT;
-    let img = render(ctx, size, ppp, clear, |ui| {
-        ui.data_mut(|d| {
-            *d = memory.clone();
-            d.insert_temp(page_id(), true);
-        });
-        *ui.visuals_mut() = vis.clone();
+    redraw_page(ui, size, back, ppp, |ui| {
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
         let resp = ui.interact(rect, resp.id, egui::Sense::hover());
         draw(ui, &resp);
+    })
+}
+
+/// 中身の多いカードの図 `draw` を、スクロールで隠れた所も全部、大きさ `card` のカードに出すのと同じ組み方で画面の外に描いた
+/// 画像。下に文 `notes` を足す。幅が [`PICTURE`] 画素に足りなければ、その分細かく描く（資料に貼っても字が読めるように）
+pub fn whole_figure(
+    ui: &egui::Ui,
+    card: egui::Vec2,
+    back: ImageBack,
+    notes: &[String],
+    mut draw: impl FnMut(&mut egui::Ui),
+) -> egui::ColorImage {
+    const PAD: f32 = 8.0;
+    let ui_scope = ui.scope_id();
+    let full = std::cell::Cell::new(egui::Vec2::ZERO);
+    let mut page = |size: egui::Vec2, ppp: f32| {
+        redraw_page(ui, size, back, ppp, |ui| {
+            let room = egui::Rect::from_min_size(egui::pos2(PAD, PAD), card);
+            let r = ui.scope_builder(
+                egui::UiBuilder::new().scope_id(ui_scope).max_rect(room),
+                |ui| {
+                    ui.set_width(card.x);
+                    draw(ui);
+                    for t in notes {
+                        ui.label(egui::RichText::new(t).small());
+                    }
+                },
+            );
+            full.set(r.response.rect.max.to_vec2() + egui::Vec2::splat(PAD));
+        })
+    };
+    let w = card.x + 2.0 * PAD;
+    let screen = ui.ctx().pixels_per_point();
+    // 高さを測るだけ。字の高さは画素に丸めるので、粗く描いて測ると後で足りなくなる
+    page(egui::vec2(w, card.y), screen);
+    let size = full.get().max(egui::vec2(w, 0.0));
+    let ppp = (PICTURE / size.x).clamp(screen, 4.0_f32.max(screen));
+    let img = page(size, ppp);
+    // 細かく描いて伸びた分があれば、その大きさで描き直す
+    let need = full.get();
+    if need.y > size.y + 0.5 {
+        return page(egui::vec2(size.x, need.y), ppp);
+    }
+    img
+}
+
+/// [`whole_figure`] の画像の幅の目安 [画素]
+const PICTURE: f32 = 1600.0;
+
+/// 大きさ `size` [点] の紙に、画面と同じ覚え（一時データ）で `draw` を描いた画像（背景 `back`、1 点を `ppp` 画素に）
+fn redraw_page(
+    ui: &egui::Ui,
+    size: egui::Vec2,
+    back: ImageBack,
+    ppp: f32,
+    mut draw: impl FnMut(&mut egui::Ui),
+) -> egui::ColorImage {
+    let ctx = ui.ctx();
+    let style = if back.light() {
+        ctx.style_of(egui::Theme::Light)
+    } else {
+        ui.style().clone()
+    };
+    let mut memory = Some(ctx.data(|d| d.clone()));
+    let ground = match back {
+        ImageBack::Screen => style.visuals.panel_fill,
+        _ => egui::Color32::TRANSPARENT,
+    };
+    let img = render(ctx, size, ppp, ground, |ui| {
+        // 覚えは 1 回目だけ移す（表は、1 回目で幅を測って覚え、2 回目で描く。移し直すと幅を忘れ、見えないままになる）
+        if let Some(m) = memory.take() {
+            ui.data_mut(|d| {
+                *d = m;
+                d.insert_temp(page_id(), true);
+            });
+        }
+        ui.set_style(style.clone());
+        draw(ui);
     });
     // 白い地は、透明な地に描いた物を白の上に重ねて作る（2 つの見た目が必ず同じになる）
     if back == ImageBack::White {

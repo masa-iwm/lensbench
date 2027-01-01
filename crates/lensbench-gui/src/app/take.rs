@@ -250,7 +250,7 @@ impl Core {
                 return None;
             }
             Tag::Coatings => {
-                self.d.p.ld.coats = std::sync::Arc::new(coat_choices(&v));
+                self.d.p.ld.coats = std::sync::Arc::new(lens_data::coat_choices(&v));
                 if v.get("tables").is_some() {
                     self.d.p.sys_tables.took(&v["tables"]);
                 }
@@ -331,6 +331,8 @@ impl Core {
                 if !notes.is_empty() {
                     text = notes.join("\n");
                 }
+                // 下の行は長い文が切れ、次の操作で消えるので、文書を変えるまで「注意」にも残す
+                self.d.written = Some((self.d.doc.rev, notes));
             }
             Tag::Drawing => {
                 let n = v["elements"].as_array().map_or(0, |a| a.len());
@@ -670,26 +672,4 @@ impl Core {
             }
         }
     }
-}
-
-/// serve の coatings の available（系で使える膜の名前と由来）を、レンズデータの膜の列の候補に
-pub(super) fn coat_choices(v: &Value) -> Vec<lens_data::GlassChoice> {
-    v["available"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|c| {
-            let name = c["coat"].as_str()?.to_string();
-            let desc = match c["origin"].as_str().unwrap_or_default() {
-                "system" => tr("system settings").to_string(),
-                "store" => tr("shared store").to_string(),
-                o => o.to_string(),
-            };
-            Some(lens_data::GlassChoice {
-                name,
-                desc,
-                ..Default::default()
-            })
-        })
-        .collect()
 }

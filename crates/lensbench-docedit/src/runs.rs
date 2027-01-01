@@ -319,6 +319,7 @@ const METRICS: &[&str] = &[
     n_("Largest breathing"),
     n_("Largest focus shift"),
     n_("Number of states"),
+    n_("Housing expansion"),
     n_("Detected power"),
     n_("Absorbed power"),
     n_("Escaped power"),
@@ -472,6 +473,7 @@ impl Summary {
                 });
                 s.put("Largest focus shift", worst, "mm");
                 s.put("Number of states", Some(configs.len() as f64), "");
+                s.put("Housing expansion", r["housing_tce"].as_f64(), "1e-6/°C");
                 for c in configs {
                     let at = format!(
                         "{} °C, {} atm",

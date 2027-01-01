@@ -66,8 +66,10 @@ pub struct FitFilter {
     pub d: f64,
     /// OpticsFor の挟むホルダーの入る径の上限 [mm]（0 は径の決まった部品）
     pub max: f64,
-    /// 元の品の型番（表示用）
+    /// 元の品の型番か、文書の要素の id
     pub label: String,
+    /// 文書で選んだ要素に合わせた（要素を消したら外す）
+    pub of_element: bool,
 }
 
 /// 品の一覧の絞り込み
@@ -82,6 +84,8 @@ pub struct LensFilter {
     pub sign: Sign,
     /// ガラスの枚数（0 はすべて、3 は 3 枚以上）
     pub pieces: usize,
+    /// 非球面の品だけ
+    pub aspheric: bool,
     /// 品の種類（serve の `category`、None はすべて）
     pub category: Option<String>,
     /// カメラのマウント（空ならすべて）
@@ -103,6 +107,7 @@ pub enum Cond {
     Vendor,
     Sign,
     Pieces,
+    Aspheric,
     Efl,
     Diameter,
     Mount,
@@ -148,6 +153,9 @@ impl LensFilter {
                 self.pieces.to_string()
             };
             v.push((Cond::Pieces, trf("Lens count {}", &[&n])));
+        }
+        if self.aspheric {
+            v.push((Cond::Aspheric, tr("Aspheric").into()));
         }
         if let Some(t) = self.efl.text() {
             v.push((Cond::Efl, trf("Focal length {}", &[&t])));
@@ -195,6 +203,7 @@ impl LensFilter {
             Cond::Vendor => self.vendor.clear(),
             Cond::Sign => self.sign = Sign::Any,
             Cond::Pieces => self.pieces = 0,
+            Cond::Aspheric => self.aspheric = false,
             Cond::Efl => self.efl = Range::default(),
             Cond::Diameter => self.diameter = Range::default(),
             Cond::Mount => self.mount.clear(),
@@ -406,6 +415,7 @@ mod tests {
             },
             spec: " wavelength_nm=633 ".into(),
             fit: Some(FitFilter {
+                of_element: false,
                 mode: FitMode::MechFor,
                 d: 25.4,
                 max: 0.0,

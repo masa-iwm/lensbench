@@ -56,7 +56,7 @@ pub fn number_in(e: &FigureError, to: &Value) -> Result<f64, String> {
     let own = e.measure(s.measure, s.radius);
     if !(own > 0.0 && own.is_finite()) {
         return Err(tr(
-            "The figure error is flat, so it has no size. Set the coefficients or load data first",
+            "The figure error is flat, so it has no size. Pick a shape, set the coefficients or load data first",
         )
         .into());
     }

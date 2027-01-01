@@ -894,3 +894,19 @@ fn points(s: &System, t: &lensbench_core::system::Trace, i: usize) -> Vec<(usize
     q.insert(0, (0, lead.start(t.p0[i], t.k0[i], q[0].1)));
     q
 }
+
+/// 強度比を求められない組があれば、その数と理由を 1 つの注意で言う（コーティングの無い系では出ない）
+#[test]
+fn ghosts_without_an_intensity_are_told() {
+    let run = |coat: &str| {
+        let s = plate(coat);
+        let v = lensbench_analysis::Analyses::builtin()
+            .get("ghost")
+            .unwrap()
+            .run_json(&lensbench_analysis::Cx::new(&s), &serde_json::json!({}))
+            .unwrap();
+        v["warnings"].to_string()
+    };
+    assert!(run("NOSUCH").contains("the intensity ratio of 1 of 1 ghosts could not be computed: "));
+    assert!(!run("").contains("could not be computed"));
+}

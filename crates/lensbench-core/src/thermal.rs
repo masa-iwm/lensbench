@@ -45,7 +45,30 @@ pub struct ThermalSpec {
 pub struct Thermal {
     /// 構成 1 が元の系、構成 2 以降が与えた温度の系（今の構成は 1）
     pub system: System,
+    /// 構成の名前（「20 °C」、気圧が元の系と違えば「60 °C, 0.5 atm」。.zmx の構成の題名に使う）
+    pub names: Vec<String>,
     pub warnings: Vec<String>,
+}
+
+/// 温度 temps [°C]・気圧 pres [atm] の構成の名前（先頭が元の系）。同じ温度・気圧が 2 つあれば後ろに番号
+fn names(temps: &[f64], pres: &[f64]) -> Vec<String> {
+    let num = crate::text::fmt_num;
+    let mut out: Vec<String> = Vec::new();
+    for (t, p) in temps.iter().zip(pres) {
+        let mut n = format!("{} °C", num(*t));
+        if *p != pres[0] {
+            n += &format!(", {} atm", num(*p));
+        }
+        let base = n.clone();
+        for k in 2.. {
+            if !out.contains(&n) {
+                break;
+            }
+            n = format!("{base} ({k})");
+        }
+        out.push(n);
+    }
+    out
 }
 
 /// 鏡筒の線膨張係数 a [1e-6/°C] の桁がおかしいときの注意。1/°C のつもりの値（0.000023）は、膨張なしと同じ答えになるのに
@@ -237,6 +260,7 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
     let pres: Vec<f64> = std::iter::once(s0.pressure)
         .chain((0..spec.temps.len()).map(|i| spec.pressures.get(i).copied().unwrap_or(s0.pressure)))
         .collect();
+    let names = names(&temps, &pres);
     rows.push((Param::system(Kind::Temp), temps));
     rows.push((Param::system(Kind::Pres), pres));
     let scaled = |v: f64, a: f64| -> Vec<f64> { dts.iter().map(|dt| v * (1.0 + a * dt)).collect() };
@@ -415,7 +439,11 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
     out.set_config_count(n)?;
     out.set_config_rows(rows)?;
     let system = out.config(1)?;
-    Ok(Thermal { system, warnings })
+    Ok(Thermal {
+        system,
+        names,
+        warnings,
+    })
 }
 
 /// 面タイプ t のパラメータ asph[i]（.zmx の PARM i + 1。トロイダル面は表に置けないので使わない）の、(1 + α ΔT) の何乗を掛けるか。

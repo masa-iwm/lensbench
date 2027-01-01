@@ -49,6 +49,7 @@ mod params;
 mod pos_bar;
 mod pos_ends;
 mod print_shot;
+use card_shot::CardShot;
 use print_shot::PrintShot;
 mod record;
 mod report_ui;
@@ -84,6 +85,7 @@ mod calc_panel;
 mod card_head;
 mod card_names;
 mod card_notes;
+mod card_shot;
 mod compare;
 mod copy_panel;
 mod definitions_ui;
@@ -386,6 +388,8 @@ struct Core {
     glass_swaps: Option<glasses_ui::SwapWin>,
     /// 図を画像にする（パネル、写すか、解析の名前）。画面の写しが届いたら切り出す
     shot: Option<(u64, bool, String)>,
+    /// 画面の外で描き直す、カードの図の画像の頼み
+    card_shot: Option<CardShot>,
     /// 印刷する図。次に描くときに紙の図にして印刷のページを開く
     print_shot: Option<PrintShot>,
     /// 名前を付けて残す物（カードの組・控え）と、打っている名前の窓
@@ -1580,6 +1584,9 @@ impl App {
             let img = egui::ColorImage::clone(&img);
             return self.deliver_figure(ctx, img, s.owner, (s.copy, "figure"), s.back);
         }
+        if let Some((img, copy, name)) = self.c.card_picture() {
+            return self.c.deliver_image(ctx, img, copy, &name);
+        }
         let app = self.c.shot.clone();
         let panel = app.as_ref().map(|a| a.0);
         let app = app.map(|(id, c, n)| (self.c.fig_rects.get(&id).copied(), c, n));
@@ -1627,22 +1634,7 @@ impl App {
             };
             image_util::with_text(ctx, part, &notes, (v.text_color(), ground))
         };
-        if copy {
-            ctx.copy_image(part);
-            self.c.info(tr("Copied the figure as an image"));
-            return;
-        }
-        let d = crate::files::FileDialog::new()
-            .add_filter("PNG", &["png"])
-            .set_file_name(format!("{name}.png"));
-        self.c.save_as(d, move |c, p| {
-            match image_util::png_bytes(&part)
-                .and_then(|b| lensbench_core::vfs::write(&p, b).map_err(|e| e.to_string()))
-            {
-                Ok(()) => c.info(trf("Saved to {}", &[&p.display()])),
-                Err(e) => c.fail(format!("{}: {e}", p.display())),
-            }
-        });
+        self.c.deliver_image(ctx, part, copy, name);
     }
 }
 
@@ -1864,6 +1856,7 @@ impl Core {
             kept_troubles: Vec::new(),
             status_log: Vec::new(),
             shot: None,
+            card_shot: None,
             print_shot: None,
             name_dlg: None,
             in_window: false,

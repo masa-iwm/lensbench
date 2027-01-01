@@ -2,7 +2,9 @@
 
 use super::sheet::{Act, Row};
 use super::*;
+use lensbench_project::doc_ops::DocOp;
 use lensbench_project::motions::MotionRole;
+use lensbench_project::Project;
 
 /// 表の表示の設定
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -33,6 +35,34 @@ pub struct View {
     pub unused: Vec<String>,
     /// 状態から作るよう頼まれた動きの役（頼む側が取り出す）
     pub make: Option<MotionRole>,
+}
+
+/// 状態 from の新しい名前 to が使えない理由（使えれば None）。states は今の状態の名前
+fn state_name_error(states: &[String], from: &str, to: &str) -> Option<String> {
+    if to.is_empty() {
+        Some(tr("The state name is empty").into())
+    } else if to != from && states.iter().any(|s| s == to) {
+        Some(trf("There is already a state named {}", &[&to]))
+    } else {
+        None
+    }
+}
+
+/// 状態 from の名前を to に変える操作（使えない名前は理由）
+pub fn rename_state_ops(p: &Project, from: &str, to: &str) -> Result<Vec<DocOp>, String> {
+    let states: Vec<String> = p.states.iter().map(|s| s.name.clone()).collect();
+    if !states.iter().any(|s| s == from) {
+        return Err(trf("No state {}", &[&from]));
+    }
+    let to = to.trim();
+    match state_name_error(&states, from, to) {
+        Some(e) => Err(e),
+        None if to == from => Ok(Vec::new()),
+        None => Ok(vec![DocOp::RenameState {
+            state: from.into(),
+            to: to.into(),
+        }]),
+    }
 }
 
 impl View {
@@ -76,10 +106,8 @@ impl View {
             return;
         };
         let to = to.trim().to_string();
-        if to.is_empty() {
-            self.rename_err = Some(tr("The state name is empty").into());
-        } else if to != from && c.states().contains(&to) {
-            self.rename_err = Some(trf("There is already a state named {}", &[&to]));
+        if let Some(e) = state_name_error(&c.states(), &from, &to) {
+            self.rename_err = Some(e);
         } else if to != from {
             self.pending.push(McEdit::RenameState(from, to));
         }

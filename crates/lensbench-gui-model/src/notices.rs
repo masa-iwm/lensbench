@@ -159,6 +159,8 @@ pub struct Found<'a> {
     pub unread: &'a [String],
     /// ブラウザに残すファイルの困りごと（Web 版）
     pub kept_files: &'a [String],
+    /// 今の文書を書き出したときの注意（.zmx に書けなかった物など）
+    pub written: &'a [String],
     /// 同梱のカタログから取ったガラス
     pub builtin: &'a [String],
 }
@@ -225,6 +227,12 @@ impl Found<'_> {
                 at: n.target.clone().map(At::Doc),
             });
         }
+        out.extend(self.written.iter().map(|t| Row {
+            error: false,
+            kind: n_("Written file"),
+            text: t.clone(),
+            at: None,
+        }));
         for (id, cmd, notes) in &self.card_notes {
             out.extend(
                 (notes.iter()).map(|t| card_row(*id, &card(cmd), &lensbench_core::i18n::tr(t))),
@@ -264,8 +272,10 @@ impl Found<'_> {
             + self.unread.len()
             + self.kept_files.len()
             + usize::from(self.last().is_some());
-        let notes =
-            self.doc.len() - bad + self.clipping.len() + usize::from(!self.builtin.is_empty());
+        let notes = self.doc.len() - bad
+            + self.clipping.len()
+            + self.written.len()
+            + usize::from(!self.builtin.is_empty());
         (errors, notes)
     }
 }

@@ -74,7 +74,10 @@ fn section_as(ui: &mut Ui, s: Sec, head: String, open: bool, body: impl FnOnce(&
         .open(here.then_some(true))
         .show_unindented(ui, body);
     if here {
-        r.header_response.scroll_to_me(Some(egui::Align::Min));
+        // 送れる所の端は字が薄れるので、その分だけ見出しの上を空ける
+        let fade = ui.spacing().scroll.fade.size;
+        let rect = r.header_response.rect.expand2(egui::vec2(0.0, fade));
+        ui.scroll_to_rect(rect, Some(egui::Align::Min));
     }
 }
 

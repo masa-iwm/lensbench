@@ -102,12 +102,9 @@ impl Core {
         };
         let fig = figures::has_figure(&cfg.cmd);
         let on = fig && cfg.view == View::Figure;
-        if card_head::copy_button(ui, Ok(()), |ui| {
-            export_menu::copy_items(ui, || Box::new(v()), on)
-        }) {
-            self.shot = Some((id, true, k.name().into()));
-            lensbench_gui_kit::image_util::request_screenshot(ui.ctx());
-        }
+        let shot = card_head::copy_button(ui, Ok(()), |ui| {
+            export_menu::copy_items(ui, &cfg.cmd, || Box::new(v()), on)
+        });
         if fig {
             card_head::view_toggle(ui, &mut cfg.view);
         }
@@ -118,6 +115,9 @@ impl Core {
         let all = &p.runs;
         if let Some(RunResult::Analysis(v)) = all.get(no).and_then(|r| r.result.result.as_ref()) {
             card_notes::notes_mark(ui, &result_notes(v, &[]), &[], false);
+        }
+        if shot {
+            self.ask_card_shot(ui.ctx(), id, true, k.name());
         }
     }
 

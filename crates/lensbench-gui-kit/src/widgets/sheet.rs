@@ -294,6 +294,8 @@ struct Out {
         egui::Rect,
         egui::Color32,
     )>,
+    /// 左端の名前の列が横に送られて隠れた行（見出しは None）の、名前のセルの範囲
+    hidden: Vec<(Option<usize>, egui::Rect)>,
 }
 
 const ROW_H: f32 = 20.0;
@@ -610,6 +612,9 @@ fn table(
                 });
                 for c in 0..m {
                     h.col(|ui| {
+                        if c == 0 {
+                            name_cell(out, sh, None, ui.max_rect());
+                        }
                         // キーで動いた今の列が見える所まで横へ送る（縦は表の外で送る）
                         if st.reveal && st.cur.is_some_and(|x| x.1 == c) {
                             let still = egui::style::ScrollAnimation::none();
@@ -729,7 +734,12 @@ fn table(
                         });
                     });
                     for c in 0..m {
-                        row.col(|ui| cell_ui(ui, st, su, out, r, c, weak, accent, shift));
+                        row.col(|ui| {
+                            if c == 0 {
+                                name_cell(out, sh, Some(r), ui.max_rect());
+                            }
+                            cell_ui(ui, st, su, out, r, c, weak, accent, shift)
+                        });
                     }
                     row.col(|ui| {
                         // 列の幅に収める（ふつうの余白だと右が切れて、そこは押せない）
@@ -745,6 +755,62 @@ fn table(
             });
             super::scroll_gap(ui);
         });
+    names_ui(ui, st, sh, out, weak);
+}
+
+/// 行の名前の列（[`Sheet::key_col`]）が左端で、横に送られて見える所の外へ出ていれば覚える
+fn name_cell(out: &mut Out, sh: &dyn Sheet, row: Option<usize>, cell: egui::Rect) {
+    let left = out.view.map_or(f32::NEG_INFINITY, |v| v.left());
+    if sh.key_col() == Some(0) && cell.left() < left - 1.0 {
+        out.hidden.push((row, cell));
+    }
+}
+
+/// 隠れた行の名前を、見える所の左端に重ねて描く（右の列まで送ると、どの行の値か分からなくなる）。押すとその行の名前の
+/// セルを選ぶ
+fn names_ui(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out, weak: egui::Color32) {
+    let Some(view) = out.view.filter(|_| !out.hidden.is_empty()) else {
+        return;
+    };
+    let vis = ui.visuals().clone();
+    let pad = ui.spacing().item_spacing.x;
+    let (small, body) = (egui::TextStyle::Small, egui::TextStyle::Body);
+    for (row, cell) in std::mem::take(&mut out.hidden) {
+        let w = cell.width().min(view.width() * 0.4);
+        let r = egui::Rect::from_min_size(
+            egui::pos2(view.left(), cell.top()),
+            egui::vec2(w, cell.height()),
+        );
+        let (text, font, color) = match row {
+            Some(k) => {
+                let c = sh.cell(k, 0);
+                (
+                    c.shown.unwrap_or(c.text),
+                    body.resolve(ui.style()),
+                    vis.text_color(),
+                )
+            }
+            None => (sh.header(0, None), small.resolve(ui.style()), weak),
+        };
+        let id = out.tid().with(("sheet_name", row));
+        if let Some(k) = row {
+            let hit = ui.interact(r, id, Sense::click());
+            if hit.on_hover_text(text.as_str()).clicked() {
+                out.clicked = true;
+                st.reveal = true;
+                click_to(st, k, 0, false, false);
+            }
+        }
+        let p = ui.painter().with_clip_rect(view);
+        p.rect_filled(r.expand2(egui::vec2(0.0, 1.0)), 0.0, vis.panel_fill);
+        let mut job = egui::text::LayoutJob::simple_singleline(text, font, color);
+        job.wrap = egui::text::TextWrapping::truncate_at_width((w - 2.0 * pad).max(8.0));
+        let g = p.layout_job(job);
+        let y = r.center().y - g.size().y / 2.0;
+        p.galley(egui::pos2(r.left() + pad, y), g, color);
+        let edge = egui::Stroke::new(1.0_f32, vis.widgets.noninteractive.bg_stroke.color);
+        p.vline(r.right(), r.y_range().expand(1.0), edge);
+    }
 }
 
 /// このフレームに rect の中が押された

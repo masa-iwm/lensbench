@@ -37,8 +37,8 @@ pub use blocks::{
     tree, Block,
 };
 pub use choices::{
-    doc_glasses, full_name, glass_check, glass_footer, glass_name, list_choices, settle,
-    takes_choice, used_names, GlassChoice,
+    coat_choices, doc_glasses, full_name, glass_check, glass_footer, glass_name, list_choices,
+    settle, takes_choice, used_names, GlassChoice,
 };
 pub use col::{config_param, mc_field, step, var_names, Col, MAX_PAR};
 pub use faces::{

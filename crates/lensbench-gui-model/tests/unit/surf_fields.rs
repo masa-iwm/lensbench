@@ -211,7 +211,7 @@ fn zernike_terms_read_and_write() {
     assert_eq!(zern_max(&z), 37);
     assert_eq!(
         zern_term(&z, 4),
-        ("Z5".to_string(), "n = 2, m = 2 cos".to_string())
+        ("Z5 Astigmatism".to_string(), "n = 2, m = 2 cos".to_string())
     );
     assert_eq!(zern_with(&z, 3, 2e-3), json!([0.0, 1e-3, 0.0, 2e-3]));
     assert_eq!(zern_resized(&z, 1), json!([0.0]));
@@ -342,6 +342,20 @@ fn figure_error_fields_keep_the_shape() {
     let f = figure::figure(&d).unwrap();
     assert_eq!((f.on, f.basis, f.value), (true, Basis::Scale, 1.0));
     assert_eq!((f.terms, f.fringe), (Some(16), true));
+    assert!(f.flat);
+    // 名前で選んだ形は、その項だけの PV λ/4
+    for (_, term) in figure::SHAPES {
+        let d = figure_put(&d, figure::with_shape(&d, term));
+        let g = figure::figure(&d).unwrap();
+        assert_eq!(
+            (g.basis, g.unit, g.value),
+            (Basis::Pv, SizeUnit::Wave, 0.25)
+        );
+        assert!(!g.flat && sag(&d)[0] != 0.0, "Z{term}");
+        let z = zern_coefs(&d["figure_error"]["zernike"]);
+        assert_eq!(z.iter().filter(|c| **c != 0.0).count(), 1);
+        assert!(z[term - 1] != 0.0);
+    }
     // 平らな誤差の大きさは決められない
     assert!(figure::with_basis(&d, Basis::Pv).is_err());
 

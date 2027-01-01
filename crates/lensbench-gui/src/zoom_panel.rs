@@ -96,7 +96,6 @@ fn vars_ui(
     (sys, doc): (&names::Sys, &Project),
     weak: egui::Color32,
 ) {
-    let units = &sys.units;
     if !p.vars.is_empty() {
         let mut vs = VarSheet {
             vars: &mut p.vars,
@@ -110,9 +109,9 @@ fn vars_ui(
         if ui.button(tr("Add parameter")).clicked() {
             p.vars.push(VarRow::default());
         }
-        if !units.is_empty() {
+        if !sys.units.is_empty() {
             lensbench_gui_kit::widgets::menu::menu_button(ui, tr("Add group shift"), |ui| {
-                for u in units {
+                for u in sys.shift_units() {
                     if ui.button(format!("{u}.shift")).clicked() {
                         p.vars.push(VarRow {
                             name: format!("{u}.shift"),

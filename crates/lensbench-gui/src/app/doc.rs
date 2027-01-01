@@ -73,6 +73,8 @@ pub(super) struct Doc {
     pub(super) opened_tab: Option<super::open_doc::OpenedTab>,
     /// レイアウト図に重ねる構成
     pub(super) overlay: lensbench_gui_model::overlay::Overlay,
+    /// 最後に書き出したときの文書の版と、書けなかった物などの注意（「注意」に出す）
+    pub(super) written: Option<(u64, Vec<String>)>,
     /// 次の [`Core::open_doc_unlisted`] は、開いている段（元のファイルを開いたとき）を使う（モデルガラスの写し）
     pub(super) reopen_same: bool,
     /// 実行の設定の元に戻す・やり直す
@@ -189,6 +191,7 @@ impl Doc {
             reading: None,
             opened_tab: None,
             overlay: Default::default(),
+            written: None,
             reopen_same: false,
             pos: Default::default(),
             set_hist: Default::default(),

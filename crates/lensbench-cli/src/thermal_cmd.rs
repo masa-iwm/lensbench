@@ -42,7 +42,7 @@ pub(crate) fn make_thermal(a: &MakeThermalArgs) -> Result<Value, AppError> {
         eprintln!("{}", lensbench_core::i18n::warning(w));
     }
     let out = &a.out;
-    out_file::write_system(out, &th.system, &[])?;
+    out_file::write_thermal(out, &th)?;
     Ok(json!({
         "written": out.display().to_string(),
         "configs": th.system.configs().map_or(1, |x| x.n),

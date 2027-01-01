@@ -552,21 +552,16 @@ impl Core {
     /// カタログのパネルの編集を当てる（[`lensbench_gui_model::catalog::Target::ops`] の操作を 1 回で、元に戻すの段も 1 つ）。
     /// 足した要素は id で選ぶ
     pub(super) fn apply_cat(&mut self, e: lensbench_gui_model::catalog::CatEdit) {
-        use lensbench_gui_model::{catalog::CatEdit, refocus::last_gap};
+        use lensbench_gui_model::{catalog::CatEdit, refocus::gap_before_added};
         // 足した・差し替えた機構部品
         let new_mech = match &e {
             CatEdit::Mech(_, name) => Some(name.clone()),
             _ => None,
         };
         let waits = self.d.doc.refocus.is_some() || self.d.doc.focusing.is_some();
-        let was = match waits {
-            // 続けて足したときは、最初に足す前の間隔
-            true => self.d.doc.gap_was,
-            false => {
-                let t = self.d.doc.truth();
-                last_gap(&self.d.doc.gui_view().on_path(&t), &self.d.doc.view())
-            }
-        };
+        let before = self.d.doc.view();
+        let truth = self.d.doc.truth();
+        let on = self.d.doc.gui_view().on_path(&truth);
         let r = self.d.doc.target().ops(&e).and_then(|(ops, sel, locks)| {
             let v = self.d.doc.gui_view().locking(&locks);
             self.apply_doc_view(&ops, v)?;
@@ -583,7 +578,10 @@ impl Core {
             Ok(()) => {
                 if let CatEdit::Fig { refocus: true, .. } = e {
                     self.d.doc.refocus = Some(lensbench_gui_model::refocus::Refocus::Added);
-                    self.d.doc.gap_was = was;
+                    // 続けて足したときは、最初に足す前の間隔
+                    if !waits {
+                        self.d.doc.gap_was = gap_before_added(&on, &before, &self.d.doc.view());
+                    }
                 }
             }
             Err(e) => self.fail(format!("{}: {e}", tr("The change could not be applied"))),

@@ -249,6 +249,21 @@ pub fn rename(v: &mut Value, from: &str, to: &str) {
     });
 }
 
+/// 並び bs（群・口の先も）のブロック to のすぐ後ろの空気の、前の要素の名前 from から付けた id（`L1_air`・`L1_air#2`…）。
+/// 人が付けた名前・id の無い空気は None
+fn own_air(bs: &Value, from: &str, to: &str) -> Option<String> {
+    let bs = bs.as_array()?;
+    if let Some(i) = bs.iter().position(|b| b["id"] == to) {
+        let id = (bs.get(i + 1).filter(|a| a["type"] == "air"))?["id"].as_str()?;
+        let rest = id.strip_prefix(from)?.strip_prefix("_air")?;
+        let n = rest.strip_prefix('#').map(str::parse::<u32>);
+        return (rest.is_empty() || matches!(n, Some(Ok(_)))).then(|| id.to_string());
+    }
+    let inner =
+        |b: &Value| (crate::BLOCK_LISTS.iter()).find_map(|k| own_air(b.pointer(k)?, from, to));
+    bs.iter().find_map(inner)
+}
+
 /// id `from` のブロック（群・取り込みの中の群も）の id を `to` にし、参照も直す。`to` がもう使われていれば誤り
 pub fn rename_block(v: &mut Value, from: &str, to: &str) -> Result<(), String> {
     if to.is_empty() {
@@ -279,11 +294,21 @@ pub fn rename_block(v: &mut Value, from: &str, to: &str) -> Result<(), String> {
         }
     }
     walk(&mut v["blocks"], from, to);
-    // 後ろの id の無い空気の名前（`L1_air`）も、要素の id に付いて行く
+    // 後ろの空気の名前（`L1_air`。状態の値を持つために、その名前を id に書いた空気も）も、要素の id に付いて行く
     let mut now = all.clone();
     now.remove(from);
     now.insert(to.to_string());
-    let air = (crate::air_name(&all, from), crate::air_name(&now, to));
+    let own = own_air(&v["blocks"], from, to);
+    if let Some(a) = &own {
+        now.remove(a);
+    }
+    let air = (
+        own.clone().unwrap_or_else(|| crate::air_name(&all, from)),
+        crate::air_name(&now, to),
+    );
+    if let Some(a) = &own {
+        walk(&mut v["blocks"], a, &air.1);
+    }
     for (from, to) in [(from, to), (air.0.as_str(), air.1.as_str())] {
         rename(v, from, to);
         for d in crate::row_refs::var_sections(v) {

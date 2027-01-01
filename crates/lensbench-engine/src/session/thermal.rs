@@ -46,6 +46,7 @@ pub(super) fn view(s: &System, t: &ThermalSpec) -> Result<ThermalView, RpcErr> {
         .collect::<Result<Vec<_>, lensbench_core::Error>>()?;
     Ok(ThermalView {
         configs,
+        housing_tce: t.housing_tce,
         rows: ConfigRow::of(&th.system),
         warnings: th.warnings,
     })

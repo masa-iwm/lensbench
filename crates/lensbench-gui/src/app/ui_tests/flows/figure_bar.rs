@@ -900,15 +900,15 @@ fn flow_figure_follows_systems_with_fewer_fields() {
         (second.clone(), base.clone()),
         "[fewer fields] back to the base"
     );
-    // 重ねる: 基本は視野 2、状態は自分の 1 つの視野
+    // 重ねる: 今の系（基本）は視野 2、状態は自分の 1 つの視野
     d.press("Display settings");
     d.press_role("one", Role::CheckBox);
     d.press_role("wide", Role::CheckBox);
     let (over, _) = drawn(&d);
     let n = |c: u64| over.iter().filter(|x| x.0 == c).count();
     assert_eq!(
-        (n(0), n(1), over.len()),
-        (1, 1, 2),
+        (n(0), n(1), n(2), over.len()),
+        (1, 1, 1, 3),
         "[fewer fields] overlay: {over:?}"
     );
     d.press_role("one", Role::CheckBox);
@@ -976,7 +976,11 @@ fn flow_overlay_all_states() {
     assert_eq!(drawn(&d), names(&d));
     d.press("Display settings");
     d.press_role(&was[0], Role::CheckBox);
-    assert_eq!(drawn(&d), names(&d)[1..], "[overlay all] one off");
+    // 1 つずつの選びでは、今見ている系も最初に描く
+    let want: Vec<String> = (["Current system".to_string()].into_iter())
+        .chain(names(&d)[1..].iter().cloned())
+        .collect();
+    assert_eq!(drawn(&d), want, "[overlay all] one off");
     // 保存して開き直しても、重ねる選びは残る
     let dir = std::env::temp_dir().join(format!("lb-flow-overlay-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -984,7 +988,6 @@ fn flow_overlay_all_states() {
     let c = &mut d.h.state_mut().c;
     let v = doc_save::content(&c.d.doc.mark(), &c.panels_value(), c.board_file().0, None);
     std::fs::write(&file, v.to_string()).unwrap();
-    let want = names(&d)[1..].to_vec();
     d.h.state_mut().c.msgs.push(Msg::New);
     d.settle();
     assert!(!d.app().c.d.overlay.any(), "a new document starts plain");

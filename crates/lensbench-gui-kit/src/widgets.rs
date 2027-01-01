@@ -386,3 +386,15 @@ pub fn paint_zoom_tools(ui: &Ui, resp: &Response) {
         }
     }
 }
+
+/// 中身 `body` をスクロールする所 `area` に描く。画面の外の紙（[`crate::image_util::off_screen`]）では、全部をそのまま描く
+pub fn scrolled<R>(
+    ui: &mut egui::Ui,
+    area: egui::ScrollArea,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    if crate::image_util::off_screen(ui.ctx()) {
+        return ui.scope(body).inner;
+    }
+    area.show(ui, body).inner
+}

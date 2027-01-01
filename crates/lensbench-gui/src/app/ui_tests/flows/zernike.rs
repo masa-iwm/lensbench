@@ -57,7 +57,7 @@ fn flow_zernike_surface_from_the_type_list() {
 
     d.put_par(j, Col::Par(16), "0.001");
     assert_eq!(d.coef(j)[4], 1e-3, "{}", d.status());
-    d.type_into("Z4", 0, "0.002");
+    d.type_into("Z4 Power", 0, "0.002");
     assert_eq!(d.coef(j)[3], 2e-3, "{}", d.status());
     d.type_into("Normalization radius", 0, "12");
     d.type_into("Number of terms", 0, "9");
@@ -87,10 +87,10 @@ fn flow_zernike_surface_from_the_type_list() {
 fn flow_zernike_terms_drag_smoothly() {
     let mut d = Drive::quiet("zernike drag", open(P5));
     d.put_cell("Surface 2 Type", "SZERNSAG");
-    d.type_into("Z4", 0, "0.001");
+    d.type_into("Z4 Power", 0, "0.001");
     let steps = d.app().c.undo_list(true).len();
     let doc = d.doc_text();
-    let at = d.find("Z4", Some(Role::SpinButton)).center();
+    let at = d.find("Z4 Power", Some(Role::SpinButton)).center();
     d.drag(at, at + egui::vec2(60.0, 0.0));
     d.settle();
     let x = d.coef(2)[3];

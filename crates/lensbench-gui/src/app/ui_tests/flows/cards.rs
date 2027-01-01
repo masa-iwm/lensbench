@@ -1373,3 +1373,46 @@ fn flow_notes_below_the_fold_are_told() {
     assert_eq!(told, 1);
     assert!(cut.is_empty(), "{cut:?}");
 }
+
+/// カードの図の画像: 視野が多くてスクロールするスポットダイアグラムも、全部の視野が入る
+#[test]
+fn flow_the_card_picture_has_every_field() {
+    let r = root();
+    let p17 = "examples/projects/P17_zoom_three_groups.json";
+    let mut v: Value =
+        serde_json::from_str(&std::fs::read_to_string(r.join(p17)).unwrap()).unwrap();
+    let points: Vec<[f64; 2]> = (0..32).map(|k| [0.0, 0.1 * k as f64]).collect();
+    v["fields"] = json!({ "type": "angle", "points": points });
+    let f = std::env::temp_dir().join(format!("lb-many-fields-{}.json", std::process::id()));
+    std::fs::write(&f, v.to_string()).unwrap();
+    let mut d = Drive::new("card picture", open(&f.display().to_string()));
+    let _ = std::fs::remove_file(&f);
+    d.add_analysis("Spot");
+    d.settle_rest();
+    let id = d.card_id("spot");
+    let card = d.app().c.fig_rects[&id];
+    let ctx = d.h.ctx.clone();
+    d.h.state_mut().c.ask_card_shot(&ctx, id, true, "spot");
+    let mut got = None;
+    for _ in 0..4 {
+        d.h.step();
+        for c in &d.h.output().platform_output.commands {
+            if let egui::OutputCommand::CopyImage(i) = c {
+                got = Some(i.clone());
+            }
+        }
+    }
+    let img = got.expect("[card picture] no image");
+    let [w, h] = img.resolution();
+    let tall = h as f32 / w as f32 * card.width();
+    assert!(
+        tall > 1.5 * card.height(),
+        "{w} × {h} for a card of {card:?}"
+    );
+    // 下の端まで図がある
+    let last = &img.pixels()[w * (h - h / 8)..];
+    assert!(last.iter().any(|p| *p != last[0]), "the bottom is empty");
+    // 最後の字が切れていない（下の端は余白）
+    let edge = &img.pixels()[w * (h - 2)..];
+    assert!(edge.iter().all(|p| *p == edge[0]), "cut at the bottom");
+}

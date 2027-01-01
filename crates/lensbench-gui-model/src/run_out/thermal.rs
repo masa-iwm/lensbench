@@ -117,3 +117,12 @@ pub fn warnings(r: &ThermalView) -> Vec<Part> {
         .map(|w| Part::line(line(w), Look::SmallWarn))
         .collect()
 }
+
+/// 表の上の行: 使った鏡筒の線膨張係数
+pub fn housing(r: &ThermalView) -> Vec<Part> {
+    let t = match r.housing_tce {
+        Some(a) => trf("Housing expansion: {} ×1e-6/°C", &[&fmt_num(a)]),
+        None => tr("Housing expansion: none (the air spaces keep their length)").into(),
+    };
+    vec![Part::line(t, Look::Small)]
+}

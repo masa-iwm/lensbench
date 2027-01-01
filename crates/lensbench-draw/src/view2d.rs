@@ -746,11 +746,18 @@ pub fn scene(
         };
         let size = measure(&e.label, Font::Prop(11.0));
         // 要素が少しでも見えていれば、光軸に垂直な向きに図の中へ寄せる（要素がはみ出ても名前は見える。
-        // 光軸の向きは寄せない）。要素が全部図の外なら寄せない
+        // 光軸の向きは下のとおり）。要素が全部図の外なら寄せない
         let label = anchor(align, label_pos, size);
         let keep = Rect2::from_center_size(pos, V2::splat(2.0 * r)).intersects(rect);
         let label = if keep {
-            keep_in(label, view_area, if across_y { 1 } else { 0 })
+            let (off, along) = if across_y { (1, 0) } else { (0, 1) };
+            let label = keep_in(label, view_area, off);
+            // 要素の真ん中が図の中なら、光軸の向きにも寄せる（図の左右の端にある要素の長い名前が切れない）
+            let (lo, hi) = (view_area.min.at(along), view_area.max.at(along));
+            match (lo..=hi).contains(&pos.at(along)) {
+                true => keep_in(label, view_area, along),
+                false => label,
+            }
         } else {
             label
         };

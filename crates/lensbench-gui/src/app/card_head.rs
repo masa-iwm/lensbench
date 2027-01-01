@@ -30,10 +30,9 @@ impl Core {
             tr("No result yet")
         };
         if copy_button(ui, (ready && !coarse).then_some(()).ok_or(off), |ui| {
-            export_menu::copy_items(ui, || Box::new(self.export_value(id, cfg)), on)
+            export_menu::copy_items(ui, &cfg.cmd, || Box::new(self.export_value(id, cfg)), on)
         }) {
-            self.shot = Some((id, true, cfg.cmd.clone()));
-            lensbench_gui_kit::image_util::request_screenshot(ui.ctx());
+            self.ask_card_shot(ui.ctx(), id, true, &cfg.cmd);
         }
         if fig {
             view_toggle(ui, &mut cfg.view);
@@ -92,12 +91,11 @@ impl Core {
         }
     }
 
-    /// 「…」の「保存」: 保存先を選んで書く（図の画像は画面の写しを待って切り出す）
+    /// 「…」の「保存」: 保存先を選んで書く（図の画像は [`super::card_shot`] が描き直す）
     pub(super) fn save_result(&mut self, ctx: &egui::Context, id: u64, cmd: &str, out: ResOut) {
         match out {
             ResOut::Shot(copy) => {
-                self.shot = Some((id, copy, cmd.to_string()));
-                lensbench_gui_kit::image_util::request_screenshot(ctx);
+                self.ask_card_shot(ctx, id, copy, cmd);
             }
             ResOut::Save(d, text) => self.save_as(d, move |c, p| c.write_reported(&p, text)),
         }

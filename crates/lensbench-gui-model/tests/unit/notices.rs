@@ -56,6 +56,7 @@ fn errors_come_first_and_the_counts_match() {
         }],
         unread: &[],
         kept_files: &[],
+        written: &[],
         builtin: &glass,
     };
     let rows = f.rows(&|cmd| cmd.to_uppercase());
@@ -118,6 +119,19 @@ fn a_new_macro_error_is_told_once() {
     assert_eq!((f.counts().0, f.rows(&|c| c.into()).len()), (3, 3));
     f.last_error = Some("another");
     assert_eq!((f.counts().0, f.rows(&|c| c.into()).len()), (4, 4));
+}
+
+/// .zmx に書けなかった物は、注意の行に残す
+#[test]
+fn what_a_written_file_left_out_stays_listed() {
+    let written = ["Scheimpflug tilt is not in a .zmx".to_string()];
+    let f = Found {
+        written: &written,
+        ..Found::default()
+    };
+    assert_eq!(f.counts(), (0, 1));
+    let rows = f.rows(&|c| c.into());
+    assert_eq!((rows[0].error, &rows[0].text), (false, &written[0]));
 }
 
 /// 読めなかった設定は誤りの行に出し、同じ文を下の行に出したものは重ねない

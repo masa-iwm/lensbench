@@ -603,6 +603,7 @@ coating material {name} has a positive k ({kk} at {wl} µm); write absorption as
 coating material {name} is neither in the coating file nor in the glass catalogs	コーティングの材料 {name} がコーティングファイルにもガラスカタログにもありません
 coating table {coat} has no row for angle {a}	コーティングの表 {coat} の角度 {a} に行がありません
 coating {coat} (interface {key}): reflection coefficients need a characteristic matrix model (a measured table is transmission only)	コーティング {coat}（境界 {key}）: 反射の係数には特性行列モデルが必要です（実測表は透過だけ）
+not supported	未対応
 coating {coat} (interface {key}): not in the coating file, and no measured table or model (an encrypted coating?)	コーティング {coat}（境界 {key}）: コーティングファイルになく、実測表もモデルもありません（暗号化されたコーティング？）
 measured coating table {key} has no wavelength {wl} µm (the table has {have:?})	コーティングの実測表 {key} に波長 {wl} µm がありません（表は {have:?}）
 measured coating table {key}: too few points to interpolate	コーティングの実測表 {key}: 補間できる点が足りません
@@ -1252,7 +1253,6 @@ a detector must be the last block	検出器は最後のブロックだけ
 {path}: a project file has only configuration 1 (choose one of its states)	{path}: プロジェクトファイルではコンフィグの番号は 1 だけです（状態を選んでください）
 {}: no item {item}	{}: 項目 {item} はありません
 {item}: glass catalog not found: {}. Pass catalog folders with --glass-dir (CLI), glass_dirs (serve, Python) or LENSBENCH_GLASSCAT	{item}: ガラスカタログが見つかりません: {}。カタログのフォルダは CLI の --glass-dir、serve・Python の glass_dirs、環境変数 LENSBENCH_GLASSCAT で渡してください
-{}: coating {k}: {e}	{}: コーティング {k}: {e}
 {}: coating {k} differs from another catalog	{}: コーティング {k} がほかのカタログと違います
 lens catalog {vendor} {part}: the catalog can't be read	レンズカタログ {vendor} {part}: カタログを読めません
 a lens needs 1 or more surfaces	レンズには面が 1 つ以上必要です
@@ -5397,6 +5397,9 @@ Evaluate the light as collimated (angles, and the wavefront against a plane wave
 Image plane	像面の位置
 focus	焦点
 afocal	アフォーカル
+Catalog	カタログ
+Custom	カスタム
+the intensity ratio of {n} of {} ghosts could not be computed: {why}	{} 本のゴーストのうち {n} 本は強度比を求められません: {why}
 unpolarized light has no jx, jy, phase_x or phase_y; give one or the other	偏光なしと jx・jy・phase_x・phase_y は一緒に使えません。どちらかにします
 Input: unpolarized (the system's setting)	入射: 偏光なし（システムの設定）
 Input: unpolarized (this analysis's setting)	入射: 偏光なし（この解析の設定）

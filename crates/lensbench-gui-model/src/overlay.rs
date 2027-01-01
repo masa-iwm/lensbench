@@ -1,7 +1,7 @@
 //! レイアウト図に重ねる状態（.zmx のマルチコンフィグ・プロジェクトの状態・光束・BS の経路）の選び
 
 use crate::plane::ViewPlane;
-use lensbench_gui_base::i18n::n_;
+use lensbench_gui_base::i18n::{n_, tr};
 use serde_json::{json, Map, Value};
 
 /// 重ねる物の種類
@@ -184,6 +184,12 @@ impl Overlay {
         (!v.is_empty()).then(|| v.join(","))
     }
 
+    /// 今の系も一緒に描くか: 1 つずつ選んだとき（選んだ物だけにすると、今見ている系が図から消える）。「すべて」は名前の
+    /// 付いた物の全部。描くなら、状態でも経路でもない今の系の、図の一覧での名前
+    pub fn with_current(&self) -> Option<String> {
+        (self.any() && self.all.is_empty()).then(|| tr("Current system").into())
+    }
+
     /// 重ねる物を選んであるか（[`Overlay::any`] と違い、「すべて」は選べる物が今無くても true）
     pub fn wanted(&self) -> bool {
         !self.all.is_empty() || self.any()
@@ -194,6 +200,9 @@ impl Overlay {
         let mut m: Map<String, Value> = (Kind::ALL.into_iter())
             .filter_map(|k| Some((k.key().to_string(), json!(self.pick(k)?))))
             .collect();
+        if let Some(name) = self.with_current() {
+            m.insert("with_current".into(), json!(name));
+        }
         let by = self.shift(plane);
         if !by.is_empty() {
             m.insert("offset".into(), json!(by));

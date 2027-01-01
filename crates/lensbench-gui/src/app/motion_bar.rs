@@ -83,10 +83,10 @@ impl App {
                 "Add a state with the values at this position (and the iris, if it is stopped down)",
             ))
             .clicked();
-        if on && !pos.at.notes.is_empty() {
+        let notes = self.c.d.pos.at.bar_notes(&self.c.d.sys.notices.list);
+        if !notes.is_empty() {
             let warn = theme::warn(ui.visuals());
-            ui.colored_label(warn, "⚠")
-                .on_hover_text(pos.at.notes.join("\n"));
+            ui.colored_label(warn, "⚠").on_hover_text(notes.join("\n"));
         }
         add
     }
@@ -121,7 +121,7 @@ fn one(
     let marks: Vec<(f64, String)> = (position::marks(m).into_iter())
         .map(|k| (k.0, k.2.to_string()))
         .collect();
-    let t = m.fraction(at).unwrap_or(0.0);
+    let t = placed.then(|| m.fraction(at).unwrap_or(0.0));
     let left = w - (ui.cursor().left() - start) - 110.0;
     let name = trf("{} slider", &[&title]);
     let value = at.unwrap_or(f64::INFINITY);

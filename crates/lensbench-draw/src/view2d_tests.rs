@@ -430,6 +430,19 @@ fn two_lenses_without_a_toolkit() {
         }
         assert!(sc.marks[0].label.bottom() <= sc.marks[0].pos.y - sc.marks[0].r);
     }
+    // 図の左右の端にある要素の長い名前も、図の中に収まる
+    let wide = [elem(&"n".repeat(50), [1, 2]), elem("L2", [3, 4])];
+    let wide = Doc2 {
+        elems: &wide,
+        ..doc
+    };
+    let m = &scene(&l, &wide, xf, r, f.inner, &mut measure).marks[0];
+    assert!(m.pos.x - m.label.width() / 2.0 < 0.0, "{:?}", m.label);
+    assert!(
+        m.label.left() >= 0.0 && m.label.right() <= 400.0,
+        "{:?}",
+        m.label
+    );
     let s2 = scene(&l, &doc, tall, low, f2.inner, &mut measure2);
     let top = |b: &Body| b.poly.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
     let glass = s2.bodies.iter().map(top).fold(f32::INFINITY, f32::min);

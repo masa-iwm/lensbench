@@ -24,7 +24,7 @@ pub enum Sep {
 }
 
 impl Sep {
-    fn ch(self) -> char {
+    pub fn ch(self) -> char {
         match self {
             Sep::Tab => '\t',
             Sep::Comma => ',',

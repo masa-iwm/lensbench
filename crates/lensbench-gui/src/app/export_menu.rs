@@ -13,14 +13,19 @@ pub(super) enum ResOut {
 }
 
 /// 結果をクリップボードに写す欄（図の画像・JSON・テキスト（タブ区切り）・CSV）。解析のグラフの「コピー」とレイアウト図の
-/// 「…」で同じ並び。図の画像を頼まれたら true（画面の写しを待って切り出すのは呼ぶ側）。写す中身 `v` は押したときに求める
+/// 「…」で同じ並び。図の画像を頼まれたら true（作るのは呼ぶ側）。写す中身 `v`（解析 cmd の結果）は押したときに求める
 pub(super) fn copy_items<V: std::ops::Deref<Target = Value>>(
     ui: &mut Ui,
+    cmd: &str,
     v: impl Fn() -> V,
     fig: bool,
 ) -> bool {
-    use lensbench_gui_model::results::tables::{delimited, tables};
+    use lensbench_gui_base::table_io::Sep;
+    use lensbench_gui_model::results::sheet::spreadsheet;
     let shot = fig && ui.button(tr("Figure as image")).clicked();
+    if fig {
+        lensbench_gui_kit::widgets::fig_nav::image_back_menu(ui);
+    }
     let mut text = None;
     if ui.button(tr("JSON")).clicked() {
         text = Some(serde_json::to_string_pretty(&*v()).unwrap_or_default());
@@ -32,10 +37,10 @@ pub(super) fn copy_items<V: std::ops::Deref<Target = Value>>(
         ))
         .clicked()
     {
-        text = Some(delimited(&tables(&v()), '\t'));
+        text = Some(spreadsheet(cmd, &v(), Sep::Tab));
     }
     if ui.button(tr("CSV")).clicked() {
-        text = Some(delimited(&tables(&v()), ','));
+        text = Some(spreadsheet(cmd, &v(), Sep::Comma));
     }
     if shot || text.is_some() {
         ui.close();
@@ -53,7 +58,6 @@ pub(super) fn save_items(
     v: impl Fn() -> Value,
     fig: bool,
 ) -> Option<ResOut> {
-    use lensbench_gui_model::results::tables::{delimited, tables};
     let mut out = None;
     for (label, ext) in [(tr("JSON…"), "json"), (tr("CSV…"), "csv")] {
         if ui.button(label).clicked() {
@@ -61,7 +65,7 @@ pub(super) fn save_items(
             let text = if ext == "json" {
                 serde_json::to_string_pretty(&v()).unwrap_or_default()
             } else {
-                delimited(&tables(&v()), ',')
+                lensbench_gui_model::results::sheet::csv_file(cmd, &v())
             };
             let d = crate::files::FileDialog::new()
                 .add_filter(ext.to_uppercase(), &[ext])
@@ -72,6 +76,9 @@ pub(super) fn save_items(
     if fig && ui.button(tr("Figure as image (PNG)…")).clicked() {
         ui.close();
         out = Some(ResOut::Shot(false));
+    }
+    if fig {
+        lensbench_gui_kit::widgets::fig_nav::image_back_menu(ui);
     }
     out
 }

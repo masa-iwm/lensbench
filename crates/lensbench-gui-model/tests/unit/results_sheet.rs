@@ -129,3 +129,44 @@ fn a_long_json_is_cut_with_a_note() {
     let t = json_text(&json!("長".repeat(100_000)));
     assert!(t.len() < 201_000 && t.contains("truncated"), "{}", t.len());
 }
+
+/// 部品表の CSV は人に渡す表: 画面の見出しと言葉の表 1 つに合計が続き、ファイルの頭に BOM がある。ほかの解析は鍵の名前のまま
+#[test]
+fn a_parts_list_is_one_table_for_people() {
+    let v = json!({
+        "by": "part",
+        "rows": [
+            {"kind": "lens", "origin": "catalog", "part": "AC254", "count": 2},
+            {"kind": "lens", "origin": "custom", "part": "", "count": 1},
+        ],
+        "pieces": 3,
+        "total_price": [{"currency": "JPY", "amount": 12000.0}],
+        "states": [""],
+        "notes": ["the total price leaves out 1 part(s) without a price"],
+    });
+    let t = csv_file("bom", &v);
+    let t = t.strip_prefix('\u{feff}').expect("a BOM");
+    let lines: Vec<&str> = t.lines().collect();
+    assert!(!lines[0].contains("kind"), "{t}");
+    assert!(
+        lines[1].contains("Catalog") && lines[2].contains("Custom"),
+        "{t}"
+    );
+    let gap = lines
+        .iter()
+        .position(|l| l.is_empty() || *l == "\"\"")
+        .expect("a gap");
+    assert_eq!(gap, 3, "{t}");
+    assert!(t.contains("12000,JPY") && !t.contains("part\n"), "{t}");
+    // 合計に入れていない品の注意が終わりに付き、値の無い行（状態を分けない表の「状態」）は無い
+    assert!(
+        t.ends_with("the total price leaves out 1 part(s) without a price\n"),
+        "{t}"
+    );
+    assert!(!t.contains("State"), "{t}");
+    let other = csv_file("spot", &json!({"rows": [{"rms_um": 1.25}]}));
+    assert!(
+        other.contains("rms_um") && !other.starts_with('\u{feff}'),
+        "{other}"
+    );
+}

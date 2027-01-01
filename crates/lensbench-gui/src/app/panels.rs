@@ -47,6 +47,8 @@ pub(super) struct DocPanels {
     pub(super) tree: lensbench_docedit::tree::TreeView,
     /// 要素・群の名前を変える窓
     pub(super) rename: Option<super::tree_ui::rename::RenameDlg>,
+    /// 使えなかった光束の名前の理由（光束の名前と文。名前の欄の下に出す）
+    pub(super) beam_name_err: Option<(String, String)>,
     /// 組合せのレイアウト図の拡大・ドラッグと、写した選択
     pub(super) combo_view: combo::View,
     /// 組合せの状態の表（組合せではマルチコンフィグの表の代わり）
@@ -119,6 +121,7 @@ impl Default for DocPanels {
             glass_put: None,
             tree: Default::default(),
             rename: None,
+            beam_name_err: None,
             combo_view: Default::default(),
             states: Default::default(),
             states_sheet: Default::default(),

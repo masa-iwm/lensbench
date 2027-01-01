@@ -777,6 +777,13 @@ fn flow_run_nsc_and_branches() {
     assert!(d.texts().iter().any(|t| t.starts_with("Path 1 on ")));
     d.figure_view(&title, "All paths");
     assert_eq!(d.branches(), n);
+    // 表の行は、順位でなくても押せば選べ、もう一度で戻る
+    for want in [one, n] {
+        let rank = d.find("1", None);
+        d.click_at(egui::pos2(rank.right() + 30.0, rank.center().y));
+        d.settle();
+        assert_eq!(d.branches(), want, "[run nsc] the row doesn't choose");
+    }
     // 系を変えた後の古い枝は重ねない
     let t0 = d.app().c.d.doc.truth_ref().clone();
     let mut t1 = t0.clone();

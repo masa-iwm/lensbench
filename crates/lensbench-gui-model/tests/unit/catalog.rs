@@ -371,6 +371,7 @@ fn mech_group_and_fit_filters() {
     assert_eq!(f(&q), vec![1, 0]);
     q.kind_group = None;
     q.fit = Some(FitFilter {
+        of_element: false,
         mode: FitMode::MechFor,
         d: 25.4,
         max: 0.0,
@@ -378,6 +379,7 @@ fn mech_group_and_fit_filters() {
     });
     assert_eq!(f(&q), vec![2]);
     q.fit = Some(FitFilter {
+        of_element: false,
         mode: FitMode::OpticsFor,
         d: 12.7,
         max: 0.0,
@@ -603,16 +605,39 @@ fn near_glasses_show_the_same_differences_as_the_replace_list() {
     assert_eq!(near(&l, 0)[..2], ["+0.00001", "-0.02"]);
 }
 
-/// 幅が足りなければ、焦点距離の列まで入るように品番の列を詰める。足りていれば変えない
+/// 幅が足りなければ、直径の列まで入るように焦点距離・直径・品番の列を詰める。足りていれば変えない
 #[test]
-fn narrow_lists_keep_the_focal_length_in_view() {
+fn narrow_lists_keep_the_diameter_in_view() {
     let full: Vec<f32> = LensCol::ALL.iter().map(|c| c.width()).collect();
     let of = |room: f32| LensCol::widths(&LensCol::ALL, room, 8.0);
     assert_eq!(of(600.0), full);
-    let w = of(190.0);
-    assert_eq!(w[0] + 8.0 + w[1] + 8.0, 190.0, "{w:?}");
-    assert_eq!(w[1..], full[1..]);
+    let w = of(220.0);
+    assert_eq!(w[..3].iter().sum::<f32>() + 3.0 * 8.0, 220.0, "{w:?}");
+    assert_eq!(w[3..], full[3..]);
     // 詰めるのは決まった幅まで
     let least = of(50.0);
-    assert_eq!((least[0], &least[1..]), (80.0, &full[1..]));
+    assert_eq!(
+        (&least[..3], &least[3..]),
+        (&[80.0, 56.0, 48.0][..], &full[3..])
+    );
+}
+
+/// 非球面の面がある品だけに絞れ、品の名前に無くても検索の字で見つかる
+#[test]
+fn aspheric_lenses_are_found() {
+    let mut rows = vec![lens("A", "P1", 50.0, 25.4), lens("A", "P2", 50.0, 25.4)];
+    rows[1].aspheric = true;
+    let f = |q: &LensFilter| filter_lenses(&rows, q, LensSort::Part, false);
+    let only = LensFilter {
+        aspheric: true,
+        ..Default::default()
+    };
+    assert_eq!(f(&only), [1]);
+    for text in ["asphere", "aspheric"] {
+        let q = LensFilter {
+            text: text.into(),
+            ..Default::default()
+        };
+        assert_eq!(f(&q), [1], "{text}");
+    }
 }

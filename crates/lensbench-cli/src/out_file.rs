@@ -33,6 +33,18 @@ pub(crate) fn write_system(out: &Path, s: &System, merit: &[MeritRow]) -> Result
     Ok(())
 }
 
+/// 熱の構成を [`write_system`] と同じく書く（.zmx では構成に温度の題名を付ける）
+pub(crate) fn write_thermal(
+    out: &Path,
+    t: &lensbench_core::thermal::Thermal,
+) -> Result<(), AppError> {
+    if !is_zmx(out) {
+        return write_system(out, &t.system, &[]);
+    }
+    warn_notes(zmx_write::save_titled(out, &t.system, &t.names)?);
+    Ok(())
+}
+
 /// システムの書き出し先の拡張子は .json か .zmx
 fn check_extension(out: &Path) -> Result<(), AppError> {
     if is_zmx(out) || is_json(out) {

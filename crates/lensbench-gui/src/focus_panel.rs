@@ -37,7 +37,7 @@ pub(crate) fn table(
             }
             if !sys.units.is_empty() {
                 menu_button(ui, tr("Add group shift"), |ui| {
-                    for u in &sys.units {
+                    for u in sys.shift_units() {
                         let name = format!("{u}.shift");
                         if ui.button(&name).clicked() {
                             p.vars.push(FocusVarRow {

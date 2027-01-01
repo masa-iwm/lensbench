@@ -57,7 +57,8 @@ impl App {
             let warn = ui.visuals().warn_fg_color;
             if let Some(t) = b.iris.and_then(|f| iris::clamped_note(i, f)) {
                 ui.colored_label(warn, t);
-            } else if !b.notes.is_empty() {
+            } else if !b.notes.is_empty() && !b.moving() {
+                // 動きの位置を選んでいる間は、動きの行が出す
                 ui.colored_label(warn, "⚠")
                     .on_hover_text(b.notes.join("\n"));
             }
@@ -78,7 +79,14 @@ fn slider(ui: &mut Ui, scale: &Scale, f: &mut f64) -> (bool, bool) {
         .chain(scale.marks())
         .map(|m| (scale.t(m), lensbench_core::text::fmt_sig(m, 3)))
         .collect();
-    let (s, _) = slide(ui, w, scale.t(*f), &marks, (tr("Iris slider"), *f), true);
+    let (s, _) = slide(
+        ui,
+        w,
+        Some(scale.t(*f)),
+        &marks,
+        (tr("Iris slider"), *f),
+        true,
+    );
     if let Some(t) = s.to {
         *f = scale.at(t);
     }

@@ -101,6 +101,14 @@ fn swap_item(on: bool) -> NodeItem {
     ))
 }
 
+/// 状態への操作の一覧（状態の表の見出しの右クリックと同じ名前）
+fn state_acts() -> Vec<NodeItem> {
+    vec![
+        rename_item(true),
+        NodeItem::new(NodeAct::Remove, tr("Remove"), true).sep(),
+    ]
+}
+
 fn rename_item(on: bool) -> NodeItem {
     NodeItem::new(NodeAct::Rename, tr("Rename…"), on).tip(tr(
         "Everything that refers to it by name follows (states, variables, mechanical parts, …)",
@@ -242,6 +250,7 @@ pub fn acts(p: &Project, rows: &DocView, state: Option<&str>, n: &Node) -> Vec<N
                 NodeItem::new(NodeAct::Remove, tr("Remove"), true),
             ]
         }
+        What::State(Some(_)) => state_acts(),
         What::Finish(_) => vec![NodeItem::new(NodeAct::Remove, tr("Remove"), true)],
         _ => Vec::new(),
     }
@@ -280,7 +289,7 @@ pub fn no_acts() -> Vec<NodeItem> {
 pub fn has_menu(n: &Node) -> bool {
     match n.what {
         What::Element(_) | What::Mech(_) | What::Group(_) => n.on_path,
-        What::Beam(_) | What::Source(_) | What::Finish(_) => true,
+        What::Beam(_) | What::Source(_) | What::Finish(_) | What::State(Some(_)) => true,
         _ => false,
     }
 }

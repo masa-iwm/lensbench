@@ -175,12 +175,20 @@ impl Core {
         }
         let mut v = p.beams.clone();
         let mut ops: Option<Result<Vec<DocOp>, String>> = None;
+        // 打った名前が使えたか（使えない理由は欄のすぐ下に出す。下の行だけだと気づかない）
+        let mut typed: Option<Option<String>> = None;
+        let refused = (self.d.p.beam_name_err.as_ref()).filter(|e| e.0 == *name);
         ui.push_id(("beam", i), |ui| {
             fields::row(ui, tr("Name"), |ui, _| {
                 if let Some(to) = text_cell(ui, tr("Beam name"), name, 120.0) {
-                    ops = Some(renamed(p, i, &to));
+                    let r = renamed(p, i, &to);
+                    typed = Some(r.as_ref().err().cloned());
+                    ops = Some(r);
                 }
             });
+            if let Some((_, e)) = refused {
+                ui.colored_label(theme::error(ui.visuals()), e);
+            }
             beams::fields(ui, p, &mut v[i]);
             if !p.sources.is_empty() {
                 fields::row(ui, tr("Source"), |ui, _| {
@@ -198,6 +206,9 @@ impl Core {
         }
         if let Some(o) = ops {
             act = Some(FigAct::Doc(o));
+        }
+        if let Some(e) = typed {
+            self.d.p.beam_name_err = e.map(|e| (name.clone(), e));
         }
         if let Some(a) = act {
             self.apply_fig(a);

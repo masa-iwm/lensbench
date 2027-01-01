@@ -337,6 +337,11 @@ fn thermal_summary_takes_the_largest_focus_shift() {
     assert_eq!(s.metrics[0].0, "Largest focus shift");
     assert!((s.metrics[0].1 + 0.3).abs() < 1e-12, "{:?}", s.metrics);
     assert_eq!((s.metrics[1].1, s.values.len()), (3.0, 6));
+    assert_eq!(s.metrics.len(), 2);
+    let mut h = r.clone();
+    h["housing_tce"] = json!(23.6);
+    let s = Summary::of(RunKind::Thermal, &h, (1.0, ""));
+    assert_eq!(s.metrics[2].1, 23.6);
     let r = json!({"configs": [at(20.0, Value::Null), at(60.0, Value::Null)]});
     let s = Summary::of(RunKind::Thermal, &r, (1.0, ""));
     assert_eq!(s.metrics.len(), 1);

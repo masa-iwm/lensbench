@@ -75,34 +75,33 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
     if rows.is_empty() {
         return true;
     }
-    egui::ScrollArea::horizontal()
-        .id_salt(("pst-paths", id))
-        .show(ui, |ui| {
-            egui::Grid::new(("pst-paths-grid", id))
-                .striped(true)
-                .spacing([14.0, 4.0])
-                .show(ui, |ui| {
-                    for h in [
-                        "#",
-                        tr("Reflections"),
-                        tr("Power [W]"),
-                        tr("Fraction"),
-                        tr("Rays"),
-                        tr("Events"),
-                    ] {
-                        ui.strong(h);
-                    }
+    let area = egui::ScrollArea::horizontal().id_salt(("pst-paths", id));
+    lensbench_gui_kit::widgets::scrolled(ui, area, |ui| {
+        egui::Grid::new(("pst-paths-grid", id))
+            .striped(true)
+            .spacing([14.0, 4.0])
+            .show(ui, |ui| {
+                for h in [
+                    "#",
+                    tr("Reflections"),
+                    tr("Power [W]"),
+                    tr("Fraction"),
+                    tr("Rays"),
+                    tr("Events"),
+                ] {
+                    ui.strong(h);
+                }
+                ui.end_row();
+                for r in rows {
+                    ui.label(r["rank"].to_string());
+                    ui.label(r["reflections"].to_string());
+                    ui.label(n(&r["power_w"]));
+                    ui.label(n(&r["fraction"]));
+                    ui.label(r["rays"].to_string());
+                    ui.label(r["events"].as_str().unwrap_or_default());
                     ui.end_row();
-                    for r in rows {
-                        ui.label(r["rank"].to_string());
-                        ui.label(r["reflections"].to_string());
-                        ui.label(n(&r["power_w"]));
-                        ui.label(n(&r["fraction"]));
-                        ui.label(r["rays"].to_string());
-                        ui.label(r["events"].as_str().unwrap_or_default());
-                        ui.end_row();
-                    }
-                });
-        });
+                }
+            });
+    });
     true
 }

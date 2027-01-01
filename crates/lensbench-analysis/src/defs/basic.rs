@@ -862,6 +862,21 @@ impl Analysis for Ghost {
                 group_difference: d.map(|d| d.group_path),
             });
         }
+        // 強度を求められなかった理由ごとに、注意を 1 つ。多い順に 3 つまで（組ごとの理由は行にある）
+        let mut failed: Vec<(&str, usize)> = Vec::new();
+        for m in ghosts.iter().filter_map(|g| g.intensity_error.as_deref()) {
+            match failed.iter_mut().find(|x| x.0 == m) {
+                Some(x) => x.1 += 1,
+                None => failed.push((m, 1)),
+            }
+        }
+        failed.sort_by_key(|x| std::cmp::Reverse(x.1));
+        warnings.extend(failed.iter().take(3).map(|(why, n)| {
+            format!(
+                "the intensity ratio of {n} of {} ghosts could not be computed: {why}",
+                ghosts.len()
+            )
+        }));
         Ok(GhostOut {
             first,
             last,

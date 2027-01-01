@@ -128,7 +128,13 @@ fn flow_system_sections() {
     assert_eq!(find(&d, "Go to Parameters")[0], toc);
     d.press("Go to Fields");
     let r = head(&d, "Fields");
-    assert!(r.top() < toc.bottom() + 40.0, "{r:?} is far from {toc:?}");
+    // 送る所の端の薄れる帯にも掛からない
+    let fade = d.h.ctx.global_style().spacing.scroll.fade.size;
+    assert!(
+        fade > 0.0 && r.top() >= toc.bottom() + fade,
+        "{r:?} {toc:?}"
+    );
+    assert!(r.top() < toc.bottom() + 60.0, "{r:?} is far from {toc:?}");
     assert_eq!(find(&d, "Go to Parameters")[0], toc);
     d.expect("Field type", "the section is open");
     let at = head(&d, "Fields");

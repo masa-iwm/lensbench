@@ -12,6 +12,9 @@ const DRAWN: usize = 5;
 /// 結果 r の中身。unit は像の評価関数の倍率と単位
 pub fn parts(r: &FocusView, unit: (f64, &str)) -> Vec<Part> {
     let mut out = Vec::new();
+    // 解けなかった理由は、表より先に注意の色で（表の下では見落とす）
+    let warn = |w: &String| Part::line(lensbench_core::i18n::tr(w), Look::Warn);
+    out.extend(r.notes.iter().map(warn));
     let one = r.curves.len() == 1;
     for (i, c) in r.curves.iter().enumerate() {
         let table = grid("focus_points", r, c, true, unit);
@@ -93,7 +96,6 @@ pub fn parts(r: &FocusView, unit: (f64, &str)) -> Vec<Part> {
         open: false,
         parts: between,
     });
-    out.extend(r.notes.iter().map(|w| Part::note(w)));
     out
 }
 

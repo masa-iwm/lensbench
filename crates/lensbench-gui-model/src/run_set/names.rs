@@ -65,6 +65,12 @@ impl Sys {
         }
     }
 
+    /// 移動（`G1.shift`）を足す候補の玉・群。自動の名前（`lens1`）は、同じ玉の名前（`L1`）があれば出さない
+    pub fn shift_units(&self) -> impl Iterator<Item = &String> {
+        let twin = |u: &&String| self.autos.iter().any(|a| a.whole && a.auto == **u);
+        self.units.iter().filter(move |u| !twin(u))
+    }
+
     /// 字 s の指す物が、今の文書に無いか（分からなければ false。ほかの状態だけにある要素は文書にある）
     pub fn lost(&self, at: At, s: &str) -> bool {
         if s.contains(GONE) {

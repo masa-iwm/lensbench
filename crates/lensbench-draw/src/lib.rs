@@ -45,5 +45,6 @@ pub mod shapes;
 pub mod spot;
 pub mod stray;
 pub mod svg;
+mod ticks;
 pub mod view2d;
 pub mod view3d;
