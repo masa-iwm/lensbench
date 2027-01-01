@@ -143,7 +143,9 @@ impl Core {
         {
             if card {
                 let p = lensbench_docedit::selection::Pick::Card(id);
-                self.msgs.push(Msg::Pick(p));
+                // たたんである・別の区画の裏にあるプロパティも出す
+                self.msgs
+                    .extend([Msg::Pick(p), Msg::FoldArea(layout::Area::Settings, false)]);
             } else {
                 cfg.args_open = !cfg.args_open;
             }

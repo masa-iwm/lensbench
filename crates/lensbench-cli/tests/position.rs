@@ -762,3 +762,26 @@ fn a_movie_follows_a_motion() {
     assert!(!ok && e.contains("must be gif or png"), "{e}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// 日本語では、F 値ごとの注意の理由も日本語で出る（外の文だけ訳し、中の理由を英語のまま残さない）
+#[test]
+fn the_notes_of_each_f_number_are_translated() {
+    let o = std::process::Command::new(env!("CARGO_BIN_EXE_lensbench"))
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        .args([
+            "iris-table",
+            "tests/refs/A0/system.zmx",
+            "--f-numbers",
+            "1,8",
+        ])
+        .args(["--glass-dir", "tests/glass"])
+        .env("LENSBENCH_LANG", "ja")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&o.stderr) + String::from_utf8_lossy(&o.stdout);
+    let note = said.lines().find(|l| l.contains("F/1.00: ")).unwrap();
+    assert!(
+        note.contains("開放") && !note.contains("fully open"),
+        "{note}"
+    );
+}

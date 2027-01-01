@@ -10,6 +10,7 @@
 //! 図の中身は折れ線（[`Series`]、点だけの印も）・色の図（[`Image`]、波面・PSF・視野の地図など）・棒（[`Bars`]）。
 //! 光線を追う絵の図（スポット・レイアウト・3D・非順次）は描く側の手書き。
 
+use lensbench_core::system::FieldKind;
 use lensbench_core::System;
 use serde::{Deserialize, Serialize};
 
@@ -373,6 +374,10 @@ pub struct Tick {
     pub id: String,
 }
 
+/// 視野の値の軸の名前（[`Axis::of_field`]）
+const OBJECT_HEIGHT: &str = "Object height";
+const IMAGE_HEIGHT: &str = "Image height";
+
 impl Axis {
     pub fn new(label: Text) -> Axis {
         Axis {
@@ -399,8 +404,30 @@ impl Axis {
         (self.ticks.iter()).min_by(|a, b| (a.at - v).abs().total_cmp(&(b.at - v).abs()))
     }
 
+    /// 視野の値の軸。物体高と像高は単位が同じ mm なので、名前で分ける（前の結果を重ねるかも名前で決まる。[`Axis::differs`]）
+    #[doc(hidden)]
+    pub fn of_field(kind: FieldKind, unit: &str) -> Axis {
+        let t = match kind {
+            FieldKind::ObjectHeight => OBJECT_HEIGHT,
+            FieldKind::ParaxialImageHeight | FieldKind::RealImageHeight => IMAGE_HEIGHT,
+            FieldKind::Angle | FieldKind::Solve => "Field",
+        };
+        Axis::new(crate::defs::figs_map::with_unit(Text::new(t), unit)).include(&[0.0])
+    }
+
+    /// 同じ目盛りに重ねられない軸か: 単位が違うか（長さとアフォーカルの角度など）、物体高と像高
+    pub(crate) fn differs(&self, o: &Axis) -> bool {
+        let height = |a: &Axis| {
+            let name = a.label.english();
+            [OBJECT_HEIGHT, IMAGE_HEIGHT]
+                .into_iter()
+                .find(|h| name.starts_with(h))
+        };
+        self.units() != o.units() || height(self) != height(o)
+    }
+
     /// 軸の単位: カーソルの値の単位と、軸の名前の [ ] の中（名前にだけ単位を書く軸もある）
-    pub(crate) fn units(&self) -> (&str, Vec<String>) {
+    fn units(&self) -> (&str, Vec<String>) {
         let name = self.label.english();
         let inside = name.split('[').skip(1);
         let inside = inside.filter_map(|x| Some(x.split_once(']')?.0.to_string()));

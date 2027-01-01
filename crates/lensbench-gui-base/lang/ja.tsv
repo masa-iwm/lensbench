@@ -207,6 +207,7 @@ The tables of the motions still hold values of the previous type, which no longe
 Remove them from the tables	表から外す
 The system could not be updated	システムを更新できませんでした
 The field values were not converted: the real chief ray of field {} doesn't reach the image, or another chief ray has the same image height (for a wide field, turn on ray aiming before changing the type). The numbers are the same as before, but they now mean the new field type	視野の値は換算していません。視野 {} の実光線の主光線が像面に届かないか、同じ像高になる主光線がほかにあります（広い視野では、種類を変える前に光線エイミングをオンにします）。数は前のままで、新しい種類の値として扱います
+Field angles: {}	画角: {}
 The field values were not converted: the numbers are the same as before, but they now mean the new field type	視野の値は換算していません。数は前のままで、新しい種類の値として扱います
 The paraxial focus is {} mm behind the image plane	近軸の焦点は像面の {} mm 後ろです
 The paraxial focus is {} mm in front of the image plane	近軸の焦点は像面の {} mm 手前です
@@ -1229,7 +1230,8 @@ Fit	全体
 Fit all (also Home, 0 or F, or double-click an empty spot)	全体を表示（Home・0・F・何も無い所のダブルクリックでも）
 Zoom in	拡大
 Zoom out	縮小
-Zoom to area: drag a box (also Ctrl+drag, ⌘+drag on Mac)	囲んで拡大: 枠をドラッグ（Ctrl＋ドラッグでも。Mac は ⌘＋ドラッグ）
+Zoom to area: drag a box (also Ctrl+drag)	囲んで拡大: 枠をドラッグ（Ctrl＋ドラッグでも）
+Zoom to area: drag a box (also ⌘+drag)	囲んで拡大: 枠をドラッグ（⌘＋ドラッグでも）
 Text (tab-separated)	テキスト（タブ区切り）
 Pastes into a spreadsheet. Multiple tables are separated by "# name" lines	表計算に貼れる形。表が複数あれば「# 名前」の行で区切ります
 JSON…	JSON…
@@ -2234,7 +2236,8 @@ Replaces the selected lens with this lens. Its id, the gaps before and after, it
 The held element does not fit the holding diameter	保持する要素が保持径に入りません
 ⇄ Replace {}	⇄ {} を差し替え
 {} has no catalog file	{} にカタログのファイルがありません
-Ctrl+wheel (⌘ on Mac) or pinch to zoom	Ctrl＋ホイール（Mac は ⌘）かピンチで拡大縮小
+Ctrl+wheel or pinch to zoom	Ctrl＋ホイールかピンチで拡大縮小
+⌘+wheel or pinch to zoom	⌘＋ホイールかピンチで拡大縮小
 Back to the previous view	前の表示に戻る
 Forward	進む
 Axis range…	軸の範囲…
@@ -4065,6 +4068,12 @@ Distance from the surface	面からの距離
 This analysis keeps its own field and wavelength. Click to follow the conditions bar again	この解析は自分の視野と波長を使います。クリックすると、また条件の帯に従います
 The gap after it is in a group that is OFF, so it is not in the system	後ろの間隔は OFF の群の中にあるので、システムに入っていません
 A stop here would leave the light path {} without a stop. Put it where every light path passes, such as before the beam splitter	ここに絞りを置くと、光路 {} の絞りがなくなります。ビームスプリッターの前など、全部の光路が通る所に置いてください
+None of the variables can be changed in the open state ({}), so nothing was applied. Open a state where their elements are part of the system and optimize again, or choose other variables	開いている状態（{}）では、どの変数も変えられないので、何も適用しませんでした。変数の要素がシステムに入っている状態を開いて最適化し直すか、ほかの変数を選んでください
+Used when the aperture of the system is "Float by stop size". With the other aperture types the size of the beam comes from the aperture value, and this radius does not cut the light	システムの開口の種類が「絞りの径で決まる」のときに使います。ほかの種類では光束の太さは開口の値で決まり、この半径は光線を切りません
+Semi-diameter of the catalog item	カタログの品のクリア半径
+Computed with the iris stopped down to {}. Fully open is the Iris slider's left end	{} に絞って計算しています。開放は「絞りのつまみ」の左の端です
+The slider position ({}) is not saved: the file opens with the values of the document. To keep this position, press Add as a state and save again	スライダーの位置（{}）は保存されません。次に開くと文書の値になります。この位置を残すには、「状態に足す」を押してから保存し直してください
+The aperture value above sets the size of the beam. The stop element's radius is not used	光束の太さは上の開口の値で決まり、絞りの要素の半径は使わない
 Piston	ピストン
 Trefoil	トレフォイル
 Spherical	球面収差

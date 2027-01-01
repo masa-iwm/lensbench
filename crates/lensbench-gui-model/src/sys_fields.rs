@@ -204,6 +204,15 @@ pub fn aperture_rows(f: &SysForm, lead: bool) -> Vec<Row<SysForm>> {
     v
 }
 
+/// 絞りを要素にした系で、光束の太さが何で決まるか（開口の種類 `k`）。開口の値で決まるとき、絞りのブロック（`block`）の
+/// 半径は光線を切らない。レンズなどの面を絞りにしたときは、その面の半直径でも切れうるので何も言わない
+pub fn stop_element_note(k: ApertureKind, block: bool) -> Option<&'static str> {
+    match k {
+        ApertureKind::Float => Some(tr("The aperture is set by the stop element's radius")),
+        _ => block.then(|| tr("The aperture value above sets the size of the beam. The stop element's radius is not used")),
+    }
+}
+
 /// 瞳のアポダイゼーションの種類（番号は .zmx の GFAC と同じ）。ガウスに変えると、縁の強度が 1/e² の係数 1 から
 pub fn apodization_kind() -> Row<SysForm> {
     Row::pick(

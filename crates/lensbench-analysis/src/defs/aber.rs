@@ -7,6 +7,7 @@ use super::figs_pol;
 use lensbench_core::mem::{size, Load};
 use lensbench_core::projection::Projection;
 use lensbench_core::seidel::{self, DistComp};
+use lensbench_core::system::{FieldKind, FieldType};
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -259,6 +260,37 @@ pub struct CurvWave {
     pub distortion: Vec<f64>,
 }
 
+/// 歪曲の基準の倍率。像面が近軸の焦点に無いと、焦点距離と違う
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DistScale {
+    /// 今の像面での、軸の近くの像高 / θ（rad）[mm]。どの射影方式でも、焦点距離の代わりに使う
+    pub used: f64,
+    /// 物体空間の焦点距離 [mm]（近軸の焦点に像面を置いたときの値）
+    pub focal_length: f64,
+}
+
+impl DistScale {
+    /// 主光線の倍率 r が焦点距離と 0.1 % より違うとき。物体が無限遠で、像高を長さで測る系だけ
+    fn off_focus(s: &System, w: usize, r: &seidel::DistRef) -> Option<DistScale> {
+        if s.field_type != FieldType::Angle || !s.infinite() || s.afocal {
+            return None;
+        }
+        let used = r.j[0][0].abs();
+        let focal_length = s.n(0)[w].abs() * s.paraxial().efl.abs();
+        let off = (used - focal_length).abs() > 1e-3 * focal_length;
+        (w == s.primary && off && used.is_finite() && focal_length.is_finite())
+            .then_some(DistScale { used, focal_length })
+    }
+
+    pub(super) fn note(&self) -> crate::figure::Text {
+        let n = |x| crate::figure::sig(x, 5);
+        crate::figure::Text::with(
+            "The image surface is not at the paraxial focus: the distortion is measured with a scale of {} mm instead of the focal length {} mm",
+            &[&n(self.used), &n(self.focal_length)],
+        )
+    }
+}
+
 /// 像面湾曲・歪曲の結果
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct FieldCurvOut {
@@ -272,12 +304,17 @@ pub struct FieldCurvOut {
     pub field_value: Vec<f64>,
     /// 視野の値の単位（角度は deg、条件で定める視野は空）
     pub field_unit: String,
+    /// 視野の種類（物体高と像高はどちらも mm）
+    pub field_kind: FieldKind,
     /// 歪曲の理想の像高の射影方式
     pub projection: Projection,
     pub waves: Vec<CurvWave>,
-    /// 主波長の歪曲の絶対値の最大 [%]
+    /// 主波長の歪曲のうち、絶対値が最大の値 [%]（符号つき）
     #[serde(deserialize_with = "crate::nan::f")]
     pub max_distortion: f64,
+    /// 歪曲の基準の倍率が焦点距離と違うとき、その値（主波長）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale: Option<DistScale>,
     pub warnings: Vec<String>,
 }
 
@@ -310,6 +347,7 @@ impl Analysis for FieldCurv {
         let mut warnings: Vec<String> = vig.into_iter().collect();
         let mut out = Vec::new();
         let mut max_distortion = f64::NAN;
+        let mut scale = None;
         for w in waves(s, p.wave)? {
             let (mut tan, mut sag, mut dist) = (Vec::new(), Vec::new(), Vec::new());
             let r = match seidel::distortion_ref(s, proj, w, None) {
@@ -323,6 +361,7 @@ impl Analysis for FieldCurv {
                     None
                 }
             };
+            scale = scale.or_else(|| DistScale::off_focus(s, w, r.as_ref()?));
             for &hh in &h {
                 let f = ax.sel(hh);
                 let focus = if s.afocal {
@@ -364,9 +403,9 @@ impl Analysis for FieldCurv {
             if w == s.primary || p.wave.is_some() {
                 max_distortion = dist
                     .iter()
+                    .copied()
                     .filter(|d| d.is_finite())
-                    .map(|d| d.abs())
-                    .reduce(f64::max)
+                    .reduce(|a, b| if b.abs() > a.abs() { b } else { a })
                     .unwrap_or(f64::NAN);
             }
             out.push(CurvWave {
@@ -381,10 +420,12 @@ impl Analysis for FieldCurv {
             unit: shift_unit(s),
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
             field_unit: field_unit(s),
+            field_kind: FieldKind::of(s.field_type).0,
             h,
             projection: proj.clone(),
             waves: out,
             max_distortion,
+            scale,
             warnings,
         })
     }
@@ -526,6 +567,8 @@ pub struct LatOut {
     pub field_value: Vec<f64>,
     /// 視野の値の単位（角度は deg、条件で定める視野は空）
     pub field_unit: String,
+    /// 視野の種類（物体高と像高はどちらも mm）
+    pub field_kind: FieldKind,
     /// 主波長以外の波長
     pub waves: Vec<LatWave>,
     /// 主波長のエアリー半径 1.22 λ F/#（作動 F 値。アフォーカル像空間では null）
@@ -593,6 +636,7 @@ impl Analysis for LateralColor {
             unit: spot_unit(s),
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
             field_unit: field_unit(s),
+            field_kind: FieldKind::of(s.field_type).0,
             h,
             waves: out,
             airy: lensbench_core::report::airy_radius(s),
@@ -771,11 +815,14 @@ pub struct GridOut {
     /// 理想の像高の射影方式
     pub projection: Projection,
     pub points: Vec<GridPoint>,
-    /// 歪曲の絶対値の最大 [%] と、その点の正規化視野
+    /// 歪曲のうち、絶対値が最大の値 [%]（符号つき）と、その点の正規化視野
     #[serde(deserialize_with = "crate::nan::f")]
     pub max_distortion: f64,
     #[serde(deserialize_with = "crate::nan::a2")]
     pub max_at: [f64; 2],
+    /// 歪曲の基準の倍率が焦点距離と違うとき、その値
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale: Option<DistScale>,
     pub warnings: Vec<String>,
 }
 
@@ -853,6 +900,7 @@ impl Analysis for GridDistortion {
             points,
             max_distortion,
             max_at,
+            scale: DistScale::off_focus(s, w, &r),
             warnings,
         })
     }

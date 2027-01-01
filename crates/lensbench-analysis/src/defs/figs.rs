@@ -3,7 +3,6 @@
 //! どれもこの記述から描くので、図を変えるときはここだけを直す。
 
 use super::beam::GaussParams;
-use super::figs_map::with_unit;
 use super::{
     CoatCurveOut, CoatVs, EncircledOut, EnergyShapeSel, FanOut, FieldCurvOut, GaussOut, LatOut,
     LineSpreadOut, LongOut, MtfDiffLimit, MtfFieldOut, MtfFocusOut, MtfRow, OtfType, PhaseUnit,
@@ -13,6 +12,7 @@ use crate::figure::{
     distinct, sig, Axis, Cursor, Figure, FigureCx, Key, Panel, Row, Rule, Series, Stroke, Text,
     Tone, View,
 };
+use lensbench_core::system::FieldKind;
 
 /// 長さの単位 mm（とレンズ単位）は µm で見せる（像の点の大きさ・RMS スポット）
 pub(super) fn micro(unit: &str) -> (f64, String) {
@@ -632,6 +632,15 @@ pub(super) fn fans(cmd: &str, v: &FanOut, fx: &FigureCx) -> Option<Figure> {
     Some(Figure::new(title, fx, vec![view]).warnings(&v.warnings))
 }
 
+/// 歪曲 [%] の字。糸巻き形（+）と樽形（-）を見分けられるように、正にも符号を付ける
+pub(super) fn signed(x: f64) -> String {
+    let t = sig(x, 4);
+    match x > 0.0 {
+        true => format!("+{t}"),
+        false => t,
+    }
+}
+
 /// 像面湾曲（左: 焦点の z 対 視野、子午は実線・球欠は破線）と歪曲（右: % 対 視野）。歪曲が求められなければ左だけ
 pub(super) fn field_curvature(v: &FieldCurvOut, fx: &FigureCx) -> Option<Figure> {
     if v.waves.is_empty() {
@@ -640,13 +649,13 @@ pub(super) fn field_curvature(v: &FieldCurvOut, fx: &FigureCx) -> Option<Figure>
     let kind = v.projection.formula();
     let mut cur = Panel::new(
         Axis::new(Text::with("Focus from the image surface [{}]", &[&v.unit])).include(&[0.0]),
-        Axis::new(with_unit(Text::new("Field"), &v.field_unit)).include(&[0.0]),
+        Axis::of_field(v.field_kind, &v.field_unit),
     );
     cur.cursor = Cursor::Y;
     cur.legend = false;
     let mut dis = Panel::new(
         Axis::new(Text::new("Distortion [%]")).include(&[0.0]),
-        Axis::new(with_unit(Text::new("Field"), &v.field_unit)).include(&[0.0]),
+        Axis::of_field(v.field_kind, &v.field_unit),
     );
     dis.cursor = Cursor::Y;
     dis.legend = false;
@@ -701,10 +710,14 @@ pub(super) fn field_curvature(v: &FieldCurvOut, fx: &FigureCx) -> Option<Figure>
     let f = if has_dist {
         f.note(Text::with(
             "Maximum distortion {} % ({})",
-            &[&sig(v.max_distortion, 4), &kind],
+            &[&signed(v.max_distortion), &kind],
         ))
     } else {
         f
+    };
+    let f = match v.scale.filter(|_| has_dist) {
+        Some(k) => f.note(k.note()),
+        None => f,
     };
     Some(f.warnings(&v.warnings))
 }
@@ -742,7 +755,7 @@ pub(super) fn lateral_color(v: &LatOut, fx: &FigureCx) -> Option<Figure> {
         return None;
     }
     let mut p = Panel::new(
-        Axis::new(with_unit(Text::new("Field"), &v.field_unit)).include(&[0.0]),
+        Axis::of_field(v.field_kind, &v.field_unit),
         Axis::new(Text::with("Lateral color [{}]", &[&v.unit])).include(&[0.0]),
     );
     p.legend = false;
@@ -814,17 +827,17 @@ pub(super) fn focal_shift(v: &ShiftOut, fx: &FigureCx) -> Option<Figure> {
 
 // --------------------------------------------------------------------------- 照度・けられ・Zernike
 
-/// 1 本の線の図（横軸は視野の値 x、単位 unit）
+/// 1 本の線の図（横軸は視野の値 x、種類 kind、単位 unit）
 fn one_line(
     title: Text,
     yl: Text,
     tone: Tone,
-    (x, unit): (&[f64], &str),
+    (x, kind, unit): (&[f64], FieldKind, &str),
     y: &[f64],
     fx: &FigureCx,
 ) -> Figure {
     let mut p = Panel::new(
-        Axis::new(with_unit(Text::new("Field"), unit)).include(&[0.0]),
+        Axis::of_field(kind, unit),
         Axis::new(yl.clone()).include(&[0.0, 1.0]),
     );
     p.legend = false;
@@ -841,7 +854,7 @@ pub(super) fn rel_illum(v: &RelIllumOut, fx: &FigureCx) -> Option<Figure> {
         Text::new("Relative illumination"),
         Text::new("Relative illumination"),
         Tone::Index(0),
-        (&v.field_value, &v.field_unit),
+        (&v.field_value, v.field_kind, &v.field_unit),
         &v.relative,
         fx,
     );
@@ -862,7 +875,7 @@ pub(super) fn vignetting(v: &VignettingOut, fx: &FigureCx) -> Option<Figure> {
         Text::new("Vignetting plot"),
         Text::new("Unvignetted rays"),
         Tone::Index(1),
-        (&v.field_value, &v.field_unit),
+        (&v.field_value, v.field_kind, &v.field_unit),
         &v.unvignetted,
         fx,
     );

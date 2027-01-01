@@ -107,7 +107,7 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
         Err(e) => out.push(notice(
             "motion",
             true,
-            format!("can't check the motions: {}", e.msg),
+            format!("can't check the motions: {why}", why = e.msg),
             None,
         )),
     }

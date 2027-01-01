@@ -227,6 +227,30 @@ fn mirror_fields_follow_its_values() {
     assert!(medium_row(&e).is_some());
 }
 
+/// 半直径の書いていない鏡には 0 mm の欄を出さず、自動（カタログの鏡は品の径）のチェックだけを出す。外すと図の径から始まる
+#[test]
+fn an_automatic_mirror_has_no_zero_radius() {
+    let shown = |e: &ElemDoc| names(kind_rows(e)).contains(&"Semi-diameter".to_string());
+    let part = || json!({"type": "mirror", "fold": [45, 0], "source": {"catalog": {"vendor": "V", "part": "M"}}});
+    let plain = || json!({"type": "mirror", "fold": [45, 0], "surface": {"radius": -100}});
+    for (b, name) in [
+        (plain(), "Auto semi-diameter"),
+        (part(), "Semi-diameter of the catalog item"),
+    ] {
+        let mut e = elem(serde_json::from_value(b).unwrap());
+        assert!(!shown(&e), "{name}");
+        let auto = |e: &ElemDoc| row(kind_rows(e), name);
+        let Kind::Check { get, set } = auto(&e).kind else {
+            panic!("{name}")
+        };
+        assert!(get(&e, 0));
+        set(&mut e, 0, false);
+        assert!(shown(&e) && e.pick.semi() == 12.7, "{name}");
+        set(&mut e, 0, true);
+        assert!(!shown(&e), "{name}");
+    }
+}
+
 /// 欄の並びは、値だけが変わっても同じで、出す欄が変わると違う
 #[test]
 fn rows_compare_by_layout() {

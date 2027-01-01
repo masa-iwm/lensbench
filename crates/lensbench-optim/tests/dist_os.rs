@@ -239,7 +239,7 @@ fn image_height_fields_agree_with_angle_fields() {
             near(f(&y["distortion"]), f(&x["distortion"]), 1e-6, &what);
         }
         let fc = run(&b, "field-curvature", json!({ "points": 3 }));
-        assert!(f(&fc["max_distortion"]) < 10.0, "{name}: {fc}");
+        assert!(f(&fc["max_distortion"]).abs() < 10.0, "{name}: {fc}");
 
         // ザイデル係数: 正規化視野 +1 の主光線の値。角度の系と反対側の物点なら、奇数次（コマ・歪曲）の符号だけ裏返る
         let (za, zb) = (

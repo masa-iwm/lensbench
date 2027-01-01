@@ -27,6 +27,15 @@ fn psf_image_and_crop() {
     let f = psf(&o, &FigureCx::default()).unwrap();
     let im = f.views[0].panels[0].image.as_ref().unwrap();
     assert!(im.log && im.range == [0.0, 8.0]);
+    // 断面はピーク（右上の画素）を通る。座標は図と同じ µm
+    let cut = f.views.last().unwrap();
+    assert_eq!(cut.label.english(), "Cross sections");
+    let near = |a: &[[f64; 2]], b: [[f64; 2]; 3]| {
+        (a.iter().zip(&b)).all(|(a, b)| (a[0] - b[0]).abs() < 1e-9 && a[1] == b[1])
+    };
+    let s = &cut.panels[0].series;
+    assert!(near(&s[0].points, [[-1.0, 6.0], [0.0, 7.0], [1.0, 8.0]]));
+    assert!(near(&s[1].points, [[-1.0, 2.0], [0.0, 5.0], [1.0, 8.0]]));
     let mut v = vec![0.0; 100];
     v[5 * 10 + 5] = 1.0;
     let g = Image {

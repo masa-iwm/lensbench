@@ -5,7 +5,7 @@ use crate::block_read::BlockRead;
 use crate::elem::prelude::*;
 
 use lensbench_project::{Block, LensSource};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::{ElemKind, SurfKind, SurfRow};
 
@@ -94,7 +94,7 @@ impl LensEdit for Block {
         let r = self.lens_rows();
         r.len() == 2
             && r.iter()
-                .all(|x| x.kind == SurfKind::Standard && x.conic == 0.0 && x.more.is_empty())
+                .all(|x| x.kind == SurfKind::Standard && x.conic == 0.0 && only_rim(x))
             && r[0].semi == r[1].semi
             && r[0].semi_auto == r[1].semi_auto
             && !r[0].glass.trim().is_empty()
@@ -129,6 +129,13 @@ impl LensEdit for Block {
     }
 }
 
+/// 欄の無い項目が、半直径に合わせて動く開口（floating）だけか。半直径を書いた玉は .zmx を通るとこれが付く
+fn only_rim(r: &SurfRow) -> bool {
+    r.more
+        .iter()
+        .all(|(k, v)| k == "aperture" && *v == json!({ "type": "floating" }))
+}
+
 /// 新しい自作の玉・平板（平板は厚さ 3 mm の平行平板）
 pub(super) fn new_lens(p: &mut Block, plate: bool) {
     let c = match plate {
@@ -154,7 +161,7 @@ pub(super) fn new_lens(p: &mut Block, plate: bool) {
     p.set_custom(&c);
 }
 
-/// 玉のブロックの面が平板か（2 面とも平面で、同じ半径、前の面にガラス、ほかの項目なし）
+/// 玉のブロックの面が平板か（2 面とも平面で、同じ半径、前の面にガラス、ほかの項目は [`only_rim`] だけ）
 pub(crate) fn is_plate(ss: &[lensbench_project::SurfSpec]) -> bool {
     // 面の JSON にするのは平らな 2 面だけ（毎画面の種類の判定で、玉ごとに JSON にしない）
     if ss.len() != 2 || ss.iter().any(|s| s.curv() != Ok(0.0)) || ss[0].medium.is_none() {
@@ -166,7 +173,7 @@ pub(crate) fn is_plate(ss: &[lensbench_project::SurfSpec]) -> bool {
         .collect();
     rows.len() == 2
         && rows.iter().all(|r| {
-            r.kind == SurfKind::Standard && r.radius == 0.0 && r.conic == 0.0 && r.more.is_empty()
+            r.kind == SurfKind::Standard && r.radius == 0.0 && r.conic == 0.0 && only_rim(r)
         })
         && rows[0].semi == rows[1].semi
         && rows[0].semi_auto == rows[1].semi_auto

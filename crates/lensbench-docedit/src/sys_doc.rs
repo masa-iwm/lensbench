@@ -50,6 +50,8 @@ struct StopSeen {
     state: Option<String>,
     at: StopAt,
     label: Option<String>,
+    /// 絞りのブロックか
+    block: bool,
 }
 
 impl PartialEq for SysDoc {
@@ -160,10 +162,15 @@ impl SysDoc {
             StopAt::Pick(k) => rows.get(*k).map(crate::row_view::label),
             _ => None,
         };
+        let block = match &at {
+            StopAt::Pick(k) => matches!(rows.get(*k).map(|r| &r.block), Some(Block::Stop { .. })),
+            _ => false,
+        };
         StopSeen {
             state: self.state.clone(),
             at,
             label,
+            block,
         }
     }
 
@@ -488,6 +495,10 @@ impl SysHead for SysDoc {
             *at = id;
         }
         Some(0)
+    }
+
+    fn stop_is_block(&self) -> bool {
+        self.stop_seen().block
     }
 
     fn stop_label(&self, k: usize) -> String {

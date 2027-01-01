@@ -254,7 +254,7 @@ impl Focusing {
             else {
                 return Err(Error::Invalid(m.warnings.first().map_or_else(
                     || "best focus: no rays reach the image".into(),
-                    |w| format!("best focus: {w}"),
+                    |why| format!("best focus: {why}"),
                 )));
             };
             // 遮断周波数の近くや先では、MTF は 0 か、像面をレンズに寄せるほど上がるだけで、山が無い
@@ -469,8 +469,8 @@ impl Analysis for IrisTable {
         };
         let mut warnings: Vec<String> = Vec::new();
         let mut warn = |f: f64, notes: &[String]| {
-            for n in notes {
-                let n = format!("F/{f:.2}: {n}");
+            for why in notes {
+                let n = format!("F/{f:.2}: {why}");
                 if !warnings.contains(&n) {
                     warnings.push(n);
                 }

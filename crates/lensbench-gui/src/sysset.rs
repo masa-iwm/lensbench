@@ -353,12 +353,9 @@ impl form::Extra for ComboExtra<'_> {
             .small()
             .color(weak),
         );
-        if f.aperture == ApertureKind::Float && !c.lead_stop() {
-            ui.label(
-                RichText::new(tr("The aperture is set by the stop element's radius"))
-                    .small()
-                    .color(weak),
-            );
+        let note = sf::stop_element_note(f.aperture, c.stop_is_block());
+        if let (StopAt::Pick(_), Some(t)) = (&at, note) {
+            ui.label(RichText::new(t).small().color(weak));
         }
     }
 
@@ -405,6 +402,10 @@ impl form::Extra for ComboExtra<'_> {
     fn after_field_kind(&mut self, ui: &mut Ui, f: &mut SysForm, was: &SysForm) {
         if (f.field_kind, &f.projection, &f.refused) != (was.field_kind, &was.projection, &None) {
             self.2.note = sf::follow_fields(f, was, &self.2.by, &self.2.others);
+        }
+        if let Some(t) = self.2.by.angles(f) {
+            let weak = theme::weak_text(ui.visuals());
+            ui.label(RichText::new(t).small().color(weak));
         }
         if let Some(t) = self.2.note.as_ref().and_then(|n| n.shown(f)) {
             let weak = theme::weak_text(ui.visuals());

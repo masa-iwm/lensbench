@@ -143,7 +143,11 @@ impl Core {
                     // 設定し直した項目は、もう残す物が無い
                     self.d.p.set_unread(&panels);
                     self.push_recent(&path.display().to_string());
-                    self.info(trf("Saved to {}", &[&path.display()]));
+                    let mut said = trf("Saved to {}", &[&path.display()]);
+                    if let Some(t) = self.d.pos.at.not_saved(self.d.doc.truth_ref()) {
+                        said = format!("{said}\n{t}");
+                    }
+                    self.info(said);
                     for k in RunKind::ALL {
                         if let Some(why) = self.d.p.unusable(k) {
                             self.fail(lensbench_gui_model::run_set::unread::not_saved(

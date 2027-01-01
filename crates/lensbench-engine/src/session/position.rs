@@ -315,9 +315,9 @@ impl Served {
             Err(e) => {
                 let names: Vec<&str> = self.at.iter().map(|p| p.name.as_str()).collect();
                 self.lost.push(format!(
-                    "the position of {} is no longer set: {}",
+                    "the position of {} is no longer set: {why}",
                     names.join(", "),
-                    e.msg
+                    why = e.msg
                 ));
                 self.at.clear();
                 self.shown = None;

@@ -1239,6 +1239,15 @@ fn flow_the_whole_card_answers_the_mouse() {
     d.click_at(on);
     assert_eq!(d.app().c.d.p.sel.card(), Some(mtf));
 
+    // 低い画面では、次の段に回ったカードを題の行の上のホイールでボードの上へ送る
+    let top = row(&d, "Diffraction MTF").top();
+    for _ in 0..20 {
+        let r = row(&d, "Spot");
+        if r.top() <= top + 1.0 {
+            break;
+        }
+        d.wheel(r.center(), egui::vec2(0.0, -30.0));
+    }
     let x = d.rects(&close("Spot"))[0];
     let r = row(&d, "Spot");
     let card = egui::Rect::from_min_max(r.left_top(), egui::pos2(x.right(), r.top() + 250.0));
@@ -1248,7 +1257,7 @@ fn flow_the_whole_card_answers_the_mouse() {
         egui::vec2(0.0, -2.0),
     );
     let hint = d.painted("Ctrl+wheel");
-    assert_eq!(hint.len(), 1, "{hint:?}");
+    assert_eq!(hint.len(), 1, "{hint:?} {r} {legend}");
     assert!(card.expand(8.0).contains_rect(hint[0]), "{hint:?} {card}");
 }
 

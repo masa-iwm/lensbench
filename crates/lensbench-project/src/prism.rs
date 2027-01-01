@@ -274,7 +274,11 @@ impl PrismSpec {
 
     pub(crate) fn check(&self, id: &str) -> lensbench_core::Result<()> {
         let name = if id.is_empty() { "prism" } else { id };
-        let e = |m: &str| Err(lensbench_core::Error::Invalid(format!("prism {name}: {m}")));
+        let e = |why: &str| {
+            Err(lensbench_core::Error::Invalid(format!(
+                "prism {name}: {why}"
+            )))
+        };
         if self.size.is_nan() || self.size <= 0.0 || !self.size.is_finite() {
             return e("size must be positive");
         }
@@ -314,7 +318,7 @@ impl PrismSpec {
             ));
         }
         self.order_list()
-            .map_err(|m| format!("prism {name}: {m}"))?;
+            .map_err(|why| format!("prism {name}: {why}"))?;
         Ok(())
     }
 
@@ -926,7 +930,7 @@ impl Ctx<'_, '_> {
         let (through, mirrors) = spec.faces();
         if let Some(v) = spec
             .order_list()
-            .map_err(|m| format!("prism {name}: {m}"))?
+            .map_err(|why| format!("prism {name}: {why}"))?
         {
             self.entrance_room(spec, name, placed, (o, d0), &v)?;
             return Ok(v);

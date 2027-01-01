@@ -116,11 +116,37 @@ fn other_adds_partner_and_difference_maps() {
         );
     }
     assert_eq!(d.value.english(), "Δ W");
-    // 格子が違えば差は出さず理由を出す
-    let c = map(vec![0.0; 6], 3);
-    let o = a.overlay(&c, &Overlay::Other(Text::raw("B")));
+    // 格子が違えば、相手を今の格子に補間して引き、そう書く（z = x + 10 y は補間でもそのまま）
+    let plane = |x: &[f64], y: &[f64]| {
+        let rows: Vec<Vec<f64>> = (y.iter())
+            .map(|y| x.iter().map(|x| x + 10.0 * y).collect())
+            .collect();
+        let im = Image::from_rows(x, y, &rows).unwrap();
+        let im = im.auto(Colormap::CoolWarm, Text::raw("W"));
+        let p = Panel::image(Axis::new(Text::raw("x")), Axis::new(Text::raw("y")), im);
+        Figure::new(Text::raw("t"), &FigureCx::default(), vec![View::single(p)])
+    };
+    let now = plane(&[0.0, 1.0, 2.0, 3.0], &[0.0, 1.0]);
+    let other = plane(&[-0.5, 0.25, 1.0, 1.75, 2.5], &[-0.5, 0.5, 1.5]);
+    let o = now.overlay(&other, &Overlay::Other(Text::raw("B")));
+    let d = o.views[2].panels[0].image.clone().unwrap();
+    assert!(o.views[2].notes[0].english().contains("interpolated"));
+    for (k, v) in d.values.iter().enumerate() {
+        // x = 3 は相手の範囲の外
+        assert!(
+            if k % 4 == 3 {
+                v.is_nan()
+            } else {
+                v.abs() < 1e-12
+            },
+            "{k}: {v}"
+        );
+    }
+    // 重ならなければ理由を出す
+    let far = plane(&[10.0, 11.0], &[0.0, 1.0]);
+    let o = now.overlay(&far, &Overlay::Other(Text::raw("B")));
     assert!(o.views[2].panels[0].image.is_none());
-    assert!(o.views[2].notes[0].english().contains("grids differ"));
+    assert!(o.views[2].notes[0].english().contains("do not overlap"));
     // 前の結果は色の図に何もしない
     assert_eq!(a.overlay(&b, &Overlay::Prev).views.len(), 1);
 }
@@ -170,10 +196,27 @@ fn curves_in_other_units_are_not_overlaid() {
     for how in [Overlay::Prev, Overlay::Other(Text::raw("B"))] {
         let o = um.overlay(&mrad, &how);
         assert_eq!(o.views[0].panels[0].series.len(), 1);
-        let said = (o.views[0].notes.iter()).any(|n| n.english().contains("different units"));
+        let said = (o.views[0].notes.iter()).any(|n| n.english().contains("different quantities"));
         assert_eq!(said, matches!(how, Overlay::Other(_)));
         assert_eq!(um.overlay(&um, &how).views[0].panels[0].series.len(), 2);
     }
+}
+
+/// 物体高と像高は単位が同じ mm でも重ねない。像高どうし（近軸・実光線）は重ねる
+#[test]
+fn object_heights_and_image_heights_are_not_overlaid() {
+    use lensbench_core::system::FieldKind::*;
+    let of = |k| {
+        let mut f = fig(&[("F1", Stroke::Solid)]);
+        f.views[0].panels[0].x = Axis::of_field(k, "mm");
+        f
+    };
+    let n = |a, b| {
+        let o = of(a).overlay(&of(b), &Overlay::Prev);
+        o.views[0].panels[0].series.len()
+    };
+    assert_eq!(n(ObjectHeight, ParaxialImageHeight), 1);
+    assert_eq!(n(RealImageHeight, ParaxialImageHeight), 2);
 }
 
 /// 見出しに書いた値は、比べる相手の値と差を並べた表になる（スポットの半径）

@@ -61,6 +61,26 @@ impl KindValues {
         v.iter().all(|a| a.is_finite()).then_some(v)
     }
 
+    /// 像高で書いた視野 `f` の画角の行（点の順）。角度の分からない点（実像高を書き換えた後、組み直すまで）があれば None
+    pub fn angles(&self, f: &SysForm) -> Option<String> {
+        let image = [FieldKind::ParaxialImageHeight, FieldKind::RealImageHeight];
+        if !image.contains(&f.field_kind) || f.telecentric || on_axis(&f.fields) {
+            return None;
+        }
+        let p = &f.projection;
+        let one = |a: &FieldPt| {
+            let [x, y] = self.convert([a.x, a.y], (f.field_kind, p), (FieldKind::Angle, p))?;
+            let n = |v: f64| fmt_sig(if v.abs() < 1e-6 { 0.0 } else { v }, 4);
+            Some(match (a.x, a.y) {
+                (0.0, _) => format!("{}°", n(y)),
+                (_, 0.0) => format!("{}°", n(x)),
+                _ => format!("({}°, {}°)", n(x), n(y)),
+            })
+        };
+        let l: Option<Vec<_>> = f.fields.iter().map(one).collect();
+        Some(trf("Field angles: {}", &[&l?.join(", ")]))
+    }
+
     /// 組んである系の視野 v の、意味 `m` の値。近軸像高は組んだ系の射影方式の値なので、ほかの方式なら角度から
     fn known(&self, v: &FieldValues, m: Meaning) -> Option<[f64; 2]> {
         if m.0 == FieldKind::ParaxialImageHeight && *m.1 != self.projection {

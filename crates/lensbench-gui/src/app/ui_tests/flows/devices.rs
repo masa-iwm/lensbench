@@ -91,6 +91,10 @@ fn flow_cameras_by_mount() {
         b["sensor"]["catalog"]["part"], "CAM-24X-ILC",
         "[camera] {b}"
     );
+    // 幅が狭いと、種類は選んでいる物の札 1 つにたたむ
+    if !d.shown("Light source") {
+        d.press_where("the kind", |l| l.starts_with("Camera") && l != "Camera");
+    }
     d.press("Light source");
     assert_eq!(shown(&mut d).len(), 4, "[kind]");
 }

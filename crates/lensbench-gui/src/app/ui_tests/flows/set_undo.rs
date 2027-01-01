@@ -1088,10 +1088,8 @@ fn flow_apply_in_a_state_with_other_light_direction_or_merged_air() {
                 // 外した状態には玉が無い: 入れずに知らせる
                 let run = d.run(RunKind::Optimize);
                 assert_eq!(now, was);
-                assert_eq!(
-                    run.note.as_deref(),
-                    Some("Does not apply to the open system's state")
-                );
+                let note = run.note.as_deref().unwrap_or_default();
+                assert!(note.contains("the open state (less)"), "{note}");
                 continue;
             }
             assert!(
@@ -1156,8 +1154,8 @@ fn flow_optimize_a_thickness_inside_a_splitter() {
     d.h.state_mut().c.msgs.push(Msg::Run(act));
     d.settle_rest();
     let run = d.run(RunKind::Optimize);
-    let note = "Does not apply to the open system's state";
-    assert_eq!(run.note.as_deref(), Some(note));
+    let note = run.note.as_deref().unwrap_or_default();
+    assert!(note.contains("choose other variables"), "{note}");
     assert_eq!(d.app().c.d.doc.truth_ref(), &before);
     std::fs::remove_file(&path).unwrap();
 }

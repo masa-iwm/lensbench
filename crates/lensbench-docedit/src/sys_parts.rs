@@ -599,6 +599,8 @@ pub trait SysHead {
     fn make_stop_element(&mut self) -> Option<usize>;
     /// [`StopAt::Pick`] の番号の要素の名前
     fn stop_label(&self, k: usize) -> String;
+    /// 絞りが絞りのブロックか（レンズや面の並びの面を絞りにした物は、その面の半直径も光線を切りうる）
+    fn stop_is_block(&self) -> bool;
     /// 今の経路の光が終わる所の検出器を替える
     fn set_detector(&mut self, d: Option<DetectorBlock>);
     /// 今の状態（あるものだけ。None は基本）

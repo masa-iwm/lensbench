@@ -203,9 +203,9 @@ impl Notes {
     /// `zoom=105: …`。同じ文が続けば、最初の位置と残りの数
     pub(super) fn lines(self) -> Vec<String> {
         (self.0.into_iter())
-            .map(|(note, at)| match at.len() {
-                1 => format!("{}: {note}", at[0]),
-                n => format!("{} (and {} more): {note}", at[0], n - 1),
+            .map(|(why, at)| match at.len() {
+                1 => format!("{}: {why}", at[0]),
+                n => format!("{} (and {} more): {why}", at[0], n - 1),
             })
             .collect()
     }

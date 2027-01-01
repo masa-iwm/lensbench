@@ -258,11 +258,15 @@ pub(super) fn grid_distortion(o: &GridOut, fx: &FigureCx) -> Option<Figure> {
     let f = Figure::new(Text::new("Grid distortion"), fx, vec![View::single(p)]).note(Text::with(
         "Maximum distortion {} % at field ({}, {})",
         &[
-            &sig(o.max_distortion, 4),
+            &super::figs::signed(o.max_distortion),
             &sig(o.max_at[0], 3),
             &sig(o.max_at[1], 3),
         ],
     ));
+    let f = match o.scale {
+        Some(k) => f.note(k.note()),
+        None => f,
+    };
     Some(f.warnings(&o.warnings))
 }
 

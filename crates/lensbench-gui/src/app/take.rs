@@ -328,8 +328,11 @@ impl Core {
                     .flatten()
                     .filter_map(|x| x.as_str().map(lensbench_core::i18n::tr))
                     .collect();
-                if !notes.is_empty() {
-                    text = notes.join("\n");
+                // 書いた先を先に、書けなかった物などの断りを後ろに
+                let to = v["written"].as_str().unwrap_or_default();
+                text = trf("Exported to {}", &[&to]);
+                for n in &notes {
+                    text = format!("{text}\n{n}");
                 }
                 // 下の行は長い文が切れ、次の操作で消えるので、文書を変えるまで「注意」にも残す
                 self.d.written = Some((self.d.doc.rev, notes));

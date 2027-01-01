@@ -116,7 +116,10 @@ fn optimized_values_become_operations_and_the_rest() {
     let e = plan(&runs, id, None, now, &sys, false)
         .unwrap()
         .unwrap_err();
-    assert_eq!(e, "Does not apply to the open system's state");
+    assert!(
+        e.contains("open state (Base)") && e.contains("optimize again"),
+        "{e}"
+    );
     let RunResult::Optimize(r) = runs.get(id).unwrap().result.result.clone().unwrap() else {
         unreachable!()
     };

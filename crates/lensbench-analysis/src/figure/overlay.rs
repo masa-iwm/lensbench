@@ -267,35 +267,74 @@ fn same_grid(a: &Image, b: &Image) -> bool {
             .all(|(x, y)| (x - y).abs() <= 1e-6 * span)
 }
 
-/// 差の色の図（今 − 相手、青→赤で 0 を中心に）。合わなければ理由
-fn diff_image(a: &Image, b: &Image) -> Result<Image, Text> {
+/// b の値を a の画素の中心で読む（双線形の補間）。b の画素の中心の並びの外と、NaN の隣は NaN
+fn resampled(a: &Image, b: &Image) -> Vec<f64> {
+    let step = |lo: f64, hi: f64, n: usize| (hi - lo) / n as f64;
+    // a の i 番目の画素の中心が、b の何番目の画素の所か（整数部と端数）
+    let place = |i: usize, (a0, a1, n): (f64, f64, usize), (b0, b1, m): (f64, f64, usize)| {
+        let x = a0 + (i as f64 + 0.5) * step(a0, a1, n);
+        let u = (x - b0) / step(b0, b1, m) - 0.5;
+        let near = u.round();
+        // 同じ所の画素は、丸めの分で外に出さない
+        let u = if (u - near).abs() < 1e-6 { near } else { u };
+        (u >= 0.0 && u <= (m - 1) as f64).then(|| {
+            let k = (u as usize).min(m.saturating_sub(2));
+            (k, u - k as f64)
+        })
+    };
+    let [ax0, ax1, ay0, ay1] = a.extent;
+    let [bx0, bx1, by0, by1] = b.extent;
+    let xs: Vec<_> = (0..a.w)
+        .map(|i| place(i, (ax0, ax1, a.w), (bx0, bx1, b.w)))
+        .collect();
+    let mut out = Vec::with_capacity(a.w * a.h);
+    for j in 0..a.h {
+        // 行 0 が上（y1）
+        let y = place(j, (ay1, ay0, a.h), (by1, by0, b.h));
+        out.extend(xs.iter().map(|x| {
+            let (Some((i, s)), Some((j, t))) = (*x, y) else {
+                return f64::NAN;
+            };
+            let mut v = 0.0;
+            for (dj, q) in [(0, 1.0 - t), (1, t)] {
+                for (di, p) in [(0, 1.0 - s), (1, s)] {
+                    // 重みの無い画素（端・NaN の隣）は読まない
+                    if p * q > 0.0 {
+                        v += p * q * b.values[(j + dj) * b.w + i + di];
+                    }
+                }
+            }
+            v
+        }));
+    }
+    out
+}
+
+/// 差の色の図（今 − 相手、青→赤で 0 を中心に）と、相手を今の格子に補間したか。合わなければ理由
+fn diff_image(a: &Image, b: &Image) -> Result<(Image, bool), Text> {
     if !a.rgb.is_empty() || !b.rgb.is_empty() {
         return Err(Text::new("Color images have no difference"));
     }
-    if !same_grid(a, b) {
-        return Err(Text::of(
-            "The grids differ ({} × {} and {} × {}, or a different extent)",
-            vec![
-                Arg::Raw(a.w.to_string()),
-                Arg::Raw(a.h.to_string()),
-                Arg::Raw(b.w.to_string()),
-                Arg::Raw(b.h.to_string()),
-            ],
-        ));
+    let same = same_grid(a, b);
+    let values: Vec<f64> = match same {
+        true => a.values.iter().zip(&b.values).map(|(x, y)| x - y).collect(),
+        false => (a.values.iter().zip(resampled(a, b)))
+            .map(|(x, y)| x - y)
+            .collect(),
+    };
+    if !same && !values.iter().any(|v| v.is_finite()) {
+        return Err(Text::new("The maps do not overlap"));
     }
-    let values = a.values.iter().zip(&b.values).map(|(x, y)| x - y).collect();
-    Ok(Image {
+    let im = Image {
         values,
         log: false,
         fringes: false,
         limit: None,
         gamma: None,
         ..a.clone()
-    }
-    .auto(
-        super::Colormap::CoolWarm,
-        Text::of("Δ {}", vec![a.value.clone().into()]),
-    ))
+    };
+    let name = Text::of("Δ {}", vec![a.value.clone().into()]);
+    Ok((im.auto(super::Colormap::CoolWarm, name), !same))
 }
 
 /// 色の図を持つ見方 v（相手は ov）に、相手の見方と差の見方を作る。今と相手の色の範囲はそろえる
@@ -326,10 +365,21 @@ fn image_views(v: &mut View, ov: &View, name: &Text) -> [View; 2] {
             .is_some_and(|m| m.len() != dp.x.ticks.len() || m.iter().any(|x| Some(x.0) != x.1));
         let d = match moved {
             true => Err(Text::new("The columns differ")),
+            false if dp.x.differs(&op.x) || dp.y.differs(&op.y) => {
+                Err(Text::new("The axes are different quantities"))
+            }
             false => diff_image(a, b),
         };
         match d {
-            Ok(im) => dp.image = Some(im),
+            Ok((im, resampled)) => {
+                dp.image = Some(im);
+                if resampled {
+                    diff.notes.push(Text::of(
+                        "The grids differ, so the values of {} are interpolated",
+                        vec![name.clone().into()],
+                    ));
+                }
+            }
             Err(why) => {
                 dp.image = None;
                 diff.notes.push(Text::of(
@@ -429,8 +479,7 @@ impl Figure {
                 if p.image.is_some() {
                     continue;
                 }
-                // 軸の単位が違えば（長さとアフォーカルの角度など）、同じ目盛りには置けない
-                if p.x.units() != op.x.units() || p.y.units() != op.y.units() {
+                if p.x.differs(&op.x) || p.y.differs(&op.y) {
                     if let Some(name) = name {
                         units = Some(name);
                     }
@@ -486,7 +535,7 @@ impl Figure {
             }
             if let Some(name) = units {
                 v.notes.push(Text::of(
-                    "Can't overlay {}: the figures have different units",
+                    "Can't overlay {}: the axes of the figures are different quantities",
                     vec![name.clone().into()],
                 ));
             }

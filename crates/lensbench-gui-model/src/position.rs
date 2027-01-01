@@ -470,6 +470,25 @@ impl Positions {
         (!at.is_empty()).then(|| at.join(tr(", ")))
     }
 
+    /// 絞りを絞っているときの、カードの題の行の印と説明
+    pub fn iris_mark(&self) -> Option<(String, String)> {
+        let f = iris::label(self.stopped()?);
+        let tip = trf(
+            "Computed with the iris stopped down to {}. Fully open is the Iris slider's left end",
+            &[&f],
+        );
+        Some((f, tip))
+    }
+
+    /// 文書を保存したときの、当てている位置が残らないことの知らせ（当てていなければ None）
+    pub fn not_saved(&self, p: &Project) -> Option<String> {
+        let at = self.summary(p)?;
+        Some(trf(
+            "The slider position ({}) is not saved: the file opens with the values of the document. To keep this position, press Add as a state and save again",
+            &[&at],
+        ))
+    }
+
     /// 種類 kind の計算が、当てている位置を使わないことの知らせ（位置を当てていないか、位置を使う計算なら None）。
     /// params は計算の設定、state は見ている状態
     pub fn left_out(

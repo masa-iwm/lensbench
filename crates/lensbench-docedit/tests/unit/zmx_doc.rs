@@ -232,3 +232,38 @@ fn multi_config_zmx_opens_with_states() {
         );
     }
 }
+
+/// 平板と 2 面の自作のレンズは、半直径を書いてあっても（.zmx では半直径に合わせた開口 FLAP が付く）同じ種類のまま欄で直せる
+#[test]
+fn a_plate_stays_a_plate_through_zmx() {
+    use lensbench_docedit::elem::{prelude::*, ElemKind};
+    let face = |n: usize, curv: f64, t: f64, glass: &str, semi: f64| {
+        let glass = match glass {
+            "" => String::new(),
+            g => format!("  GLAS {g} 0 0 1.5 40 0 0 0 0 0 0\n"),
+        };
+        format!("SURF {n}\n  TYPE STANDARD\n  CURV {curv}\n  DISZ {t}\n{glass}  DIAM {semi} 1 0 0 1 \"\"\n  FLAP 0 {semi} 0\n")
+    };
+    let text = [
+        "VERS 130415 0 0 0\nMODE SEQ\nUNIT MM X W X CM MR CPMM\nENPD 10\nFTYP 0 0 1 1 0 0 0\nXFLN 0\nYFLN 0\nFWGN 1\nWAVM 1 0.5876 1\nPWAV 1\nGCAT SCHOTT\n".to_string(),
+        "SURF 0\n  TYPE STANDARD\n  CURV 0\n  DISZ INFINITY\n  DIAM 0 0 0 0 1 \"\"\n".into(),
+        "SURF 1\n  STOP\n  TYPE STANDARD\n  CURV 0\n  DISZ 5\n  DIAM 5 1 0 0 1 \"\"\n".into(),
+        face(2, 0.0, 3.0, "N-BK7", 8.0),
+        face(3, 0.0, 5.0, "", 8.0),
+        face(4, 0.02, 5.0, "N-BK7", 9.0),
+        face(5, -0.02, 45.0, "", 9.0),
+        "SURF 6\n  TYPE STANDARD\n  CURV 0\n  DISZ 0\n  DIAM 0 0 0 0 1 \"\"\n".into(),
+    ]
+    .concat();
+    let glass = [root().join("tests/glass")];
+    let f = std::env::temp_dir().join(format!("lb_plate_{}.zmx", std::process::id()));
+    std::fs::write(&f, text).unwrap();
+    let (q, _) = zmx_doc(&f, &glass, &[]).unwrap();
+    std::fs::remove_file(&f).unwrap();
+    let lenses: Vec<&Block> = (q.blocks.iter())
+        .filter(|b| b.type_name() == "lens")
+        .collect();
+    assert_eq!(lenses[0].kind(), ElemKind::Plate);
+    assert_eq!(lenses[1].kind(), ElemKind::Lens);
+    assert!(lenses.iter().all(|b| b.lens_simple()));
+}

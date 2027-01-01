@@ -4,7 +4,7 @@
 use lensbench_design::views::OptimizeView;
 use lensbench_docedit::gui_view::GuiView;
 use lensbench_docedit::runs::RunKind;
-use lensbench_gui_base::i18n::tr;
+use lensbench_gui_base::i18n::{tr, trf};
 use lensbench_project::doc_ops::DocOp;
 use lensbench_project::Project;
 
@@ -56,7 +56,10 @@ impl Values {
         let to = state_values(now.truth, r, &states, now.view.state.as_deref())?;
         let glasses = result_glass_configs(r, states.len());
         if to.is_empty() && glasses.is_empty() {
-            return Err(tr("Does not apply to the open system's state").into());
+            return Err(trf(
+                "None of the variables can be changed in the open state ({}), so nothing was applied. Open a state where their elements are part of the system and optimize again, or choose other variables",
+                &[&now.view.state.as_deref().unwrap_or(tr("Base"))],
+            ));
         }
         Ok(Values {
             ops: to.ops,

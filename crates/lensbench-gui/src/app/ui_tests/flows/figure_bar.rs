@@ -587,6 +587,13 @@ fn flow_the_projection_converts_the_fields_and_the_distortion() {
         let v = info(d)["field_values"].as_array().unwrap().clone();
         v.iter().map(|v| v["angle"][1].as_f64().unwrap()).collect()
     };
+    // 像高で書いた視野には、画角も出す
+    let told = |d: &Drive| d.texts().into_iter().find(|t| t.contains("Field angles: "));
+    assert!(
+        told(&d).is_some_and(|t| t.contains("0°, ")),
+        "{:?}",
+        d.texts()
+    );
     let (h, chief) = (y(&d), angles(&d));
     let f = info(&d)["heights_per_slope"]["image"].as_f64().unwrap();
     d.choose("Projection", 0, "f θ (equidistant)");

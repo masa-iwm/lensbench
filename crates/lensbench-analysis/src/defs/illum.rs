@@ -3,6 +3,7 @@
 use super::counts;
 use super::figs_pol;
 use lensbench_core::mem::{size, Load};
+use lensbench_core::system::FieldKind;
 use lensbench_core::{Error, FieldSel, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -246,6 +247,8 @@ pub struct RelIllumOut {
     pub field_value: Vec<f64>,
     /// 視野の値の単位（角度は deg、条件で定める視野は空）
     pub field_unit: String,
+    /// 視野の種類（物体高と像高はどちらも mm）
+    pub field_kind: FieldKind,
     /// 相対照度（軸上の像点を 1、演算子 RELI と同じ。polarization なら透過率の比も掛ける）
     #[serde(deserialize_with = "crate::nan::v")]
     pub relative: Vec<f64>,
@@ -452,6 +455,7 @@ impl Analysis for RelIllum {
             wave: w + 1,
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
             field_unit: field_unit(s),
+            field_kind: FieldKind::of(s.field_type).0,
             h,
             relative: rel,
             effective_fno: fno,
@@ -522,6 +526,8 @@ pub struct VignettingOut {
     pub field_value: Vec<f64>,
     /// 視野の値の単位（角度は deg、条件で定める視野は空）
     pub field_unit: String,
+    /// 視野の種類（物体高と像高はどちらも mm）
+    pub field_kind: FieldKind,
     /// けられずに像面まで通る光線の割合
     #[serde(deserialize_with = "crate::nan::v")]
     pub unvignetted: Vec<f64>,
@@ -577,6 +583,7 @@ impl Analysis for Vignetting {
             wave: w + 1,
             field_value: h.iter().map(|&x| ax.value(s, x)).collect(),
             field_unit: field_unit(s),
+            field_kind: FieldKind::of(s.field_type).0,
             h,
             unvignetted,
             warnings,

@@ -359,3 +359,57 @@ fn the_correction_reaches_the_end_of_the_projection() {
         assert!((x - y).abs() < 1e-6, "{x} {y}");
     }
 }
+
+/// 最大歪曲は符号つき。像面が近軸の焦点に無い系は、歪曲の基準の倍率と焦点距離の両方を出す
+#[test]
+fn the_maximum_distortion_has_a_sign_and_says_its_scale() {
+    let mut s = three();
+    let v = run(&s, "field-curvature", json!({ "points": 9 }));
+    let w = &v["waves"][s.primary]["distortion"];
+    let far = nums(w)
+        .into_iter()
+        .max_by(|a, b| a.abs().total_cmp(&b.abs()));
+    assert_eq!(v["max_distortion"].as_f64(), far);
+    assert!(v["max_distortion"].as_f64().unwrap() < 0.0, "{v}");
+    assert!(v["scale"].is_null(), "{}", v["scale"]);
+    let last = s.image() - 1;
+    s.edit(|p| {
+        p.surfaces[last].t += 5.0;
+        Ok(())
+    })
+    .unwrap();
+    for a in ["field-curvature", "grid-distortion"] {
+        let v = run(&s, a, json!({}));
+        let (used, f) = (at2(&v, "used"), at2(&v, "focal_length"));
+        assert!((f - s.paraxial().efl).abs() < 1e-9, "{a}: {f}");
+        assert!(used > 1.05 * f, "{a}: {used} {f}");
+    }
+
+    // f θ でも同じ倍率を使う（理想の像高 = 倍率 × θ）。図の注に、別の射影方式の式は書かない
+    let th = json!({ "projection": "theta", "grid": 3 });
+    let v = run(&s, "grid-distortion", th);
+    let p = (v["points"].as_array().unwrap().iter())
+        .find(|p| p["hx"].as_f64() == Some(0.0) && p["hy"].as_f64() > Some(0.0))
+        .unwrap();
+    let max = s.fields.iter().map(|f| f.x.hypot(f.y)).fold(0.0, f64::max);
+    let want = at2(&v, "used") * p["hy"].as_f64().unwrap() * max.to_radians();
+    let got = nums(&p["ideal"])[1].abs();
+    assert!((got - want).abs() < 1e-9 * want, "{got} {want}");
+    let all = lensbench_analysis::registry::Analyses::builtin();
+    let cx = lensbench_analysis::registry::Cx::new(&s);
+    for name in ["field-curvature", "grid-distortion"] {
+        let a = all.get(name).unwrap();
+        let v = a.run_json(&cx, &json!({ "projection": "theta" })).unwrap();
+        let t = lensbench_analysis::Typed::json(name, v);
+        let f = a.figure(&t, &Default::default()).unwrap();
+        let say = |n: &lensbench_analysis::figure::Text| n.localize(&|k| k.into());
+        let notes: Vec<String> = f.notes.iter().map(say).collect();
+        let note = notes.iter().find(|n| n.contains("with a scale of"));
+        let note = note.unwrap_or_else(|| panic!("{name}: {notes:?}"));
+        assert!(!note.contains("tan"), "{name}: {note}");
+    }
+}
+
+fn at2(v: &Value, k: &str) -> f64 {
+    v["scale"][k].as_f64().unwrap()
+}

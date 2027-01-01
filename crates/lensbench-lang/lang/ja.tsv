@@ -2336,7 +2336,7 @@ a cube needs glass	キューブの glass が必要です
 a hexagonal prism's angle must tilt about one axis by more than 45 and less than 90 degrees ([±θ, 0] or [0, ±θ]; 45 is a cube)	六角柱の angle は 1 軸のチルトで 45° より大きく 90° より小さくしてください（[±θ, 0] か [0, ±θ]。45° はキューブ）
 a hexagonal prism needs size (the edge of the port faces)	六角柱の size（入出力の面の一辺）が必要です
 a hexagonal prism needs glass	六角柱の glass が必要です
-prism {name}: {m}	プリズム {name}: {m}
+prism {name}: {why}	プリズム {name}: {why}
 size must be positive	size は正の数にしてください
 length must be positive	length は正の数にしてください
 a right-angle prism needs glass	直角プリズムには glass が必要です
@@ -4095,6 +4095,7 @@ Primary wavelength	主波長
 Field type	視野の種類
 Angle	角度
 Object height	物体高
+Image height	像高
 Real image height	実像高
 Solve	ソルブ
 Maximum field	最大視野
@@ -4240,6 +4241,7 @@ Line/edge spread	線像・縁像
 Longitudinal aberration	縦収差
 Longitudinal aberration [{}]	縦収差 [{}]
 Maximum distortion {} % ({})	最大歪曲 {} %（{}）
+The image surface is not at the paraxial focus: the distortion is measured with a scale of {} mm instead of the focal length {} mm	像面が近軸の焦点にありません。歪曲の基準は、焦点距離でなく今の像面での倍率 {} mm です（焦点距離は {} mm）
 Maximum focal shift range {} {} · diffraction-limited depth {} {}	焦点シフトの最大幅 {} {} · 回折限界の焦点深度 {} {}
 Mixed-mode beam radius	混合モードのビーム半径
 OPD [{}]	OPD [{}]
@@ -4413,11 +4415,17 @@ Memory the analyses may use: bytes, a size such as 8G or 512M, or a percentage o
 {} — {}	{} — {}
 Can't overlay {}: the figures have different views	{} を重ねられません: 図の見方が違います
 Can't overlay {}: the figures have different graphs	{} を重ねられません: 図のグラフの数が違います
-Can't overlay {}: the figures have different units	{} を重ねられません: 図の単位が違います
+Can't overlay {}: the axes of the figures are different quantities	{} を重ねられません: 図の軸の量（単位か、物体高と像高）が違います
 {} curves of {} have no match here (different fields, wavelengths or settings)	{} 本の曲線（{}）はこちらに合うものがありません（視野・波長・設定が違う）
 Can't take the difference with {}: {}	{} との差を出せません: {}
 Color images have no difference	色そのものの図は差を出しません
-The grids differ ({} × {} and {} × {}, or a different extent)	グリッドが違います（{} × {} と {} × {}、または範囲が違う）
+The maps do not overlap	範囲が重なりません
+The axes are different quantities	軸の量が違います
+The grids differ, so the values of {} are interpolated	グリッドが違うので、{} の値は補間しました
+Cross sections	断面
+Sections along x and y through the peak of each field	視野ごとの、ピークを通る x 方向と y 方向の断面
+Along x	x 方向
+Along y	y 方向
 Δ {}	Δ {}
 This document	この文書
 {}: difference from {}	{}: {} との差
@@ -4693,6 +4701,8 @@ camera {part}: the {kind} plate's material is unknown (not added)	カメラ {par
 camera {part}: the {kind} plate {id} is removable (delete the block if it is taken off)	カメラ {part}: 板 {kind}（{id}）は外せる板です（外すならブロックを消してください）
 camera {part}: the {kind} plate {id} has its coatings ({front}, {back}): its reflections and losses are counted in the system too (check that the QE or the transmission does not count them again)	カメラ {part}: 板 {kind}（{id}）にはコーティング（{front}、{back}）があります。反射と損失はシステムでも数えます（QE や透過率が同じ損失を数えていないか確かめてください）
 no air {what}	空気がありません（{what}）
+right before the camera	カメラのすぐ前
+right after mount {m}	マウント {m} のすぐ後ろ
 camera {part} has no flange_back_mm (and its mount has no standard flange back)	カメラ {part} に flange_back_mm がありません（マウントにも規格のフランジバックがありません）
 camera {part}: the flange back {fb} mm is the standard value of the {} mount	カメラ {part}: フランジバック {fb} mm は {} マウントの規格の値です
 mount {m} is not a block before the camera in the same list (the top level or a BS port)	mount {m} が、カメラと同じ並び（最上位か BS のポートの先）でカメラより前のブロックではありません
@@ -5019,7 +5029,7 @@ two positions are given for {}	{} の位置が 2 つあります
 the iris position must be an F-number	絞りの位置は F 値で書いてください
 the iris is fully open at F/{:.4}, so F/{f} is not reached	絞りは F/{:.4} で開放なので、F/{f} にはなりません
 motion {}: only project files have motions (the iris works with every system)	動き {}: 動きがあるのはプロジェクトファイルだけです（絞りはどのシステムにも使えます）
-the position of {} is no longer set: {}	{} の位置を外しました: {}
+the position of {} is no longer set: {why}	{} の位置を外しました: {why}
 iris position {f}: the F-number must be more than 0	絞りの位置 {f}: F 値は 0 より大きくしてください
 the iris can't be set: this system has no F-number (afocal)	絞りの位置を当てられません: このシステムには F 値がありません（アフォーカル）
 solves that depend on the aperture are held at the values solved with the iris open	開口で値の変わるソルブは、絞りを開けたときに解いた値のまま動かしません
@@ -5091,8 +5101,8 @@ the iris position is set, so this F-number is taken as fully open; return the ir
 Fully open: {}	開放: {}
 Fully open: {}, the aperture of the state {} ({} without the state)	開放: {}（状態「{}」の開口。状態を当てなければ {}）
 The columns differ	列が違います
-best focus: {w}	ベストフォーカス: {w}
-F/{f:.2}: {n}	F/{f:.2}: {n}
+best focus: {why}	ベストフォーカス: {why}
+F/{f:.2}: {why}	F/{f:.2}: {why}
 Performance for each F-number	絞りごとの性能
 MTF at {} {}	{} {} の MTF
 RMS spot radius	RMS スポット半径
@@ -5173,7 +5183,7 @@ motion {} can't move {} (set by a solve or a pickup). Remove the solve or the pi
 motion {} doesn't have {}, which the states set to other values. Make the motion again from the states to add them	動き {} の表に無い {} が、状態では別の値です。状態から動きを作り直すと入ります
 at {}, the thickness after surface {k} is negative ({t:.4} mm), so the elements overlap between the states (solve other values, limit them, or add a state there)	{} で面 {k} の後ろの厚みが負です（{t:.4} mm）。状態の間で要素が重なります（解く量を替えるか、範囲を付けるか、そこに状態を足してください）
 rings must be 1 or more	rings は 1 以上にしてください
-can't check the motions: {}	動きを確かめられません: {}
+can't check the motions: {why}	動きを確かめられません: {why}
 Usable field [%]	使える像高 [%]
 Center	中心
 Numbers	数値
@@ -5309,7 +5319,7 @@ points must be 2 to 1000	points は 2〜1000 にしてください
 freq must be more than 0	freq は 0 より大きくしてください
 the project has no motions (make one from the states with motion, or a focus motion with focus-curve)	プロジェクトに動きがありません（状態から motion で作るか、フォーカスの動きを focus-curve で作ってください）
 only project files (.json) have motions	動きがあるのはプロジェクトファイル（.json）だけです
-{} (and {} more): {note}	{}（ほか {} か所）: {note}
+{} (and {} more): {why}	{}（ほか {} か所）: {why}
 Performance along a motion	動きに沿った性能
 Magnification	倍率
 1 / object distance [1/m]	物体距離の逆数 [1/m]

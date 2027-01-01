@@ -6,7 +6,7 @@ use egui::{Response, Ui};
 use lensbench_draw::nav::History;
 use lensbench_gui_base::i18n::tr;
 use lensbench_gui_base::image_back::ImageBack;
-use lensbench_gui_base::text::{WHEEL_HINT, WHEEL_HINT_SECS};
+use lensbench_gui_base::text::{wheel_hint, WHEEL_HINT_SECS};
 
 /// スクロールの中の図で素のホイールを回した: 拡大の仕方を一瞬出す（[`paint_hint`]）
 pub(super) fn show_hint(ui: &Ui, resp: &Response) {
@@ -35,7 +35,12 @@ pub(super) fn paint_hint(ui: &Ui, resp: &Response) {
     let wrap = (room.width() - 2.0 * pad.x).max(60.0);
     let layer = egui::LayerId::new(egui::Order::Tooltip, hint_id(resp));
     let p = ui.ctx().layer_painter(layer);
-    let g = p.layout(tr(WHEEL_HINT).to_owned(), font, col, wrap);
+    let g = p.layout(
+        wheel_hint(ui.ctx().os().is_mac()).to_owned(),
+        font,
+        col,
+        wrap,
+    );
     let r = hint_rect(resp.rect, room, g.size() + 2.0 * pad);
     p.rect_filled(r, 6.0, ui.visuals().extreme_bg_color.gamma_multiply(0.92));
     p.galley(r.min + pad, g, col);

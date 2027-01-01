@@ -65,6 +65,11 @@ impl Core {
                 unpinned = true;
             }
         }
+        if let Some((f, tip)) = self.d.pos.at.iris_mark() {
+            if ui.available_width() > TITLE_MIN {
+                ui.label(RichText::new(f).small()).on_hover_text(tip);
+            }
+        }
         rerun || unpinned
     }
 

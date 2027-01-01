@@ -7,8 +7,8 @@ use super::{
     SurfaceSectionOut, WavefrontOut, ZernikeOut,
 };
 use crate::figure::{
-    sig, Arg, Axis, Bars, Colormap, Figure, FigureCx, Image, Key, Panel, Row, Series, Text, Tick,
-    Tone, View,
+    sig, Arg, Axis, Bars, Colormap, Figure, FigureCx, Image, Key, Panel, Row, Series, Stroke, Text,
+    Tick, Tone, View,
 };
 
 /// 単位の穴の値（waves は訳す）
@@ -200,6 +200,51 @@ pub fn crop_to_signal(g: &Image, rel: f64) -> Image {
     }
 }
 
+/// 視野ごとの PSF の図 v の、ピークを通る x・y の断面（1 つの見方に並べる。比べる相手の線を重ねて形を比べられる）
+fn psf_sections(v: &[View], unit: &str) -> Option<View> {
+    let one = |v: &View| {
+        let g = v.panels[0].image.as_ref()?;
+        let finite = |k: &usize| g.values[*k].is_finite();
+        let k = (0..g.values.len())
+            .filter(finite)
+            .max_by(|&a, &b| g.values[a].total_cmp(&g.values[b]))?;
+        let (ix, iy) = (k % g.w, k / g.w);
+        let [x0, x1, y0, y1] = g.extent;
+        let at =
+            |i: usize, lo: f64, hi: f64, n: usize| lo + (i as f64 + 0.5) * (hi - lo) / n as f64;
+        let along_x = (0..g.w).map(|i| [at(i, x0, x1, g.w), g.values[iy * g.w + i]]);
+        let along_y = (0..g.h).rev();
+        let along_y = along_y.map(|j| [at(j, y1, y0, g.h), g.values[j * g.w + ix]]);
+        let mut p = Panel::new(
+            Axis::new(Text::with("Position [{}]", &[&unit])).unit(unit),
+            Axis::new(Text::new("Relative intensity")).include(&[0.0]),
+        );
+        p.title = Some(v.label.clone());
+        p.legend = false;
+        p.series = vec![
+            Series::new(Text::new(ALONG[0]), Tone::Index(0), along_x.collect()),
+            Series::new(Text::new(ALONG[1]), Tone::Index(1), along_y.collect())
+                .stroke(Stroke::Dashed),
+        ];
+        Some(p)
+    };
+    let panels: Vec<Panel> = v.iter().filter_map(one).collect();
+    (!panels.is_empty()).then(|| View {
+        label: Text::new("Cross sections"),
+        notes: vec![Text::new(
+            "Sections along x and y through the peak of each field",
+        )],
+        columns: panels.len().min(3),
+        panels,
+        key: vec![
+            Key::stroke(Stroke::Solid, Text::new(ALONG[0])),
+            Key::stroke(Stroke::Dashed, Text::new(ALONG[1])),
+        ],
+    })
+}
+
+const ALONG: [&str; 2] = ["Along x", "Along y"];
+
 /// 回折 PSF: 視野ごとの見方、光のある所に切り出す（描く側は対数でも見せられる）
 #[doc(hidden)]
 pub fn psf(o: &PsfOut, fx: &FigureCx) -> Option<Figure> {
@@ -232,6 +277,8 @@ pub fn psf(o: &PsfOut, fx: &FigureCx) -> Option<Figure> {
     if views.is_empty() {
         return None;
     }
+    let mut views = views;
+    views.extend(psf_sections(&views, unit));
     let title = if o.method == "huygens" {
         "Huygens PSF"
     } else {

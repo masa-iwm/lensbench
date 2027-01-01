@@ -290,8 +290,8 @@ impl BlockRead for Block {
         match self.elem_kind() {
             ElemKind::Aperture => self.ap_semi(),
             ElemKind::Stop => self.semi(),
-            // カタログの鏡は径を品が持つ（上書きが無ければ 1 インチの半分で描く）
-            ElemKind::Mirror if self.mirror_semi() == 0.0 && self.mirror_source().is_some() => 12.7,
+            // 径は光線か品から決まる（上書きが無ければ 1 インチの半分で描く）
+            ElemKind::Mirror if self.mirror_semi() == 0.0 => 12.7,
             ElemKind::Mirror => self.mirror_semi(),
             // 面の半直径の最大（"auto" は 0）。図が毎画面読むので、面を JSON の行にしない
             ElemKind::Lens | ElemKind::Plate => match self {

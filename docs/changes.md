@@ -5,6 +5,9 @@
 
 ## 次の版（v0.33.0 の後）
 
+- **`field-curvature` の `max_distortion` に符号が付いた**: 絶対値が最大の歪曲を、たる形は負・糸巻き形は正で返す（前は絶対値。`grid-distortion` は
+  前から符号つき）。大きさだけを見るスクリプトは絶対値を取る。見る側で `max_distortion < 2` のように上限だけを確かめていると、
+  大きなたる形を通してしまうので直す
 - **偏光の解析（`transmission`・`transmission-fan`・`pol-pupil-map`・`pol-phase`・`pol-ray-trace`）の入射の偏光**: 設定に書かなければシステムの
   入射偏光（`input_pol`）を使う。`input_pol` を書いていないシステム（偏光なし）では、値は前のデフォルトと同じ。偏光を書いたシステムで前と同じ値に
   するには、`transmission`・`transmission-fan` は `"unpolarized": true`、ほかは `"jx": 0, "jy": 1` を書く。`unpolarized` のデフォルトは

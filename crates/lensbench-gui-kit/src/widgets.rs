@@ -220,7 +220,7 @@ pub fn pan_zoom(ui: &Ui, resp: &Response, opts: NavOpts) -> PanZoom {
     let mut tool = None;
     if st.tools_shown(hovered, touch) {
         for (t, b) in tool_rects(rect, touch) {
-            let tip = tool_tip(t);
+            let tip = tool_tip(t, ui.ctx().os().is_mac());
             let r = ui.interact(b, resp.id.with(("zoom_tool", t)), egui::Sense::click());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
             if r.on_hover_text(tip).clicked() {
@@ -288,13 +288,12 @@ pub fn take_wheel_zoom(ui: &Ui) -> Option<f32> {
     Some(f)
 }
 
-fn tool_tip(t: Tool) -> &'static str {
+/// 図の道具の説明。mac は動いている OS（ブラウザの中でも）が Mac か
+fn tool_tip(t: Tool, mac: bool) -> &'static str {
     match t {
         Tool::In => lensbench_gui_base::i18n::tr("Zoom in"),
         Tool::Out => lensbench_gui_base::i18n::tr("Zoom out"),
-        Tool::Area => {
-            lensbench_gui_base::i18n::tr("Zoom to area: drag a box (also Ctrl+drag, ⌘+drag on Mac)")
-        }
+        Tool::Area => lensbench_gui_base::text::zoom_area_tip(mac),
         Tool::Fit => lensbench_gui_base::i18n::tr(
             "Fit all (also Home, 0 or F, or double-click an empty spot)",
         ),

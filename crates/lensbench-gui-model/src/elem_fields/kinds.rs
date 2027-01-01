@@ -31,7 +31,9 @@ pub fn kind_rows(e: &ElemDoc) -> Vec<Row<ElemDoc>> {
             .hint(tr("Which configuration of the .zmx to take the lens from")),
         ],
         ElemKind::Mirror => mirror(p),
-        ElemKind::Stop => vec![semi()],
+        ElemKind::Stop => vec![semi().hint(tr(
+            "Used when the aperture of the system is \"Float by stop size\". With the other aperture types the size of the beam comes from the aperture value, and this radius does not cut the light",
+        ))],
         ElemKind::Aperture => aperture(p.ap().shape),
         ElemKind::Splitter => splitter::rows(p),
         ElemKind::Prism => prism::rows(p),
@@ -193,6 +195,33 @@ fn semi() -> Row<ElemDoc> {
     )
 }
 
+/// 鏡の半直径: 書いていなければ、光線（カタログの鏡は品）から決まることだけを見せる（0 mm の欄にしない）
+fn mirror_semi(p: &Block) -> Vec<Row<ElemDoc>> {
+    let auto = match p.mirror_source() {
+        Some(_) => Row::check(
+            tr("Semi-diameter of the catalog item"),
+            |e: &ElemDoc, _| e.pick.semi() == 0.0,
+            set_mirror_auto,
+        ),
+        None => Row::check(
+            tr("Auto semi-diameter"),
+            |e: &ElemDoc, _| e.pick.semi() == 0.0,
+            set_mirror_auto,
+        )
+        .hint(tr(
+            "Compute the semi-diameter from rays of all fields and wavelengths",
+        )),
+    };
+    let own = (p.semi() != 0.0).then(semi);
+    own.into_iter().chain([auto]).collect()
+}
+
+/// 鏡の半直径を自動に・自分の値（図に描いていた径）にする
+fn set_mirror_auto(e: &mut ElemDoc, _: usize, on: bool) {
+    let r = if on { 0.0 } else { e.pick.drawn_semi() };
+    e.pick.set_semi(r);
+}
+
 /// 鏡: 半径・コーニック・軸外の距離・半直径・膜・往路を戻る
 fn mirror(p: &Block) -> Vec<Row<ElemDoc>> {
     fn put(e: &mut ElemDoc, f: impl FnOnce(&mut MirrorData)) {
@@ -236,7 +265,7 @@ fn mirror(p: &Block) -> Vec<Row<ElemDoc>> {
         }));
     }
     if !shaped {
-        v.push(semi());
+        v.extend(mirror_semi(p));
         v.push(coat(
             |e, _| e.pick.mirror_coat().to_string(),
             |e, _, t| e.pick.set_mirror_coat(&t),
