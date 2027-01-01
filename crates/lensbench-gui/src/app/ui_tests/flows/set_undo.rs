@@ -75,6 +75,28 @@ fn flow_undo_tolerance_settings() {
     assert_eq!(d.app().c.d.sys_gen, built, "the system was read again");
 }
 
+/// .zmx から開いた系でも、設定を戻した後に系を変えると、設定のやり直す段は無くなる（残ると、変えた後の系に前の設定が入る）
+#[test]
+fn flow_edit_of_an_opened_zmx_drops_the_settings_to_redo() {
+    let mut d = Drive::new("redo after a .zmx edit", open("tests/refs/A0/system.zmx"));
+    d.menu(&["Run", "Tolerance"]);
+    d.settle_rest();
+    let first = tol(&d);
+    d.press("Row 1 Decenter [mm]");
+    d.type_cell("0.03");
+    assert_ne!(tol(&d), first);
+    command(&mut d, Key::Z);
+    d.settle();
+    assert_eq!(tol(&d), first);
+    assert_eq!(steps(&d, false).len(), 1);
+    remove_last(&mut d);
+    d.settle();
+    assert!(steps(&d, false).is_empty(), "{:?}", steps(&d, false));
+    command(&mut d, Key::Y);
+    d.settle();
+    assert_eq!(tol(&d), first);
+}
+
 /// 設定と系を交互に変えて、待たずに続けて押しても、変えた順に戻る・進む
 #[test]
 fn flow_undo_settings_and_system_in_order() {

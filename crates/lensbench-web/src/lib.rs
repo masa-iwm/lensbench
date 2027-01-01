@@ -289,6 +289,14 @@ mod web {
     }
 
     #[cfg(feature = "worker")]
+    /// 並列: rayon のスレッドが止まった（wasm-bindgen-rayon の workerHelpers.js から。scripts/build_web.sh が呼び出しを足す）
+    #[cfg(feature = "threads")]
+    #[wasm_bindgen]
+    pub fn thread_failed(why: String) {
+        lensbench_gui_run::worker::entry::thread_failed(why);
+    }
+
+    #[cfg(feature = "worker")]
     /// Web Worker の中で要求を回す（受け渡しの形は lensbench-gui-run の wire.rs）
     #[wasm_bindgen]
     pub fn worker_call(req: &[u8]) -> Vec<u8> {

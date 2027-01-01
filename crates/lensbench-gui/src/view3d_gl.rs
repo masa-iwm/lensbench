@@ -97,6 +97,39 @@ pub(crate) fn get(ctx: &egui::Context) -> Option<Arc<Mutex<Gl3d>>> {
     ctx.data(|d| d.get_temp(state_id()))
 }
 
+/// シェーダを作って prog につなぐ。作ったシェーダは、途中でできなくなっても shaders に入れて返す（消すのは呼ぶ側）
+///
+/// # Safety
+/// gl はこのスレッドで今のコンテキスト、prog はそこで作った物
+unsafe fn link(
+    gl: &glow::Context,
+    prog: glow::Program,
+    head: &str,
+    shaders: &mut Vec<glow::Shader>,
+) -> Result<(), String> {
+    // SAFETY: 呼ぶ側の約束のとおり
+    unsafe {
+        for (kind, src) in [
+            (glow::VERTEX_SHADER, gpu3::GLSL_VERTEX),
+            (glow::FRAGMENT_SHADER, gpu3::GLSL_FRAGMENT),
+        ] {
+            let s = gl.create_shader(kind)?;
+            gl.attach_shader(prog, s);
+            shaders.push(s);
+            gl.shader_source(s, &format!("{head}{src}"));
+            gl.compile_shader(s);
+            if !gl.get_shader_compile_status(s) {
+                return Err(gl.get_shader_info_log(s));
+            }
+        }
+        gl.link_program(prog);
+        if !gl.get_program_link_status(prog) {
+            return Err(gl.get_program_info_log(prog));
+        }
+    }
+    Ok(())
+}
+
 impl Gl3d {
     fn new(gl: &glow::Context) -> Result<Gl3d, String> {
         let ver = egui_glow::ShaderVersion::get(gl);
@@ -117,27 +150,15 @@ impl Gl3d {
         unsafe {
             let prog = gl.create_program()?;
             let mut shaders = Vec::new();
-            for (kind, src) in [
-                (glow::VERTEX_SHADER, gpu3::GLSL_VERTEX),
-                (glow::FRAGMENT_SHADER, gpu3::GLSL_FRAGMENT),
-            ] {
-                let s = gl.create_shader(kind)?;
-                gl.shader_source(s, &format!("{head}{src}"));
-                gl.compile_shader(s);
-                if !gl.get_shader_compile_status(s) {
-                    return Err(gl.get_shader_info_log(s));
-                }
-                gl.attach_shader(prog, s);
-                shaders.push(s);
-            }
-            gl.link_program(prog);
-            let ok = gl.get_program_link_status(prog);
+            let linked = link(gl, prog, &head, &mut shaders);
+            // できてもできなくても、作ったシェーダは消す
             for s in shaders {
                 gl.detach_shader(prog, s);
                 gl.delete_shader(s);
             }
-            if !ok {
-                return Err(gl.get_program_info_log(prog));
+            if let Err(e) = linked {
+                gl.delete_program(prog);
+                return Err(e);
             }
             let u = |n: &str| gl.get_uniform_location(prog, n);
             let loc = Locs {

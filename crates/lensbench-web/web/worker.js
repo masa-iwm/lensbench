@@ -51,14 +51,23 @@ async function load() {
 let queue = load().catch(e => { failed = String(e); });
 
 // 見張りのスレッド（monitor.js、同じ wasm・同じメモリ）を作り、画面にその口（MessagePort）を渡す。
-// このスレッドが計算で塞がっている間も、画面は見張りを通して中断・停止・進み具合を頼める
+// このスレッドが計算で塞がっている間も、画面は見張りを通して中断・停止・進み具合を頼める。見張りが動き始めるまで待つ:
+// 始まる前にこのスレッドが計算で塞がると、見張りは計算が終わるまで始まらない（計算のスレッドが止まっても知らせられない）
 let monitor = null;
-function startMonitor() {
+async function startMonitor() {
   try {
     const [module, memory] = lb.worker_shared();
     monitor = new Worker(new URL("monitor.js", import.meta.url), { type: "module" });
     const ch = new MessageChannel();
+    const ready = new Promise((ok, fail) => {
+      monitor.onmessage = ({ data }) => (data.ready ? ok() : fail(data.error));
+      // 止めないと誤りが画面まで伝わり、見張りなしで続けられるのに計算が止まったことになる
+      monitor.onerror = (e) => { e.preventDefault(); fail(e.message); };
+    });
     monitor.postMessage({ module, memory, port: ch.port1 }, [ch.port1]);
+    await ready;
+    // この後の見張りの誤りは、そのまま画面へ
+    monitor.onerror = null;
     self.postMessage({ monitor: ch.port2 }, [ch.port2]);
   } catch (e) {
     console.warn("見張りのスレッドを作れない（中断・進み具合は使えない）", e);
@@ -75,7 +84,7 @@ async function handle(data) {
         try {
           await lb.initThreadPool(Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 16)));
           lb.threads_ready();
-          startMonitor();
+          await startMonitor();
         } catch (e) {
           console.warn("スレッドを作れないので 1 スレッドの版に戻す", e);
           mt = false;

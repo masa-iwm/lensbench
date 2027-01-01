@@ -81,11 +81,17 @@ pub(super) fn progress(w: &Worker, what: &str) -> Option<Value> {
     })
 }
 
-/// 見張りの口を受け取る（計算の Web Worker が {monitor: MessagePort} を送ってくる）
-fn set_monitor(port: web_sys::MessagePort, repaint: Rc<dyn Fn()>) {
+/// 見張りの口を受け取る（計算の Web Worker が {monitor: MessagePort} を送ってくる）。計算のスレッドが止まった知らせは、
+/// Web Worker が止まったときの誤りと同じく inbox に入れる（計算の Web Worker は待ち続けて、自分では知らせられない）
+fn set_monitor(port: web_sys::MessagePort, inbox: Inbox, repaint: Rc<dyn Fn()>) {
     let on_message = Closure::<dyn FnMut(_)>::new(move |e: web_sys::MessageEvent| {
         if let Some(s) = e.data().as_string() {
             let v: Value = serde_json::from_str(&s).unwrap_or(Value::Null);
+            if let Some(t) = v["failed"].as_str() {
+                inbox.borrow_mut().push_back(Err(t.to_string()));
+                repaint();
+                return;
+            }
             // 終わった要求の、遅れて届いた進み具合は捨てる
             let id = RUNNING.with(|r| r.get());
             if id != 0 && v["id"].as_u64() == Some(id.into()) {
@@ -296,7 +302,6 @@ impl Shared {
             }
         };
         let (inbox, repaint) = (self.inbox.clone(), self.repaint.clone());
-        let rp = self.repaint.clone();
         let on_message = Closure::<dyn FnMut(_)>::new(move |e: web_sys::MessageEvent| {
             let d = e.data();
             // 見張りのスレッドの口（スレッドありの版の、serve と同じ要求を受ける Worker だけが送る）
@@ -304,7 +309,7 @@ impl Shared {
                 .ok()
                 .and_then(|p| p.dyn_into::<web_sys::MessagePort>().ok())
             {
-                set_monitor(p, rp.clone());
+                set_monitor(p, inbox.clone(), repaint.clone());
                 return;
             }
             let x = match d.dyn_ref::<js_sys::Uint8Array>() {

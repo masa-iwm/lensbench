@@ -67,6 +67,9 @@ if [ "$THREADS" != 0 ]; then
   H=$(find "$OUT/mt/snippets" -name workerHelpers.js)
   grep -q "import('../../..')" "$H"
   sed -i "s#import('../../..')#import('../../../lensbench_web.js')#" "$H"
+  # スレッドが止まったら（panic・wasm の trap）、その理由を見張りに渡してもらう（渡さないと計算が止まったまま待ち続ける）
+  grep -q '^  pkg.wbg_rayon_start_worker(receiver);' "$H"
+  sed -i 's#^  pkg.wbg_rayon_start_worker(receiver);#  try { pkg.wbg_rayon_start_worker(receiver); } catch (e) { pkg.thread_failed(String((e \&\& e.stack) || e)); throw e; }#' "$H"
 fi
 cp crates/lensbench-web/web/{index.html,cloud.html,_headers,icon.png,worker.js,monitor.js,coi.js} "$OUT/"
 python3 scripts/web_font.py "$OUT/fonts/jp.ttf"

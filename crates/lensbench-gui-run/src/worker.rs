@@ -1197,19 +1197,29 @@ pub mod entry {
         static COMPUTE: Cell<bool> = const { Cell::new(false) };
     }
 
+    /// 計算のほかのスレッドが止まった理由。この Web Worker は画面が作り直すまで使えないので、消さない
+    static FAILED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+    /// 計算のほかのスレッドが止まった（panic の hook と、panic にならない wasm の trap を受ける JS から）。続けて止まったら、
+    /// 初めの文（元の原因）を残す
+    pub fn thread_failed(why: String) {
+        FAILED.lock_ok().get_or_insert(why);
+    }
+
     /// panic の文を画面に渡す（`{error: "panic: …"}`）。この後 Web Worker は止まり、画面は文を添えて「計算が止まった」と
-    /// 出す（渡さないと wasm の「unreachable」しか届かない）。rayon のスレッドの panic は渡さない（親が画面でない）
+    /// 出す（渡さないと wasm の「unreachable」しか届かない）。rayon のスレッドは画面と直に話せず（親が画面でない）、
+    /// 計算のスレッドはその返事を待ち続けるので、文を共有メモリに置いて見張りのスレッドに渡してもらう（[`progress`]）
     fn tell_panics() {
         COMPUTE.with(|c| c.set(true));
         let prev = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             prev(info);
+            let t = format!("panic: {}", crate::panics::text(info));
             if !COMPUTE.with(Cell::get) {
-                return;
+                return thread_failed(t);
             }
             let g = js_sys::global();
             let msg = js_sys::Object::new();
-            let t = format!("panic: {}", crate::panics::text(info));
             let _ = js_sys::Reflect::set(&msg, &"error".into(), &t.into());
             if let Some(f) = js_sys::Reflect::get(&g, &"postMessage".into())
                 .ok()
@@ -1297,8 +1307,12 @@ pub mod entry {
     }
 
     /// 見張りのスレッドから: 回している要求の文書の、最適化・公差・差し替え探索の進み具合（[`super::progress`] の形の
-    /// JSON に、どの要求かの "id" とどの文書かの "doc"）
+    /// JSON に、どの要求かの "id" とどの文書かの "doc"）。rayon のスレッドが止まった後は {"failed": 文} だけ
+    /// （止まったスレッドがほかの鍵を持ったままのことがあるので、先に見て、ほかは読まない）
     pub fn progress(home: &Engine) -> String {
+        if let Some(t) = &*FAILED.lock_ok() {
+            return serde_json::json!({ "failed": t }).to_string();
+        }
         let (id, doc) = {
             let c = cur();
             (c.0, c.2)
