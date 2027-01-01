@@ -423,8 +423,9 @@ impl App {
         }
     }
 
-    /// パネルなどがまだ直接足した作用を当てる（フレームの終わり）
+    /// パネルなどがまだ直接足した作用を当てる（フレームの終わり）。欄が頼んだ換算もここで送る
     pub(super) fn flush_fx(&mut self, ctx: &egui::Context) {
+        self.c.ask_fits();
         let fx = self.c.fx.take();
         self.apply(ctx, fx);
     }

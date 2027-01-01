@@ -391,3 +391,55 @@ fn flow_the_type_cells_of_the_states_convert_the_values() {
     assert_eq!(mid.fields.points[1][1], 0.25);
     assert_eq!(d.app().c.undo_list(true).len(), steps + 1);
 }
+
+/// 右の欄にレンズの群が出ていても（システムの設定を描いていなくても）、状態の表で替えた種類を換算する。組み直しを待つ間に
+/// 文書を変えたら、前の文書の換算は当てずに知らせる
+#[test]
+fn flow_the_type_cells_convert_while_a_group_is_selected() {
+    use lensbench_gui_model::state_table::{Item, McEdit, SysQ, Val};
+    let p17 = "examples/projects/P17_zoom_three_groups.json";
+    let mut d = Drive::new("types while a group is selected", open(p17));
+    let ask = |d: &mut Drive, st: &str| {
+        let it = Item::Sys(SysQ::FieldType);
+        let c = &mut d.h.state_mut().c;
+        let e = McEdit::Set(it, Some(st.into()), Val::Choice(3, &[]));
+        c.d.p.states.pending.push(e);
+        assert!(c.apply_mc_edits());
+    };
+    let kind = |d: &Drive, st: &str| {
+        let p = d.app().c.d.doc.truth_ref().with_state(st).unwrap();
+        serde_json::json!(p.fields.kind)
+    };
+    d.select_element("G1");
+    d.settle();
+    ask(&mut d, "tele");
+    d.settle();
+    assert_eq!(kind(&d, "tele"), "real_image_height");
+    assert!(!d.app().c.d.p.sys_tables.kinds.req.busy);
+
+    // 自動で組み直さない設定で、組んでいない変更があるとき: 先に組んでから換算する
+    d.h.state_mut().c.d.hold_build = true;
+    let rename = |d: &mut Drive, name: &str| {
+        let op = serde_json::json!({"op": "set_project", "fields": {"name": name}});
+        let c = &mut d.h.state_mut().c;
+        c.apply_doc_ops(&[serde_json::from_value(op).unwrap()])
+            .unwrap();
+    };
+    let stop_down = |d: &mut Drive, by: f64| {
+        let doc = &mut d.h.state_mut().c.d.doc;
+        doc.edit_truth(|p| p.aperture.value *= by);
+    };
+    stop_down(&mut d, 0.9);
+    d.settle();
+    ask(&mut d, "wide");
+    d.settle();
+    assert_eq!(kind(&d, "wide"), "real_image_height");
+
+    // 送る前に文書が変わった
+    ask(&mut d, "mid");
+    rename(&mut d, "renamed");
+    d.settle();
+    assert_eq!(kind(&d, "mid"), "angle");
+    assert_eq!(d.app().c.d.doc.name(), "renamed");
+    assert!(!d.app().c.d.p.sys_tables.kinds.req.busy);
+}

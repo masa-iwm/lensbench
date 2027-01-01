@@ -456,16 +456,23 @@ pub(crate) struct KindReq {
 }
 
 impl KindReq {
-    /// 種類を替えた写し draft を当てる代わりに、頼み q を出す
-    pub(crate) fn ask(&mut self, q: sf::TypeRequest, draft: SysWin) {
+    /// 版 rev の文書の、種類を替えた写し draft を当てる代わりに、頼み q を出す
+    pub(crate) fn ask(&mut self, q: sf::TypeRequest, draft: SysWin, rev: u64) {
         self.req.ask(q.params.clone());
+        self.req.asked = Some(rev);
         self.draft = Some((q, draft));
         self.note = None;
     }
 
-    /// 状態の表の編集 edits の種類の変更 q を頼む
-    pub(crate) fn ask_table(&mut self, q: state_table::TypeEdits, edits: Vec<state_table::McEdit>) {
+    /// 版 rev の文書への、状態の表の編集 edits の種類の変更 q を頼む
+    pub(crate) fn ask_table(
+        &mut self,
+        q: state_table::TypeEdits,
+        edits: Vec<state_table::McEdit>,
+        rev: u64,
+    ) {
         self.req.ask(q.params.clone());
+        self.req.asked = Some(rev);
         self.table = Some((q, edits));
         self.note = None;
     }
@@ -536,7 +543,7 @@ pub(crate) struct OpsReq {
     pub(crate) want: Option<serde_json::Value>,
     /// 返事を待っている
     pub(crate) busy: bool,
-    /// 頼んだときの文書の版（待つ間に変わっていたら、返事は当てない）
+    /// 頼んだときの文書の版（None は、まだ送っていない。待つ間に変わっていたら、返事は当てない）
     asked: Option<u64>,
     /// 最後の返事の注意か誤り
     pub(crate) notes: Option<Result<Vec<String>, String>>,
@@ -546,14 +553,15 @@ impl OpsReq {
     /// params を頼む
     fn ask(&mut self, p: serde_json::Value) {
         self.want = Some(p);
+        self.asked = None;
         self.busy = true;
         self.notes = None;
     }
 
-    /// 頼む物があれば取り出す。rev は頼む文書の版
+    /// 頼む物があれば取り出す。rev は今の文書の版（頼みが前の版の写しを持つ物は、写しを取った版のまま）
     pub(crate) fn send(&mut self, rev: u64) -> Option<serde_json::Value> {
         let p = self.want.take()?;
-        self.asked = Some(rev);
+        self.asked.get_or_insert(rev);
         Some(p)
     }
 

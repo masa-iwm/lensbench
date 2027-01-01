@@ -298,10 +298,11 @@ impl Core {
         let Some(q) = types else {
             return self.run_mc_edits(edits);
         };
+        let rev = self.d.doc.rev;
         let k = &mut self.d.p.sys_tables.kinds;
         // 待っている間の次の変更は取らない
         if !k.req.busy {
-            k.ask_table(q, edits);
+            k.ask_table(q, edits, rev);
         }
         self.info(tr(lensbench_gui_model::sys_fields::CONVERTING));
         true

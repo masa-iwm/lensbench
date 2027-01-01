@@ -124,7 +124,6 @@ impl Core {
         if std::mem::take(&mut self.d.p.sys_tables.show) {
             self.msgs.push(Msg::FocusKind(Kind::Definitions));
         }
-        self.ask_fits();
         // ボタンで合わせた値が今の光源・カメラに合っているか: 合わせた印がある間、文書が変わるたびに 1 回
         // （系の設定の窓を開いているときだけ。配置図・編集の画面の時間は変えない）。確かめは系を変える要求を
         // 待たずに回るので、文書の変更が場に届いてから頼む（先に回ると前の系の答えが残る）
@@ -142,8 +141,9 @@ impl Core {
     }
 
     /// 「光源から」「開口を光源から」「カメラに合わせる」を頼む。答えは場の系（組んだ文書）の光源・カメラから作るので、
-    /// 組んでいない変更があれば先に組み、組み終わってから頼む（足したばかりの光源が「無い」と断られない）
-    fn ask_fits(&mut self) {
+    /// 組んでいない変更があれば先に組み、組み終わってから頼む（足したばかりの光源が「無い」と断られない）。視野・開口の種類の
+    /// 換算も同じ。頼んだ欄を描いているかによらず、フレームの終わりに文書ごとに呼ぶ（[`super::App::flush_fx`]）
+    pub(super) fn ask_fits(&mut self) {
         let t = &self.d.p.sys_tables;
         if !(t.waves.wants() || t.kinds.req.want.is_some()) || self.load_pending() {
             return;
@@ -366,7 +366,7 @@ impl Core {
         if let Some(q) = self.type_request(&before, &sd) {
             let k = &mut self.d.p.sys_tables.kinds;
             if !k.req.busy {
-                k.ask(q, sd);
+                k.ask(q, sd, rev);
             }
             self.d.p.sys_doc = Some((rev, before));
             return;

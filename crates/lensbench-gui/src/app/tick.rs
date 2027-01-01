@@ -395,6 +395,8 @@ impl App {
             self.dispatch_queued(ctx);
             self.flush_fx(ctx);
             self.web_tabs(ctx);
+        } else {
+            self.flush_fx(ctx);
         }
         // 今でない文書（の窓）も
         self.background_docs(ctx);
