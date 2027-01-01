@@ -3,7 +3,7 @@
 版を上げるときに読むための、使い方が変わる変更の一覧（新しい順）。細かい経緯は各 PR。版ごとのまとめは
 [CHANGELOG](https://github.com/masa-iwm/lensbench/blob/main/CHANGELOG.md)、版の付け方は [版の付け方](versioning.md)。
 
-## 次の版（v0.32.0 の後）
+## v0.32.0 の後・v0.33.0 まで
 
 - **公差の設定で `tols` を書いて `preset` を省いたとき**: 書いた公差だけを使う（前は `commercial` の組とカタログのレンズの公差も足した）。
   前と同じにするには `"preset": "commercial"` を書く。GUI で保存したプロジェクトも、個別の公差があってレンズの公差の組が既定のままなら同じで、
