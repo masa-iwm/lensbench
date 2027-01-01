@@ -13,7 +13,7 @@
 //! Gauss-Legendre の求積で光線を選ぶ）。球欠は x、子午は y の周波数。
 
 use crate::analysis::{lens_quad, mtf_cutoff_axes, pupil_jacobian, LensGl, MtfAxes};
-use crate::analysis::{psf_interp, psf_opd, PupilInterp};
+use crate::analysis::{psf_opd, PsfInterp, PupilInterp};
 use lensbench_core::coating::C64;
 use lensbench_core::error::Result;
 use lensbench_core::grid::Grid2;
@@ -822,14 +822,14 @@ pub fn pupil_interp_ok(s: &System) -> bool {
     })
 }
 
-/// 波長ごとの瞳の OPD の補間（[`crate::analysis::psf_interp`]）。自動の格子で求め直す間は作り直さない。None は全部追う
+/// 波長ごとの瞳の OPD の補間（[`PsfInterp`]）。自動の格子で求め直す間は作り直さない
 #[derive(Default)]
 struct Interps {
-    m: std::sync::Mutex<Vec<(usize, Option<std::sync::Arc<PupilInterp>>)>>,
+    m: std::sync::Mutex<std::collections::HashMap<usize, PsfInterp>>,
 }
 
 impl Interps {
-    /// 波長 wi・瞳の格子 np の補間（補間しないなら None）
+    /// 波長 wi・瞳の格子 np の補間（補間しないなら None = 全部追う）
     fn get(
         &self,
         s: &System,
@@ -837,38 +837,19 @@ impl Interps {
         wi: usize,
         np: usize,
     ) -> Result<Option<std::sync::Arc<PupilInterp>>> {
-        if np <= PUPIL_INTERP_MIN {
+        if np <= PUPIL_INTERP_MIN || lensbench_core::par::exact_pupil() || !pupil_interp_ok(s) {
             return Ok(None);
         }
-        let ip = self.build(s, field, wi)?;
         // 補間の格子が瞳の格子の半分より細かいなら、補間しても追う本数が減らない
-        Ok(ip.filter(|ip| 2 * ip.cells() <= np))
-    }
-
-    /// 波長 wi の補間（作ったものは使い回す。補間しない系・設定なら None）
-    fn build(
-        &self,
-        s: &System,
-        field: FieldSel,
-        wi: usize,
-    ) -> Result<Option<std::sync::Arc<PupilInterp>>> {
-        if lensbench_core::par::exact_pupil() || !pupil_interp_ok(s) {
-            return Ok(None);
-        }
-        let hit = {
-            let m = self.m.lock().unwrap_or_else(|e| e.into_inner());
-            m.iter().find(|(w, _)| *w == wi).map(|(_, ip)| ip.clone())
+        let limit = np / 2;
+        // 波長は 1 つずつ求めるので、探す間しまい場所から出しておいてよい（ロックを持ったまま追跡しない）
+        let take = || {
+            let mut m = self.m.lock().unwrap_or_else(|e| e.into_inner());
+            m.remove(&wi).unwrap_or_default()
         };
-        let ip = match hit {
-            Some(ip) => ip,
-            None => {
-                let ip = psf_interp(s, field, wi, PUPIL_INTERP_MAX, PUPIL_INTERP_TOL)?
-                    .map(std::sync::Arc::new);
-                let mut m = self.m.lock().unwrap_or_else(|e| e.into_inner());
-                m.push((wi, ip.clone()));
-                ip
-            }
-        };
+        let mut f = take();
+        let ip = f.get(s, field, wi, limit, PUPIL_INTERP_MAX, PUPIL_INTERP_TOL)?;
+        (self.m.lock().unwrap_or_else(|e| e.into_inner())).insert(wi, f);
         Ok(ip)
     }
 }

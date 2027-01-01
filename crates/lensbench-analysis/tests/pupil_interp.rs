@@ -76,6 +76,33 @@ fn partly_dark_pupils_are_interpolated() {
     assert!(d < 1e-5, "{d:.2e}");
 }
 
+/// 補間の格子を細かくするのをやめる決まり（差の並びは実際の系の値）
+#[test]
+fn refinement_stops_when_it_cannot_reach_the_tolerance() {
+    use lensbench_analysis::analysis::interp_hopeless;
+    let tol = psf::PUPIL_INTERP_TOL;
+    let stop = |e: &[f64], lit: bool, np: usize| {
+        let t: Vec<(usize, f64)> = e.iter().enumerate().map(|(i, &e)| (64 << i, e)).collect();
+        interp_hopeless(&t, lit, np / 2, 1024, tol)
+    };
+    // 光の届く縁で差が縮まない系（E1・Z0 の視野と瞳径を広げたもの、44 倍ズームの望遠側）
+    assert!(!stop(&[4.9e-3], false, 512) && stop(&[4.9e-3, 9.1e-4], false, 512));
+    assert!(stop(&[4.9e-3, 9.1e-4], false, 2048));
+    assert!(stop(&[1.5], false, 512) && stop(&[1.5, 4.2], false, 2048));
+    assert!(!stop(&[2.0e-4], false, 512) && stop(&[2.0e-4, 2.1e-5], false, 512));
+    // 望遠側は、瞳の格子が 1024 なら 512 区間で収まる（8.5e-8）
+    assert!(!stop(&[2.0e-4, 2.1e-5], false, 1024));
+    // 収まる系はやめない（光ピックアップ: 512 区間で 1.1e-7、Z0: 128 区間で 8.1e-7）
+    for n in 1..4 {
+        assert!(!stop(&[9.2e-2, 6.1e-4, 8.0e-6][..n], true, 1024));
+    }
+    assert!(!stop(&[7.0e-5], true, 300));
+    // 瞳の格子の半分より細かい格子は作らない
+    assert!(stop(&[9.2e-2, 6.1e-4, 8.0e-6], true, 512));
+    // 段差があっても、光が全部に届き、上限の格子まで使えるなら続ける（段差の区間だけを直接追う）
+    assert!(!stop(&[4.2, 3.2, 2.4], true, 2048) && stop(&[4.2, 3.2, 2.4], false, 2048));
+}
+
 #[test]
 fn small_pupil_grids_trace_every_sample() {
     // 瞳の格子 256 以下は補間しない（全部追った値とビットまで同じ）
