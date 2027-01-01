@@ -265,7 +265,7 @@ fn every_aperture_kind_can_be_an_edit() {
 #[test]
 fn surface_type_edits() {
     use lensbench_core::surface::SurfType as T;
-    use lensbench_project::surface_edit::{fields_to_set, set_to_fields};
+    use lensbench_project::surface_edit::{fields_to_set, set_to_fields, Signs};
     let first = |set: &str| {
         let s = project("", &format!(r#"[{{"surface": 0, "set": {set}}}]"#)).unwrap();
         let j = s.surfaces.iter().position(|d| d.mat == "N-BK7").unwrap();
@@ -285,9 +285,9 @@ fn surface_type_edits() {
             [("type".to_string(), serde_json::json!(t))]
                 .into_iter()
                 .collect();
-        let set = fields_to_set(&f, false, 1.0, 1.0).unwrap();
+        let set = fields_to_set(&f, false, Signs::SAME).unwrap();
         assert_eq!(
-            set_to_fields(&set, false, 1.0, 1.0).unwrap(),
+            set_to_fields(&set, false, Signs::SAME).unwrap(),
             f,
             "{t}: {set:?}"
         );
@@ -298,7 +298,7 @@ fn surface_type_edits() {
             .into_iter()
             .collect();
     assert_eq!(
-        fields_to_set(&f, false, 1.0, 1.0).unwrap()["asph"],
+        fields_to_set(&f, false, Signs::SAME).unwrap()["asph"],
         serde_json::Value::Null
     );
 }
@@ -871,7 +871,7 @@ fn mirror_is_not_a_medium() {
 /// 書いても同じで、後の上書きは書いた項目だけを変える。土台の曲率・コーニックは残る
 #[test]
 fn zernike_edits() {
-    use lensbench_project::surface_edit::{fields_to_set, set_to_fields};
+    use lensbench_project::surface_edit::{fields_to_set, set_to_fields, Signs};
     use serde_json::{json, Map, Value};
     let face = |edits: &str| {
         let s = project("", edits)?;
@@ -907,10 +907,14 @@ fn zernike_edits() {
     let f = json!({"type": "SZERNSAG", "zern_coef": [0.0, 1e-3], "zern_norm": 8.0,
         "zern_extrapolate": true, "zern_dx": 0.5, "zern_dy": -0.5});
     let f: Map<String, Value> = f.as_object().unwrap().clone();
-    let set = fields_to_set(&f, false, -1.0, 1.0).unwrap();
+    const BACK: Signs = Signs {
+        c: -1.0,
+        ..Signs::SAME
+    };
+    let set = fields_to_set(&f, false, BACK).unwrap();
     assert_eq!(set["zernike"]["coef"], json!([0.0, -1e-3]));
     assert_eq!(set["zernike"]["dx"], 0.5);
-    let back = set_to_fields(&set, false, -1.0, 1.0).unwrap();
+    let back = set_to_fields(&set, false, BACK).unwrap();
     assert_eq!(json!(back), json!(f));
 }
 
@@ -919,7 +923,7 @@ fn zernike_edits() {
 #[test]
 fn biconic_xy_edits() {
     use lensbench_core::biconic::XSection;
-    use lensbench_project::surface_edit::{fields_to_set, set_to_fields};
+    use lensbench_project::surface_edit::{fields_to_set, set_to_fields, Signs};
     use serde_json::{json, Map, Value};
     let face = |edits: &str| {
         let s = project("", edits)?;
@@ -967,15 +971,19 @@ fn biconic_xy_edits() {
     let f = json!({"bic_cx": 0.02, "bic_free": true, "bic_kx": 0.5, "type": "BICONICXY",
         "xy_coef": [0.0, 1e-3, 2e-3], "xy_norm": 8.0});
     let f: Map<String, Value> = f.as_object().unwrap().clone();
-    let set = fields_to_set(&f, false, -1.0, 1.0).unwrap();
+    const BACK: Signs = Signs {
+        c: -1.0,
+        ..Signs::SAME
+    };
+    let set = fields_to_set(&f, false, BACK).unwrap();
     assert_eq!(set["biconic"], json!({"cx": -0.02, "conic_x": 0.5}));
     assert_eq!(set["xy"]["terms"], json!([[0, 1, -1e-3], [2, 0, -2e-3]]));
-    let mut again = set_to_fields(&set, false, -1.0, 1.0).unwrap();
+    let mut again = set_to_fields(&set, false, BACK).unwrap();
     again.insert("bic_free".into(), json!(true));
     assert_eq!(again, f);
     // y と同じ面の値は null（読む値は y の向きの値）
     let f = json!({"bic_cx": 0.02, "bic_free": false, "bic_kx": 0.5});
-    let set = fields_to_set(f.as_object().unwrap(), false, 1.0, 1.0).unwrap();
+    let set = fields_to_set(f.as_object().unwrap(), false, Signs::SAME).unwrap();
     assert_eq!(json!(set), json!({"biconic": null}));
 }
 
@@ -1070,7 +1078,7 @@ fn biconic_xy_parameters_are_written_back() {
 /// 反射型かは媒質で決まるので書けない。鏡の後でも位相の符号は変わらない
 #[test]
 fn diffractive_surface_edits() {
-    use lensbench_project::surface_edit::{fields_to_set, set_to_fields};
+    use lensbench_project::surface_edit::{fields_to_set, set_to_fields, Signs};
     use serde_json::{json, Map, Value};
     let face = |edits: &str| {
         let s = project("", edits)?;
@@ -1142,11 +1150,31 @@ fn diffractive_surface_edits() {
     ] {
         let f: Map<String, Value> = f.as_object().unwrap().clone();
         for sign in [1.0, -1.0] {
-            let set = fields_to_set(&f, false, sign, 1.0).unwrap();
+            let set = fields_to_set(
+                &f,
+                false,
+                Signs {
+                    c: sign,
+                    ..Signs::SAME
+                },
+            )
+            .unwrap();
             // 値があれば種類は書かず、当てるときに合わせる
             let mut f = f.clone();
             f.remove("type");
-            assert_eq!(set_to_fields(&set, false, sign, 1.0).unwrap(), f, "{set:?}");
+            assert_eq!(
+                set_to_fields(
+                    &set,
+                    false,
+                    Signs {
+                        c: sign,
+                        ..Signs::SAME
+                    }
+                )
+                .unwrap(),
+                f,
+                "{set:?}"
+            );
         }
     }
 }
@@ -1417,6 +1445,156 @@ fn thickness_edits_in_front_of_a_tilted_group_count_its_first_air() {
                 }
             }
         }
+    }
+}
+
+/// 鏡の後の Irregular の面は、面の行に書いても、`surface_edits` に書いても（係数だけ・種類も・種類だけ）、1 つの値だけの
+/// ピックアップで写しても同じ系になる。偏心と項の角度の符号は光の向きで変わらない
+#[test]
+fn an_irregular_edit_after_a_mirror_matches_the_row() {
+    use lensbench_core::surface::SurfType;
+    use serde_json::Value;
+    let coef = [0.1, 0.2, 0.3, 0.4, 1e-3, 2e-3, 3e-3, 20.0];
+    let row = |p: &[f64; 8]| {
+        json!({ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10, "shape": "irregular", "irregular": {
+            "decenter": [p[0], p[1]], "tilt": [p[2], p[3]], "zs": p[4], "za": p[5], "zc": p[6], "angle": p[7] } })
+    };
+    let sys = |mirrors: usize, back: bool, front: Value, edits: Value, state: Option<Value>| {
+        let mut blocks = vec![
+            json!({ "type": "stop", "semi": 2.5 }),
+            json!({ "type": "air", "t": 20 }),
+        ];
+        for _ in 0..mirrors {
+            blocks.push(json!({ "type": "mirror", "fold": [45, 0], "surface": { "semi": 10 } }));
+            blocks.push(json!({ "type": "air", "t": 20 }));
+        }
+        blocks.push(json!({ "type": "lens", "id": "L1", "surface_edits": edits,
+            "source": { "surfaces": [front, { "radius": -50, "semi": 10 }] } }));
+        blocks.push(json!({ "type": "air", "t": 30 }));
+        if back {
+            blocks.push(json!({ "type": "mirror", "back": true, "surface": { "semi": 10 } }));
+        }
+        let mut v = json!({ "glass_catalogs": ["SCHOTT"], "wavelengths": [{ "um": 0.5875618 }],
+            "aperture": { "type": "epd", "value": 5 }, "blocks": blocks });
+        let name = state.map(|s| {
+            v["states"] = s;
+            "s"
+        });
+        let o = ExpandOpts {
+            state: name,
+            ..ExpandOpts::default()
+        };
+        expand(&Project::from_json(&v.to_string()).unwrap(), &env(), &o)
+            .unwrap()
+            .system
+    };
+    let plain = json!({ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10 });
+    let asphere = json!({ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10, "asph": coef });
+    let edit = |set: Value| json!([{ "surface": 0, "set": set }]);
+    for (mirrors, back) in [(0, false), (0, true), (1, false), (2, false)] {
+        let want = sys(mirrors, back, row(&coef), json!([]), None);
+        let mut other = coef;
+        other[1] = 0.7;
+        let pick = json!([{ "name": "s", "picks": [{ "from": "a", "to":
+            { "block": "L1", "surface": 0, "field": "asph", "index": 1 } }] },
+            { "name": "a", "set": { "L1": { "surface_edits": edit(json!({ "asph": coef })) } } }]);
+        let got = [
+            (
+                "asph",
+                sys(
+                    mirrors,
+                    back,
+                    row(&[1e-3; 8]),
+                    edit(json!({ "asph": coef })),
+                    None,
+                ),
+            ),
+            (
+                "shape and asph",
+                sys(
+                    mirrors,
+                    back,
+                    plain.clone(),
+                    edit(json!({ "shape": "irregular", "asph": coef })),
+                    None,
+                ),
+            ),
+            (
+                "shape",
+                sys(
+                    mirrors,
+                    back,
+                    asphere.clone(),
+                    edit(json!({ "shape": "irregular" })),
+                    None,
+                ),
+            ),
+            (
+                "pickup",
+                sys(mirrors, back, row(&other), json!([]), Some(pick)),
+            ),
+        ];
+        let of = |s: &lensbench_core::System| -> Vec<(f64, Vec<f64>)> {
+            (s.surfaces.iter())
+                .filter(|d| d.typ() == SurfType::Irregular)
+                .map(|d| (d.c, d.asph().to_vec()))
+                .collect()
+        };
+        assert_eq!(of(&want).len(), 1 + usize::from(back));
+        for (what, s) in got {
+            assert_eq!(of(&s), of(&want), "{mirrors} mirrors, back {back}: {what}");
+        }
+    }
+}
+
+/// ミラーの後で面の種類だけを替える編集（Irregular と、ほかの非球面の間）を書き戻しても、編集した系と同じ係数になる
+#[test]
+fn a_type_change_after_a_mirror_is_written_back_with_its_coefficients() {
+    use lensbench_project::edit_ops::EditOp;
+    use lensbench_project::writeback::{write_back, Edited};
+    let a = json!([0.1, 0.2, 0.3, 0.4, 1e-3, 2e-3, 3e-3, 20.0]);
+    let asphere = json!({ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10, "asph": a });
+    let irregular = json!({ "radius": 50, "t": 4, "medium": "N-BK7", "semi": 10, "shape": "irregular",
+        "irregular": { "decenter": [0.1, 0.2], "tilt": [0.3, 0.4], "zs": 1e-3, "za": 2e-3, "zc": 3e-3, "angle": 20 } });
+    let to = |t: &str| json!({ "op": "set_surface", "surface": "J", "fields": { "type": t } });
+    let set = json!({ "op": "set_param", "param": "J.a4", "value": 0.9 });
+    for (row, ops) in [
+        (&asphere, json!([to("IRREGULA")])),
+        (&asphere, json!([set, to("IRREGULA"), set])),
+        (&irregular, json!([to("EVENASPH")])),
+        (&irregular, json!([to("EVENASPH"), to("IRREGULA")])),
+        (&irregular, json!([to("STANDARD")])),
+        (
+            &irregular,
+            json!([{ "op": "set_surface", "surface": "J",
+                "fields": { "type": "EVENASPH", "asph": [0.0, 0.2] } }]),
+        ),
+    ] {
+        let v = json!({ "glass_catalogs": ["SCHOTT"], "wavelengths": [{ "um": 0.5875618 }],
+            "aperture": { "type": "epd", "value": 5 }, "blocks": [{ "type": "stop", "semi": 2.5 },
+            { "type": "air", "t": 20 }, { "type": "mirror", "fold": [45, 0], "surface": { "semi": 10 } },
+            { "type": "air", "t": 20 }, { "type": "lens", "id": "L1", "source": { "surfaces": [row,
+            { "radius": -50, "semi": 10 }] } }, { "type": "air", "t": 30 }] });
+        let mut p = Project::from_json(&v.to_string()).unwrap();
+        let x = expand(&p, &env(), &ExpandOpts::default()).unwrap();
+        let find = |d: &lensbench_core::surface::Surface| d.mat == "N-BK7";
+        let j = x.system.surfaces.iter().position(find).unwrap();
+        let t = (ops.to_string().replace("\"J\"", &j.to_string())).replace("J.", &format!("{j}."));
+        let list: Vec<EditOp> = serde_json::from_str(&t).unwrap();
+        let mut live = x.system.clone();
+        lensbench_project::edit_ops::apply(&mut live, &list).unwrap();
+        let faces: Vec<_> = x.map.iter().map(|o| o.face.clone()).collect();
+        let edited = Edited {
+            system: &live,
+            faces: &faces,
+            before: &x.system,
+            turned: &Default::default(),
+        };
+        let notes = write_back(&mut p, edited, &list, &|_| Ok(()));
+        assert!(notes.is_empty(), "{t}: {notes:?}");
+        let back = expand(&p, &env(), &ExpandOpts::default()).unwrap().system;
+        let (a, b) = (&live.surfaces[j], &back.surfaces[j]);
+        assert_eq!((a.typ(), a.asph()), (b.typ(), b.asph()), "{t}");
     }
 }
 

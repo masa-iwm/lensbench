@@ -1,8 +1,8 @@
 //! 面の上書き（`surface_edits` の `set`）: 面の鍵（[`crate::SurfSpec`] の名前）と、系の面の値の名前
 //! （[`lensbench_core::edit::SURF_FIELDS`] と面のデータの `before`・`after`）の行き来。
 //!
-//! `set` の値はブロックを光が進む向きの符号で書く。鏡の後の面では、曲率（`radius`・`c`・`toroid`・`biconic`）と非球面・Zernike・XY 多項式の係数は
-//! `sc`、厚さは `st` を掛けた値が系の面の値になる（展開が鏡の後の面を裏返すのと同じ）。`null` は既定へ戻す。
+//! `set` の値はブロックを光が進む向きの符号で書く。鏡の後の面では、[`Signs`] を掛けた値が系の面の値になる（展開が鏡の後の面を
+//! 裏返すのと同じ）。`null` は既定へ戻す。
 
 use lensbench_core::biconic::{XSection, XyPoly};
 use lensbench_core::diffract::{Binary1, Grating};
@@ -15,6 +15,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
 use crate::sysfile_v2::{self as sf};
+use crate::turn_edits::Coefs;
 
 /// 面の書式の `shape` の名前と系の面の種類の名前（形だけで決まる種類）
 const SHAPES: &[(&str, &str)] = &[
@@ -600,13 +601,37 @@ fn tilt_data(k: &str, v: &Value) -> Result<Value, String> {
     Ok(x)
 }
 
-/// 系 s の面 j に当てる上書きの符号（曲率・非球面 `sc`、厚さ `st`）: j の前の鏡の数が奇数なら −1。鏡の面の厚さは
-/// 反射の後の向き
-pub fn signs_at(s: &lensbench_core::System, j: usize) -> (f64, f64) {
+/// 面の上書きの値に掛けると系の面の値になる符号（逆も同じ）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Signs {
+    /// 曲率と、非球面・Zernike・XY 多項式の係数
+    pub c: f64,
+    /// 厚さ
+    pub t: f64,
+    /// 面の `asph` の並びの読み方（Irregular の偏心と項の角度は光の向きによらない）。上書きが種類も書けばそちら
+    pub coefs: Coefs,
+}
+
+impl Signs {
+    /// 符号の変わらない所（鏡の前）
+    pub const SAME: Signs = Signs {
+        c: 1.0,
+        t: 1.0,
+        coefs: Coefs::Power,
+    };
+}
+
+/// 系 s の面 j に当てる上書きの符号: j の前の鏡の数が奇数なら −1。鏡の面の厚さは反射の後の向き
+pub fn signs_at(s: &lensbench_core::System, j: usize) -> Signs {
     let n = s.surfaces[..j].iter().filter(|x| x.is_mirror()).count();
     let sc = if n % 2 == 0 { 1.0 } else { -1.0 };
     let st = if s.surfaces[j].is_mirror() { -sc } else { sc };
-    (sc, st)
+    let coefs = Coefs::of_type(lensbench_core::edit::surf_type_name(s.surfaces[j].typ()));
+    Signs {
+        c: sc,
+        t: st,
+        coefs,
+    }
 }
 
 /// 面のデータの開口（core の `Aperture` の形、`surface_data` の `ap`）を、面の上書きの `aperture`（プロジェクトの形）に。
@@ -626,9 +651,13 @@ pub fn ap_to_aperture(v: &Value) -> Result<Value, String> {
 pub fn set_to_fields(
     set: &Map<String, Value>,
     cb: bool,
-    sc: f64,
-    st: f64,
+    signs: Signs,
 ) -> Result<Map<String, Value>, String> {
+    let Signs { c: sc, t: st, .. } = signs;
+    let coefs = match set.get("shape") {
+        Some(v) => Coefs::of_shape(v.as_str().unwrap_or_default()),
+        None => signs.coefs,
+    };
     let keys = if cb { CB_SET_KEYS } else { SET_KEYS };
     if set.contains_key("radius") && set.contains_key("c") {
         return Err("radius and c (write one)".into());
@@ -671,10 +700,8 @@ pub fn set_to_fields(
                 out.insert("type".into(), json!("EVENASPH"));
             }
             ("asph", Value::Array(a)) => {
-                let a = a
-                    .iter()
-                    .map(|x| num(k, x).map(|x| x * sc))
-                    .collect::<Result<Vec<f64>, _>>()?;
+                let mut a = (a.iter().map(|x| num(k, x))).collect::<Result<Vec<f64>, _>>()?;
+                coefs.asph_signed(&mut a, sc);
                 out.insert("asph".into(), json!(a));
             }
             ("toroid", Value::Object(o)) => {
@@ -873,9 +900,11 @@ pub fn finish_of(
 pub fn fields_to_set(
     fields: &Map<String, Value>,
     cb: bool,
-    sc: f64,
-    st: f64,
+    signs: Signs,
 ) -> Result<Map<String, Value>, String> {
+    let Signs { c: sc, t: st, .. } = signs;
+    let typ = fields.get("type").and_then(Value::as_str);
+    let coefs = typ.map_or(signs.coefs, Coefs::of_type);
     let mut out = Map::new();
     let flip = |v: &Value, s: f64| -> Result<Value, String> { Ok(json!(num("value", v)? * s)) };
     for (k, v) in fields {
@@ -898,10 +927,8 @@ pub fn fields_to_set(
             }
             "asph" => {
                 let a = v.as_array().ok_or("asph: a list")?;
-                let a = a
-                    .iter()
-                    .map(|x| num("asph", x).map(|x| x * sc))
-                    .collect::<Result<Vec<f64>, _>>()?;
+                let mut a = (a.iter().map(|x| num("asph", x))).collect::<Result<Vec<f64>, _>>()?;
+                coefs.asph_signed(&mut a, sc);
                 // 係数を消すのは null（空の asph は偶数次非球面にする意味）
                 out.insert(
                     "asph".into(),
@@ -1078,6 +1105,13 @@ pub fn fields_to_set(
             }
         }
     }
+    // 偶数次非球面の名前は shape に無い。係数だけでは元の種類（Irregular など）のままなので、標準面 + 係数で書く
+    let even = typ.and_then(|t| lensbench_core::edit::surf_type_parse(t).ok())
+        == Some(lensbench_core::surface::SurfType::EvenAsph);
+    let some = |v: &Value| v.as_array().is_some_and(|a| !a.is_empty());
+    if !cb && even && out.get("asph").is_some_and(some) {
+        out.insert("shape".into(), json!("standard"));
+    }
     Ok(out)
 }
 
@@ -1143,7 +1177,7 @@ impl TryFrom<SurfaceEditRepr> for SurfaceEdit {
             _ => return Err("a surface edit has surface or coordinate_break (one of them)".into()),
         };
         // 鍵と値の形はここで確かめる（綴りの誤りを読むときに出す）
-        set_to_fields(&r.set, coordbrk, 1.0, 1.0).map_err(|why| {
+        set_to_fields(&r.set, coordbrk, Signs::SAME).map_err(|why| {
             if coordbrk {
                 format!("surface_edits: coordinate break {surface}: {why}")
             } else {

@@ -5,6 +5,7 @@
 
 use crate::elem::ElemKind;
 use crate::i18n::tr;
+use lensbench_project::turn_edits::Coefs;
 use lensbench_project::{Block, Project};
 use serde_json::{Map, Value};
 
@@ -21,6 +22,8 @@ pub struct FaceAt {
     pub mirror: bool,
     /// 後ろの厚さがガラスの厚み（ガラスに入る面と出る面の間。[`FaceMap::write_of`] で負を断る）
     pub glass: bool,
+    /// `asph` の並びの読み方（面の種類から）
+    pub coefs: Coefs,
 }
 
 /// 負のガラスの厚みを断る文
@@ -51,8 +54,14 @@ fn placed_ids<'p>(blocks: &'p [Block], out: &mut std::collections::HashSet<&'p s
 
 /// 系の面 j の値 key と、要素（ブロックを光が進む向き）の値の符号の比（±1）: j の前の鏡の数が奇数なら曲率・非球面の
 /// 係数の符号、鏡の面の後と合わせて奇数なら厚さの符号が逆（[`lensbench_project::surface_edit::signs_at`] と同じ）。
-/// mirror は系の面が鏡か
-pub fn block_sign(j: usize, key: &str, mirror: impl Fn(usize) -> bool) -> f64 {
+/// idx は並びの値の 1 つ（`asph` は、面の並びの読み方 coefs で項ごとに決まる。並びの全部は [`block_signed`]）。mirror は系の
+/// 面が鏡か
+pub fn block_sign(
+    j: usize,
+    (key, idx): (&str, Option<usize>),
+    coefs: Coefs,
+    mirror: impl Fn(usize) -> bool,
+) -> f64 {
     let odd = match key {
         "r" | "c" | "cx" | "bic_cx" | "asph" | "zern_coef" | "xy_coef" => {
             (0..j).filter(|&i| mirror(i)).count() % 2 == 1
@@ -60,10 +69,27 @@ pub fn block_sign(j: usize, key: &str, mirror: impl Fn(usize) -> bool) -> f64 {
         "t" => (0..=j).filter(|&i| mirror(i)).count() % 2 == 1,
         _ => false,
     };
-    if odd {
-        -1.0
-    } else {
-        1.0
+    let s = if odd { -1.0 } else { 1.0 };
+    match key {
+        "asph" => coefs.asph_sign(idx, s),
+        _ => s,
+    }
+}
+
+/// 系の面 j の値 key（並びは全部）に、[`block_sign`] の符号を掛ける
+pub fn block_signed(
+    j: usize,
+    key: &str,
+    v: Value,
+    coefs: Coefs,
+    mirror: impl Fn(usize) -> bool,
+) -> Value {
+    let s = block_sign(j, (key, None), coefs, mirror);
+    match v {
+        Value::Array(a) if key == "asph" => (a.into_iter().enumerate())
+            .map(|(i, x)| with_sign(x, coefs.asph_sign(Some(i), s)))
+            .collect(),
+        v => with_sign(v, s),
     }
 }
 
@@ -99,10 +125,11 @@ impl FaceMap {
         let mirror = |i: usize| self.rows.get(i).is_some_and(|r| r.mirror);
         if key == crate::face_items::FIGURE {
             // 係数と格子の値だけが光の向きで符号の変わる値。読めない値はそのまま（当てるときに断る）
-            let s = block_sign(j, "zern_coef", mirror);
+            let s = block_sign(j, ("zern_coef", None), Coefs::Power, mirror);
             return lensbench_project::surface_edit::figure_signed(&v, s).unwrap_or(v);
         }
-        with_sign(v, block_sign(j, key, mirror))
+        let coefs = self.rows.get(j).map_or(Coefs::Power, |r| r.coefs);
+        block_signed(j, key, v, coefs, mirror)
     }
 }
 
@@ -500,7 +527,18 @@ impl FaceMap {
         solved: &dyn Fn(usize, &str) -> Option<String>,
         kind: &dyn Fn(usize) -> Option<ElemKind>,
     ) -> Result<(Vec<FaceWrite>, FaceEdit), String> {
-        let m = self;
+        // 種類も一緒に替えるなら、`asph` の並びは新しい種類のもの
+        let typ = fields.get("type").and_then(Value::as_str);
+        let typed = typ.filter(|_| fields.contains_key("asph")).map(|t| {
+            let mut m = self.clone();
+            for i in [Some(j), self.pass_row(j).map(|p| p.own)] {
+                if let Some(r) = i.and_then(|i| m.rows.get_mut(i)) {
+                    r.coefs = Coefs::of_type(t);
+                }
+            }
+            m
+        });
+        let m = typed.as_ref().unwrap_or(self);
         let mut out = FaceEdit::default();
         // 面のデータの Zernike の項は、項目ごとの値に（係数だけが光の向きで符号の変わる値）
         if let (false, Some(z)) = (m.is_end(j), fields.remove("zern")) {

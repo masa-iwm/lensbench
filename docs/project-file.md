@@ -196,7 +196,7 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   モデルガラスの面は `nd`・`vd`・`dpgf` でその数だけを変えられる（`{"nd": 1.62}`。書かない数は面の媒質のまま。`medium` も書けば、その媒質の数を
   変える）。ガラスの名前・屈折率だけの媒質・空気の面に書くとエラー（GUI で基本の材料を実在のガラスに替えると、数だけを変えていた
   状態には、それまでの材料が `medium` として残る）。
-  面の種類は `shape`（形の種類の名前）、偶数次非球面にするのは空の `asph`（`[]`。係数を消すのは `null`）、paraxial・jones にするのは値の無い `action`（`{"paraxial": {}}`）で変える。
+  面の種類は `shape`（形の種類の名前）、偶数次非球面にするのは空の `asph`（`[]`。係数を消すのは `null`。係数も変えるなら `{"shape": "standard", "asph": [1e-5]}`）、paraxial・jones にするのは値の無い `action`（`{"paraxial": {}}`）で変える。
   回折の面は `{"action": {"grating": {"lines_per_mm": 600}}}`・`{"action": {"binary1": {"phase": {"terms": […]}}}}`・`{"action": {"binary2": {"phase": {"order": -1}}}}` のように、
   書いた項目だけを変える（grating・binary1 は、ほかの種類の面もその種類にする。binary1 にする上書きに `terms` を書くなら `norm` も要る。反射型にするのは媒質 `MIRROR`）。
   Zernike の面にするのは `shape` と `zernike`（`{"shape": "zernike_fringe", "zernike": {"coef": [0, 0, 0, 0, 1e-4], "norm": 12, "extrapolate": true}}`）。
@@ -207,7 +207,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `t` は次の面までの間隔。ブロックの最後の面の `t` はブロックの終わりまで（群なら、群の中の後ろの空気も入る）で、後ろの空気のブロックは別に
   足される。
   番号と値の符号は、ブロックを光が進む向き（`reversed` なら反転した後の向き）のもので、展開がミラーの後の面では符号を変えて当てる
-  （ブロックをミラーの後に動かしても書き直さなくてよい）。`null` はデフォルトに戻す（`radius`・`c` は平面、`medium` は空気、`semi` は自動）。
+  （ブロックをミラーの後に動かしても書き直さなくてよい。Irregular の `asph`（偏心 x・y、チルト x・y、Zs、Za、Zc、角度）のうち、偏心と
+  角度の符号は変わらない）。`null` はデフォルトに戻す（`radius`・`c` は平面、`medium` は空気、`semi` は自動）。
   `{"coordinate_break": i, "set": {…}}` はブロックの面の座標ブレークだけを数えた番号 i（ブロックの偏心・チルトの入口・戻りの座標ブレークは数えない）の
   座標ブレークを変え、`set` は `coordinate_break`（`decenter`・`tilt`・`order`）・`t`・`semi`・`aperture`・`ignore`・`comment`（往復するブロックでは使えない）。
   状態の `set` に `surface_edits` を書くと、その状態では基本の `surface_edits` の並びを丸ごと置き換える（`set` のほかの項目と同じ）。基本の上書きを

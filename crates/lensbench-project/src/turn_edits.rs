@@ -71,6 +71,14 @@ pub(crate) fn field_turn(key: &str) -> Option<Turn> {
     })
 }
 
+/// [`field_turn`] で、`asph` の項の名前（`a4` など）は面の係数の並びの読み方 kind で決める
+pub(crate) fn kind_turn(key: &str, kind: Option<Coefs>) -> Option<Turn> {
+    match (Kind::parse(key), kind) {
+        (Ok(Kind::Asph(i)), Some(c)) if !c.asph_odd(i.into()) => Some(Turn::Same),
+        _ => field_turn(key),
+    }
+}
+
 /// 番号 i の面（n 枚の並び）の、扱い turn の欄の新しい番号。最後の面の後の間隔には行き先が無い
 pub(crate) fn face_to(i: usize, n: usize, turn: Turn) -> Option<usize> {
     match turn {
@@ -88,9 +96,20 @@ fn face_in_place(i: usize, n: usize, turn: Turn) -> Option<usize> {
 }
 
 /// 面の種類で決まる、係数の並び（`asph`・Zernike の項）の読み方。裏返したとき、項ごとに符号が変わるかが違う
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum Coefs {
     /// `asph` は冪の係数（標準面・非球面など。Zernike の項は無い）
+    #[default]
     Power,
     /// Zernike の項は Fringe の並び
     Fringe,
@@ -127,7 +146,7 @@ impl Coefs {
     }
 
     /// 面の書式の種類（`shape`）の名前から
-    fn of_shape(name: &str) -> Coefs {
+    pub(crate) fn of_shape(name: &str) -> Coefs {
         match name {
             "zernike_fringe" => Coefs::Fringe,
             "zernike_standard" => Coefs::Standard,
@@ -148,12 +167,33 @@ impl Coefs {
 
     /// `asph` の i 番目の値が、裏返すと符号の変わるものか（z を裏返して x を映したときの
     /// [`lensbench_core::surface::Surface::flip_z`]・`mirror_x` と同じ）
-    fn asph_odd(self, i: usize) -> bool {
+    pub(crate) fn asph_odd(self, i: usize) -> bool {
         match self {
             Coefs::Tilted => i == 1,
             // 偏心 y と傾き y だけがそのまま
             Coefs::Irregular => i != 1 && i != 3,
             _ => true,
+        }
+    }
+
+    /// 光が逆向きに進む所（前のミラーの数が奇数）で、`asph` の i 番目の値の符号が変わるか（z だけを裏返す
+    /// [`lensbench_core::surface::Surface::flip_z`] と同じ）
+    fn asph_back(self, i: usize) -> bool {
+        self != Coefs::Irregular || lensbench_core::form::irregular_z_odd(i)
+    }
+
+    /// `asph` の値（idx が無ければ並びの全部が同じとみる）の、系の値と、ブロックを光が進む向きの値の符号の比。s は曲率の比
+    pub fn asph_sign(self, idx: Option<usize>, s: f64) -> f64 {
+        match idx {
+            Some(i) if !self.asph_back(i) => 1.0,
+            _ => s,
+        }
+    }
+
+    /// `asph` の並び a を、系の値とブロックを光が進む向きの値の間で直す（[`Coefs::asph_sign`]。どちらの向きも同じ）
+    pub fn asph_signed(self, a: &mut [f64], s: f64) {
+        for (i, x) in a.iter_mut().enumerate() {
+            *x *= self.asph_sign(Some(i), s);
         }
     }
 }
@@ -421,11 +461,15 @@ pub fn turned_face(field: &str, i: usize, n: usize) -> Option<usize> {
     face_in_place(i, n, if gap { Turn::Gap } else { Turn::Same })
 }
 
-/// 面 i の上書き list に書いた種類（`shape`）の、係数の並びの読み方
-fn kind_in(list: &[SurfaceEdit], i: usize) -> Option<Coefs> {
+/// 面 i の上書き list に書いた種類（`shape`。null は標準面）の、係数の並びの読み方
+pub(crate) fn kind_in(list: &[SurfaceEdit], i: usize) -> Option<Coefs> {
     (list.iter().rev())
         .filter(|e| e.surface == i && !e.coordbrk)
-        .find_map(|e| Some(Coefs::of_shape(e.set.get("shape")?.as_str()?)))
+        .find_map(|e| {
+            Some(Coefs::of_shape(
+                e.set.get("shape")?.as_str().unwrap_or_default(),
+            ))
+        })
 }
 
 /// n 枚の面のブロックの上書き list を、裏返した向きの番号と値に直す（2 回直すと元に戻る）。place なら最後の面の後の間隔は

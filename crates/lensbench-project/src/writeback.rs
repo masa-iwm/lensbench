@@ -7,6 +7,8 @@ use lensbench_core::{biconic::XSection, System};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
+use crate::turn_edits::{kind_of, Coefs, Terms};
+
 /// 編集した系とその面の名前（[`crate::SurfOrigin::face`]、系の面と同じ並び）
 #[derive(Clone, Copy)]
 pub struct Edited<'a> {
@@ -379,8 +381,8 @@ fn to_mod(p: &Project, x: Edited, op: &EditOp) -> Result<Vec<(NodePath, Mod)>, S
                 })
             })
             .ok_or("the surface is not on the first forward pass of its block")?;
-        let (sc, st) = crate::surface_edit::signs_at(x.system, j);
-        let set = crate::surface_edit::fields_to_set(&fields, false, sc, st)?;
+        let signs = crate::surface_edit::signs_at(x.system, j);
+        let set = crate::surface_edit::fields_to_set(&fields, false, signs)?;
         Ok((
             f.node.clone(),
             Mod::Edit(SurfaceEdit {
@@ -748,15 +750,48 @@ fn param_op(run: &mut Option<System>, x: Edited, op: &EditOp) -> Result<Option<E
 /// y の向き）。一緒に変えた y の値も入る
 fn own_section(mut op: EditOp, x: Edited, run: Option<&System>) -> EditOp {
     if let EditOp::SetSurface { surface, fields } = &mut op {
-        let d = match surface {
-            Ref::Index(j) => Some(*j),
-            Ref::Name(n) => x.system.find_surface(n).ok(),
-        }
-        .and_then(|j| run?.surfaces.get(j));
+        let d = index_in(x, surface).and_then(|j| run?.surfaces.get(j));
         if let (Some(Value::Bool(true)), Some(d)) = (fields.get("bic_free"), d) {
             let now = d.x_section().unwrap_or(XSection { c: d.c, k: d.k });
             fields.entry("bic_cx").or_insert(now.c.into());
             fields.entry("bic_kx").or_insert(now.k.into());
+        }
+    }
+    op
+}
+
+/// 面 r の系の番号
+fn index_in(x: Edited, r: &Ref) -> Option<usize> {
+    match r {
+        Ref::Index(j) => Some(*j),
+        Ref::Name(n) => x.system.find_surface(n).ok(),
+    }
+}
+
+/// 面の種類を替える操作 op の、替える前（ここまでの操作を当てた系 run）の `asph` の読み方
+fn typed_kind(x: Edited, run: Option<&System>, op: &EditOp) -> Option<Coefs> {
+    let EditOp::SetSurface { surface, fields } = op else {
+        return None;
+    };
+    fields.get("type")?;
+    let d = run
+        .unwrap_or(x.before)
+        .surfaces
+        .get(index_in(x, surface)?)?;
+    kind_of(d, Terms::Shape)
+}
+
+/// 種類だけを替える操作 op に、op までの操作を当てた系 run の `asph` を足す: 系の編集は数を残すが、文書の上書きは種類の
+/// 読み方（was から変わるもの）に合わせて鏡の後の符号を決め直す
+fn own_asph(mut op: EditOp, x: Edited, run: Option<&System>, was: Option<Coefs>) -> EditOp {
+    if let (EditOp::SetSurface { surface, fields }, Some(was)) = (&mut op, was) {
+        let d = index_in(x, surface).and_then(|j| run?.surfaces.get(j));
+        if let Some(d) = d.filter(|d| !d.asph().is_empty()) {
+            let now = kind_of(d, Terms::Shape);
+            let mirrors = x.before.surfaces.iter().any(|d| d.is_mirror());
+            if mirrors && now != Some(was) && [now, Some(was)].contains(&Some(Coefs::Irregular)) {
+                fields.entry("asph").or_insert_with(|| d.asph().into());
+            }
         }
     }
     op
@@ -790,8 +825,9 @@ pub fn write_back(
             ));
             break;
         }
+        let was = typed_kind(x, run.as_ref(), op);
         let op2 = match param_op(&mut run, x, op) {
-            Ok(Some(o)) => own_section(o, x, run.as_ref()),
+            Ok(Some(o)) => own_asph(own_section(o, x, run.as_ref()), x, run.as_ref(), was),
             Ok(None) => continue,
             Err(e) => {
                 notes.push(format!(

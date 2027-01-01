@@ -1432,6 +1432,13 @@
       "additionalProperties": false,
       "description": "系を組んで分かる、ブロックの大きさ",
       "properties": {
+        "coefs": {
+          "description": "面ごとの、係数の並び（`asph`・Zernike の項）の読み方（光が当たる順）。どの面も冪の係数なら省く",
+          "items": {
+            "$ref": "#/$defs/Coefs"
+          },
+          "type": "array"
+        },
         "faces": {
           "description": "面の数（座標ブレークを除く）",
           "format": "uint",
@@ -1443,6 +1450,16 @@
           "description": "最初の面から最後の面までの長さ [mm]",
           "format": "double",
           "type": "number"
+        },
+        "source_coefs": {
+          "description": "基本の面の上書きを除いた面の、係数の並びの読み方（`coefs` と同じなら省く）",
+          "items": {
+            "$ref": "#/$defs/Coefs"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1458,6 +1475,36 @@
         "b"
       ],
       "type": "string"
+    },
+    "Coefs": {
+      "description": "面の種類で決まる、係数の並び（`asph`・Zernike の項）の読み方。裏返したとき、項ごとに符号が変わるかが違う",
+      "oneOf": [
+        {
+          "const": "power",
+          "description": "`asph` は冪の係数（標準面・非球面など。Zernike の項は無い）",
+          "type": "string"
+        },
+        {
+          "const": "fringe",
+          "description": "Zernike の項は Fringe の並び",
+          "type": "string"
+        },
+        {
+          "const": "standard",
+          "description": "Zernike の項は Standard の並び",
+          "type": "string"
+        },
+        {
+          "const": "tilted",
+          "description": "`asph` は平面の傾き [tan α, tan β]",
+          "type": "string"
+        },
+        {
+          "const": "irregular",
+          "description": "`asph` は Irregular の [偏心 x・y, 傾き x・y, Zs, Za, Zc, 角度]",
+          "type": "string"
+        }
+      ]
     },
     "CylFresnel": {
       "description": "Cylinder Fresnel の屈折に使う面: z = c y² / (1 + √(1 − (1 + k) c² y²)) + Σ coef[i] y^{2(i+1)}",

@@ -422,3 +422,48 @@ fn a_surface_list_is_split_after_a_surface() {
     s.lock("L1");
     assert!(split(&s, 2).unwrap_err().contains("locked"));
 }
+
+/// 鏡の後の Irregular の面: 状態の表の値と符号・元に戻すの説明の符号・変数の範囲の符号は、傾きと Zs・Za・Zc だけ面の表と逆
+#[test]
+fn irregular_values_after_a_mirror_have_the_sign_of_each_term() {
+    use lensbench_gui_model::run_set::{names::Sys, var_names::light};
+    use lensbench_gui_model::state_table::{Face, SysFaces};
+    let mut t = Two::new();
+    t.rows[0].material = "MIRROR".into();
+    t.rows[3].typ = "IRREGULA".into();
+    t.rows[3].asph = vec![0.1, 0.2, 0.3, 0.4, 1e-3, 2e-3, 3e-3, 20.0];
+    let fwd = vec![
+        ("L1".to_string(), vec![[1, 2]]),
+        ("L2".to_string(), vec![[3, 4]]),
+    ];
+    let built = Built {
+        fwd: &fwd,
+        back: &Vec::new(),
+        turned: &Vec::new(),
+    };
+    let f = SysFaces::new(&t.rows, built, &t.view());
+    let face = |idx| Face {
+        id: "L2".into(),
+        surf: 0,
+        field: "asph".into(),
+        idx,
+    };
+    let want = [1.0, 1.0, -1.0, -1.0, -1.0, -1.0, -1.0, 1.0];
+    let signs = f.signs(&t.rows);
+    let sys = Sys {
+        surfs: (t.rows.iter())
+            .map(|r| (r.typ.clone(), String::new(), r.material == "MIRROR"))
+            .collect(),
+        ..Sys::default()
+    };
+    for (i, s) in want.into_iter().enumerate() {
+        assert_eq!(f.sign(&t.rows, &face(Some(i))), s, "{i}");
+        assert_eq!(signs.of("L2", 0, ("asph", Some(i))), s, "{i}");
+        assert_eq!(light(&sys, &format!("3.a{}", 2 * i + 2)), s, "{i}");
+    }
+    assert_eq!(signs.of("L2", 0, ("r", None)), -1.0);
+    assert_eq!(
+        f.now(&t.rows, &face(None)),
+        Some(json!([0.1, 0.2, -0.3, -0.4, -1e-3, -2e-3, -3e-3, 20.0]))
+    );
+}

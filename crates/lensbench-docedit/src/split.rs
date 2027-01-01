@@ -267,8 +267,8 @@ fn config_set(
         // 上書きの値はブロックを光が進む向きの符号（系の面 j の前の鏡の数で直す）
         let mut es: Vec<Value> = Vec::new();
         for ((cb, i, j), f) in m {
-            let (sc, st) = lensbench_project::surface_edit::signs_at(s0, j);
-            let set = lensbench_project::surface_edit::fields_to_set(&f, cb, sc, st).ok()?;
+            let signs = lensbench_project::surface_edit::signs_at(s0, j);
+            let set = lensbench_project::surface_edit::fields_to_set(&f, cb, signs).ok()?;
             es.push(match cb {
                 true => json!({ "coordinate_break": i, "set": set }),
                 false => json!({ "surface": i, "set": set }),
@@ -742,7 +742,8 @@ pub fn split_parts(s: &System, p: &Value, how: Merge) -> Option<Parts> {
         }
         let (b, i) = face.get(j)?.as_ref()?;
         let blk = blocks.iter_mut().find(|x| x["id"] == b.as_str())?;
-        let set = lensbench_project::surface_edit::fields_to_set(&f, false, 1.0, 1.0).ok()?;
+        use lensbench_project::surface_edit::{fields_to_set, Signs};
+        let set = fields_to_set(&f, false, Signs::SAME).ok()?;
         let e = json!({ "surface": i, "set": set });
         match blk["surface_edits"].as_array_mut() {
             Some(a) => a.push(e),

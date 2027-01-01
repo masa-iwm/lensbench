@@ -192,3 +192,35 @@ fn gaps_move_the_air_by_the_change() {
     assert_eq!(to_air("P27_power_budget", "ND", None, 5.0, 5.5), Ok(0.5));
     assert_eq!(to_air("P27_power_budget", "ND", None, 5.0, 4.5), Ok(-0.5));
 }
+
+/// 鏡の後の Irregular の面の `asph`: 表の値から要素の値へ、傾きと Zs・Za・Zc だけ符号が変わる。種類も一緒に替えるなら、替えた
+/// 後の種類で読む
+#[test]
+fn irregular_values_after_a_mirror_keep_the_decenter_and_the_angle() {
+    use lensbench_docedit::elem::ElemKind;
+    use lensbench_project::turn_edits::Coefs;
+    let coef = json!([0.1, 0.2, 0.3, 0.4, 1e-3, 2e-3, 3e-3, 20.0]);
+    let some = json!([0.1, 0.2, -0.3, -0.4, -1e-3, -2e-3, -3e-3, 20.0]);
+    let all = json!([-0.1, -0.2, -0.3, -0.4, -1e-3, -2e-3, -3e-3, -20.0]);
+    let set = |mirror: bool, coefs: Coefs, typ: Option<&str>| {
+        let mut rows = vec![FaceAt::default(); 5];
+        rows[0].mirror = mirror;
+        rows[1].coefs = coefs;
+        let mut f = Map::from_iter([("asph".to_string(), coef.clone())]);
+        f.extend(typ.map(|t| ("type".to_string(), json!(t))));
+        let m = map(rows, Vec::new(), Vec::new());
+        let (w, _) = m
+            .route(1, f, &|_, _| None, &|_| Some(ElemKind::Lens))
+            .unwrap();
+        let hit = w.into_iter().find_map(|w| match w {
+            FaceWrite::Face { key, value, .. } if key == "asph" => Some(value),
+            _ => None,
+        });
+        hit.unwrap()
+    };
+    assert_eq!(set(false, Coefs::Irregular, None), coef);
+    assert_eq!(set(true, Coefs::Irregular, None), some);
+    assert_eq!(set(true, Coefs::Power, None), all);
+    assert_eq!(set(true, Coefs::Power, Some("IRREGULA")), some);
+    assert_eq!(set(true, Coefs::Irregular, Some("EVENASPH")), all);
+}

@@ -3,6 +3,7 @@
 //! 組合せでは足すときに住所の名前へ直し、組合せに当てるときは今の系の面の番号へ戻す
 
 use crate::run_set::names::Sys;
+use lensbench_project::turn_edits::Coefs;
 
 /// 面の番号の名前 `j.種類` を、ブロックの住所の名前に（面が要素の面・空気でなければ None）
 pub fn to_block(sys: &Sys, name: &str) -> Option<String> {
@@ -73,7 +74,15 @@ pub fn light(sys: &Sys, name: &str) -> f64 {
     let before = match k {
         "t" => j + 1,
         "c" | "r" => j,
-        _ if coef('a') || coef('z') => j,
+        _ if coef('a') || coef('z') => {
+            let typ = sys.surfs.get(j).map_or("", |s| s.0.as_str());
+            let idx = k.strip_prefix('a').and_then(|n| n.parse::<usize>().ok());
+            let idx = idx.and_then(|n| (n / 2).checked_sub(1));
+            if Coefs::of_type(typ).asph_sign(idx, -1.0) > 0.0 {
+                return 1.0;
+            }
+            j
+        }
         _ => return 1.0,
     };
     match sys.surfs.iter().take(before).filter(|s| s.2).count() % 2 {

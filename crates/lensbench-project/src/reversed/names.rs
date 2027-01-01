@@ -8,7 +8,8 @@ use serde_json::{json, Map, Value};
 
 use crate::design::FocusVarRow;
 
-use super::group::{face_to, field_turn, odd_item, Res, Turn};
+use super::group::{face_to, kind_turn, odd_item, Res, Turn};
+use crate::turn_edits::Coefs;
 
 /// 値の変わり方: 符号を変えて（neg）、add を足す
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -83,6 +84,8 @@ pub struct ReversedNames {
     pub(super) group: String,
     /// 中の要素・群の面の数（空気は 0）
     pub(super) faces: BTreeMap<String, usize>,
+    /// 中の要素・群の面ごとの、反転の前の並びの係数の読み方（どの面も冪の係数なら無い）
+    pub(super) coefs: BTreeMap<String, Vec<Coefs>>,
     /// 中のブロックの項目（`decenter/0`・`t`）の値の変わり方。無い項目は [`odd_item`] のとおり
     pub(super) items: BTreeMap<(String, String), Change>,
     /// すぐ後ろの要素（最後の面の後の間隔は、反転の後にその要素の後ろになる。群の最後なら最初の要素）
@@ -116,6 +119,9 @@ impl ReversedNames {
         ReversedNames {
             items: (self.items.iter())
                 .map(|(k, c)| (k.clone(), c.inverse()))
+                .collect(),
+            coefs: (self.coefs.iter())
+                .map(|(k, v)| (k.clone(), v.iter().rev().copied().collect()))
                 .collect(),
             after: self.before.clone(),
             before: self.after.clone(),
@@ -225,7 +231,10 @@ impl ReversedNames {
                 let f = self.face_name(name)?.ok()?;
                 let turn = match f.kind {
                     "" => Turn::Same,
-                    k => field_turn(&k.to_ascii_lowercase())?,
+                    k => {
+                        let coefs = self.coefs.get(id).and_then(|v| v.get(f.face));
+                        kind_turn(&k.to_ascii_lowercase(), coefs.copied())?
+                    }
                 };
                 let (id, j) = self.turned(&f, turn)?;
                 let dot = if f.kind.is_empty() { "" } else { "." };

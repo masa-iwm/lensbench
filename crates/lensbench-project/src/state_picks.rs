@@ -200,8 +200,8 @@ fn read_face(s: &System, j: usize, r: &FaceAt) -> lensbench_core::Result<Value> 
         .iter()
         .filter_map(|k| all.get(*k).map(|v| (k.to_string(), v.clone())))
         .collect();
-    let (sc, st) = crate::surface_edit::signs_at(s, j);
-    let set = crate::surface_edit::fields_to_set(&sub, false, sc, st)?;
+    let signs = crate::surface_edit::signs_at(s, j);
+    let set = crate::surface_edit::fields_to_set(&sub, false, signs)?;
     let v = match r.field.as_str() {
         // 半径は曲率から（平面は null）
         "radius" => match set.get("c").and_then(Value::as_f64) {

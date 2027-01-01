@@ -290,10 +290,10 @@ fn a_parameter_of_a_face_moves_every_pass_of_it() {
             let j = first(&x, k);
             // 鏡の後（BS の反射の腕）の厚さは符号が逆
             // 上書きの値はブロックを光が進む向きの符号（鏡の後は曲率・厚さの符号が逆）
-            let (sc, st) = lensbench_project::surface_edit::signs_at(&x.system, j);
+            let signs = lensbench_project::surface_edit::signs_at(&x.system, j);
             let v = match kind {
-                "t" => v * st,
-                "c" => v * sc,
+                "t" => v * signs.t,
+                "c" => v * signs.c,
                 _ => v,
             };
             let by_param = x
@@ -366,7 +366,7 @@ fn a_term_not_yet_in_the_file_moves_every_pass() {
         for (kind, v, from, to) in &edits {
             let s = rebuilt(c, F0, from);
             // 鏡の後の面では矢高の項の符号が逆（位相はそのまま）
-            let (sc, _) = lensbench_project::surface_edit::signs_at(&s, j);
+            let sc = lensbench_project::surface_edit::signs_at(&s, j).c;
             let sc = if kind.starts_with("ph") { 1.0 } else { sc };
             let moved = s
                 .with_params(&[(Param::new(j, Kind::parse(kind).unwrap()), v * sc)])
@@ -413,6 +413,63 @@ fn a_figure_error_follows_every_pass() {
             let p = Param::new(j, Kind::parse(kind).unwrap());
             let moved = s.with_params(&[(p, *v * s.light_sign(p))]).unwrap();
             same_rays(&format!("{}: {kind}", c.name), &moved, &rebuilt(c, F0, to));
+        }
+    }
+}
+
+/// Irregular の値を往路の面で変えると、復路の面にも入る。偏心と項の角度は光の向きで符号が変わらない
+#[test]
+fn irregular_values_follow_every_pass() {
+    let face = |k: usize, v: f64| {
+        let mut p = [0.1, 0.2, 0.3, 0.4, 1e-3, 2e-3, 3e-3, 20.0];
+        p[k] = v;
+        format!(
+            r#"{{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8, "shape": "irregular", "irregular": {{
+            "decenter": [{}, {}], "tilt": [{}, {}], "zs": {}, "za": {}, "zc": {}, "angle": {} }} }}"#,
+            p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]
+        )
+    };
+    // 鏡で折った先で往復する面も、上書きで種類だけ・値も替えたものが、面の行に書いたものと同じ
+    let coef = "[0.1, 0.5, 0.3, 0.4, 1e-3, 2e-3, 3e-3, 20.0]";
+    let plain = r#"{ "radius": 40, "t": 4, "medium": "N-BK7", "semi": 8 }"#;
+    let asphere = plain.replace(" }", &format!(r#", "asph": {coef} }}"#));
+    for c in &CASES {
+        for (row, set) in [
+            (
+                plain,
+                format!(r#"{{"shape": "irregular", "asph": {coef}}}"#),
+            ),
+            (asphere.as_str(), r#"{"shape": "irregular"}"#.to_string()),
+        ] {
+            let (txt, state) = (c.make)(&format!(r#"[{{"surface": 0, "set": {set}}}]"#));
+            let p = Project::from_json(&txt.replace(F0, row)).unwrap();
+            let o = ExpandOpts {
+                state,
+                ..Default::default()
+            };
+            let got = expand(&p, &env(), &o).unwrap().system;
+            same_rays(
+                &format!("{}: {set}", c.name),
+                &got,
+                &rebuilt(c, F0, &face(1, 0.5)),
+            );
+        }
+    }
+    for c in &CASES {
+        let j = first(&build(c, "[]"), 0);
+        for (k, v) in [(1, 0.5), (3, 0.6), (4, 2e-3), (7, 50.0)] {
+            let s = rebuilt(
+                c,
+                F0,
+                &face(k, [0.1, 0.2, 0.3, 0.4, 1e-3, 2e-3, 3e-3, 20.0][k]),
+            );
+            let p = Param::new(j, Kind::Asph(k as u8));
+            let moved = s.with_params(&[(p, v * s.light_sign(p))]).unwrap();
+            same_rays(
+                &format!("{}: {k}", c.name),
+                &moved,
+                &rebuilt(c, F0, &face(k, v)),
+            );
         }
     }
 }

@@ -41,6 +41,7 @@ pub fn face_map(
             t: r.t,
             mirror: r.material.eq_ignore_ascii_case("MIRROR"),
             glass: glass_thickness(rows, j),
+            coefs: lensbench_project::turn_edits::Coefs::of_type(&r.typ),
         })
         .collect();
     let m = FaceMap {

@@ -30,7 +30,7 @@ use crate::material::Material;
 use crate::pickup::pick_kind;
 use crate::pupil::Apodization;
 use crate::solves::solve_kind_info;
-use crate::surface::{After, Aperture, Tilt};
+use crate::surface::{After, Aperture, SurfType, Tilt};
 use crate::system::{Aiming, ApertureKind, Keep, System};
 use crate::units::UnitKind;
 
@@ -443,10 +443,16 @@ impl System {
     }
 
     /// 面のパラメータ p の値の符号の向き: 光の進む向きで書いた量に掛けると p の値になる（厚さは面の後、曲率・非球面・
-    /// Zernike・XY 多項式の係数は面の前の光の向き。ほかの量は光の向きによらず 1）
+    /// Zernike・XY 多項式の係数は面の前の光の向き。Irregular の偏心・項の角度と、ほかの量は光の向きによらず 1）
     pub fn light_sign(&self, p: Param) -> f64 {
         match (p.target, p.kind) {
             (Target::Surf(j), Kind::Thick) => self.light_dir(j + 1),
+            (Target::Surf(j), Kind::Asph(i))
+                if self.surfaces[j].typ() == SurfType::Irregular
+                    && !crate::form::irregular_z_odd(i.into()) =>
+            {
+                1.0
+            }
             (
                 Target::Surf(j),
                 Kind::Curv

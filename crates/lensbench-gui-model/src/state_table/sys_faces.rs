@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use lensbench_docedit::doc_view::DocView;
 use lensbench_docedit::elem::{place_fields, ElemKind, MODEL_NUMS};
-use lensbench_docedit::face_edit::{block_sign, with_sign};
+use lensbench_docedit::face_edit::{block_sign, block_signed};
 use lensbench_docedit::face_items::CB_FIELD;
 use lensbench_gui_base::i18n::tr;
 use lensbench_project::turn_edits::{turned_face, turned_field, Coefs};
@@ -183,7 +183,9 @@ impl SysFaces {
             let (mark, what) = solved_by(r, field)?;
             let value = match it {
                 // 空気の行は、光の進む向きの長さ
-                Item::Air(_) => Val::Num(r.gap() * block_sign(j, "t", |i| is_mirror(&rows[i]))),
+                Item::Air(_) => Val::Num(
+                    r.gap() * block_sign(j, ("t", None), Coefs::Power, |i| is_mirror(&rows[i])),
+                ),
                 Item::Face(f) => face_val(field, f.idx, face_value(r, field).as_ref()),
                 _ => return None,
             };
@@ -229,11 +231,13 @@ impl SysFaces {
     pub fn now(&self, rows: &[Row], f: &Face) -> Option<Value> {
         let (j, field) = self.at(f)?;
         let r = rows.get(j)?;
-        let v = with_sign(face_value(r, field)?, self.sign(rows, f));
+        let coefs = Coefs::of_type(&r.typ);
+        let v = face_value(r, field)?;
+        let v = block_signed(j, field, v, coefs, |i| is_mirror(&rows[i]));
         let Some(&n) = self.flipped.get(&f.id) else {
             return Some(v);
         };
-        let kind = |_| Some(Coefs::of_type(&r.typ));
+        let kind = |_| Some(coefs);
         turned_field(field, f.surf, n, &v, &kind).map(|x| x.1)
     }
 
@@ -242,7 +246,8 @@ impl SysFaces {
         self.at(f)
             .filter(|(j, _)| *j < rows.len())
             .map_or(1.0, |(j, field)| {
-                block_sign(j, field, |i| is_mirror(&rows[i]))
+                let coefs = Coefs::of_type(&rows[j].typ);
+                block_sign(j, (field, f.idx), coefs, |i| is_mirror(&rows[i]))
             })
     }
 
@@ -251,6 +256,7 @@ impl SysFaces {
         FaceSigns {
             faces: self.faces.clone(),
             mirrors: rows.iter().map(is_mirror).collect(),
+            coefs: rows.iter().map(|r| Coefs::of_type(&r.typ)).collect(),
         }
     }
 }
@@ -260,14 +266,18 @@ impl SysFaces {
 pub struct FaceSigns {
     faces: FaceIndex,
     mirrors: Vec<bool>,
+    coefs: Vec<Coefs>,
 }
 
 impl FaceSigns {
-    /// 要素 id の面 i（座標ブレークを除く）の値 key の、文書の値と系の行の値の符号の比（±1。系に無い面は 1）
-    pub fn of(&self, id: &str, i: usize, key: &str) -> f64 {
+    /// 要素 id の面 i（座標ブレークを除く）の値 key（並びの 1 つなら番号も）の、文書の値と系の行の値の符号の比（±1。系に無い
+    /// 面は 1）
+    pub fn of(&self, id: &str, i: usize, key: (&str, Option<usize>)) -> f64 {
         (self.faces.get(&(id.to_string(), i)))
             .filter(|j| **j < self.mirrors.len())
-            .map_or(1.0, |&j| block_sign(j, key, |i| self.mirrors[i]))
+            .map_or(1.0, |&j| {
+                block_sign(j, key, self.coefs[j], |i| self.mirrors[i])
+            })
     }
 }
 

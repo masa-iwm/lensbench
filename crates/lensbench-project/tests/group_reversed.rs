@@ -325,6 +325,150 @@ fn biconic_and_xy_values_turn_with_the_group() {
     );
 }
 
+/// 種類を書かずに `asph`・Zernike の項だけを変えた上書き・ピックアップ・変数も、群の裏返しで面の種類のとおりに直す
+#[test]
+fn values_without_the_type_turn_by_the_type_of_the_face() {
+    let coef = [0.1, 0.2, 0.3, 0.4, 1e-3, 2e-3, 3e-3, 20.0];
+    let new = [0.5, -0.3, 0.1, -0.2, 2e-3, 1e-3, -1e-3, -40.0];
+    let rows = json!({"surfaces": [
+        {"radius": 30, "semi": 8, "t": 5, "medium": "N-BK7", "shape": "irregular", "irregular": {
+            "decenter": [coef[0], coef[1]], "tilt": [coef[2], coef[3]], "zs": coef[4], "za": coef[5],
+            "zc": coef[6], "angle": coef[7]}},
+        {"radius": -80, "semi": 7, "shape": "zernike_standard", "zernike": {"fringe": false, "norm": 8,
+            "coef": [0, 1e-3, 2e-3], "extrapolate": true, "dx": 0, "dy": 0}}]});
+    let own = json!([{"surface": 0, "set": {"asph": new}},
+        {"surface": 1, "set": {"zernike": {"coef": [0, 3e-3, -1e-3, 2e-3]}}}]);
+    let more = json!({
+        "states": [
+            {"name": "s", "set": {"L1": {"surface_edits": own}}},
+            {"name": "one", "picks": [{"from": "s", "to": {"block": "L1", "surface": 0, "field": "asph", "index": 1}, "scale": 2, "offset": 0.1},
+                {"from": "s", "to": {"block": "L1", "surface": 0, "field": "asph", "index": 0}, "scale": 2, "offset": 0.1}]},
+            {"name": "all", "picks": [{"from": "s", "to": {"block": "L1", "surface": 0, "field": "asph"}}]}],
+        "design": {"optimize": {"vars": ["L1:0.a2=-1:2", "L1:0.a4=-1:2", "L1:0.a10=-1:2"]}}
+    });
+    // 基本の上書きが種類を替えていても、上書きの並びを置き換える状態は中身の面の種類で読む
+    let plain = json!([{"surface": 0, "set": {"shape": "standard"}}]);
+    for (base, catalog) in [
+        (json!([]), false),
+        (own.clone(), false),
+        (plain, false),
+        (json!([]), true),
+    ] {
+        let mut l = json!({"type": "lens", "id": "L1", "source": rows, "surface_edits": base});
+        if catalog {
+            // 番号の直しは裏返して置いた玉でも同じ
+            l["reversed"] = json!(true);
+        }
+        let mut more = more.clone();
+        if base.to_string().contains("standard") {
+            more["states"].as_array_mut().unwrap().truncate(1);
+        }
+        if catalog {
+            let t = more
+                .to_string()
+                .replace("\"surface\":0", "\"surface\":9")
+                .replace("\"surface\":1", "\"surface\":0")
+                .replace("\"surface\":9", "\"surface\":1")
+                .replace("L1:0.", "L1:1.");
+            more = serde_json::from_str(&t).unwrap();
+        }
+        let p = project(system(json!([l, air(3.0), l2()])), more.clone());
+        let q = reversed(&p, "G").unwrap();
+        for s in std::iter::once(None).chain(
+            more["states"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s["name"].as_str()),
+        ) {
+            let (a, b) = (build(&p, s), build(&q, s));
+            let (ja, jb) = (faces(&a, "G"), faces(&b, "G"));
+            for (i, x) in ja.iter().enumerate() {
+                let mut d = a.system.surfaces[*x].clone();
+                d.flip_z().unwrap();
+                d.mirror_x().unwrap();
+                let e = &b.system.surfaces[jb[jb.len() - 1 - i]];
+                let what = format!("{s:?} {base} {catalog} {i}");
+                assert_eq!(d.typ(), e.typ(), "{what}");
+                assert_eq!(d.asph().len(), e.asph().len(), "{what}");
+                for (u, v) in d.asph().iter().zip(e.asph()) {
+                    assert!(
+                        (u - v).abs() < 1e-15,
+                        "{what}: {:?} {:?}",
+                        d.asph(),
+                        e.asph()
+                    );
+                }
+                let z = |d: &lensbench_core::surface::Surface| d.zern().map(|z| z.coef.clone());
+                assert_eq!(z(&d), z(e), "{what}");
+            }
+        }
+        let vars = &serde_json::to_value(&q).unwrap()["design"]["optimize"]["vars"];
+        let to = if catalog { 0 } else { 1 };
+        // 偏心 y はそのまま、偏心 x と Zs は符号が変わる。基本の上書きが標準面にしていれば、どの係数も符号が変わる
+        let plain = base.to_string().contains("standard");
+        let a4 = if plain { "-2:1" } else { "-1:2" };
+        let want =
+            [("a2", "-2:1"), ("a4", a4), ("a10", "-2:1")].map(|(k, r)| format!("L1:{to}.{k}={r}"));
+        assert_eq!(*vars, json!(want));
+    }
+}
+
+/// 基本の上書きで種類を替えた面のピックアップと変数の範囲は、上書きの後の種類で直す。状態が種類を替えていればその種類
+#[test]
+fn picks_and_variables_turn_by_the_type_after_the_edits() {
+    let rows = json!({"surfaces": [{"radius": 30, "semi": 8, "t": 5, "medium": "N-BK7"},
+        {"radius": -80, "semi": 7}]});
+    let irregular =
+        json!({"shape": "irregular", "asph": [0.1, 0.2, 0.3, 0.4, 1e-3, 2e-3, 3e-3, 20.0]});
+    let tilted = json!({"shape": "tilted", "asph": [0.01, 0.02]});
+    let power =
+        json!({"shape": "odd_asphere", "asph": [1e-3, 2e-3, 3e-3, 4e-3, 1e-5, 2e-6, 3e-7, 1e-8]});
+    let edits = |set: &Value| json!([{"surface": 0, "set": set}]);
+    for (base, other) in [
+        (&irregular, &irregular),
+        (&tilted, &tilted),
+        (&irregular, &power),
+        (&power, &irregular),
+        (&irregular, &json!({"shape": null, "asph": power["asph"]})),
+    ] {
+        let n = base["asph"].as_array().unwrap().len();
+        for index in 0..n {
+            let to = json!({"block": "L1", "surface": 0, "field": "asph", "index": index});
+            let more = json!({
+                "states": [{"name": "s", "set": {"L1": {"surface_edits": edits(other)}}},
+                    {"name": "one", "picks": [{"from": "s", "to": to, "scale": 2, "offset": 0.1}]},
+                    {"name": "two", "set": {"L1": {"surface_edits": edits(other)}},
+                        "picks": [{"from": "", "to": to, "src": to, "scale": 2, "offset": 0.1}]}],
+                "design": {"optimize": {"vars": ["L1:0.a2=-1:2", "L1:0.a4=-1:2"]}}
+            });
+            let l =
+                json!({"type": "lens", "id": "L1", "source": rows, "surface_edits": edits(base)});
+            let p = project(system(json!([l, air(3.0), l2()])), more);
+            let q = reversed(&p, "G").unwrap();
+            for s in [None, Some("s"), Some("one"), Some("two")] {
+                let (a, b) = (build(&p, s), build(&q, s));
+                let mut d = a.system.surfaces[faces(&a, "G")[0]].clone();
+                d.flip_z().unwrap();
+                d.mirror_x().unwrap();
+                let e = &b.system.surfaces[*faces(&b, "L1").last().unwrap()];
+                assert_eq!(d.typ(), e.typ());
+                for (u, v) in d.asph().iter().zip(e.asph()) {
+                    let what = format!("{s:?} {index} {:?} {:?}", d.asph(), e.asph());
+                    assert!((u - v).abs() < 1e-12, "{what}");
+                }
+            }
+            let vars = &serde_json::to_value(&q).unwrap()["design"]["optimize"]["vars"];
+            let want = match base["shape"].as_str().unwrap() {
+                "irregular" => ["L1:1.a2=-2:1", "L1:1.a4=-1:2"],
+                "tilted" => ["L1:1.a2=-1:2", "L1:1.a4=-2:1"],
+                _ => ["L1:1.a2=-2:1", "L1:1.a4=-2:1"],
+            };
+            assert_eq!(*vars, json!(want));
+        }
+    }
+}
+
 /// 面の誤差は、中身・上書き・状態・ピックアップのどれで書いても群と一緒に回る（角度・格子も）
 #[test]
 fn figure_errors_turn_with_the_group() {

@@ -300,7 +300,11 @@ fn faces_of_a_reversed_group_are_followed() {
     let p = Arc::new(apply(&p, &[group("A", "B")]).unwrap());
     let names = ["A:0.c", "A:0.t", "A:1.t", "B:1.c", "A_air.t"];
     let mut w = Walk::new(p.clone(), &names);
-    let size = |faces| lensbench_project::BlockSize { faces, length: 1.0 };
+    let size = |faces| lensbench_project::BlockSize {
+        faces,
+        length: 1.0,
+        ..Default::default()
+    };
     let turn = DocOp::ReverseGroup {
         group: "G".into(),
         sizes: [("A".to_string(), size(3)), ("B".to_string(), size(2))].into(),
@@ -396,7 +400,11 @@ fn run_settings_follow_a_reversed_group() {
     let old = sets.clone();
     let mut track = NameTrack::default();
     track.follow(&[], false, &p, &mut sets.muts());
-    let size = |faces| lensbench_project::BlockSize { faces, length: 1.0 };
+    let size = |faces| lensbench_project::BlockSize {
+        faces,
+        length: 1.0,
+        ..Default::default()
+    };
     let turn = DocOp::ReverseGroup {
         group: "G".into(),
         sizes: [("A".to_string(), size(3)), ("B".to_string(), size(2))].into(),
@@ -445,7 +453,11 @@ fn focus_ratios_follow_a_reversed_group() {
         group: "G".into(),
     };
     let p = Arc::new(apply(&p, &[group]).unwrap());
-    let size = |faces| lensbench_project::BlockSize { faces, length: 1.0 };
+    let size = |faces| lensbench_project::BlockSize {
+        faces,
+        length: 1.0,
+        ..Default::default()
+    };
     let turn = DocOp::ReverseGroup {
         group: "G".into(),
         sizes: [("A".to_string(), size(3)), ("B".to_string(), size(2))].into(),

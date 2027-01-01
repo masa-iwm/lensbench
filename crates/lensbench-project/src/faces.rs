@@ -815,8 +815,8 @@ fn edit_fields(
     e: &SurfaceEdit,
     j: usize,
 ) -> lensbench_core::Result<(Map<String, Value>, Map<String, Value>)> {
-    let (sc, st) = crate::surface_edit::signs_at(s, j);
-    let mut all = crate::surface_edit::set_to_fields(&e.set, e.coordbrk, sc, st)?;
+    let signs = crate::surface_edit::signs_at(s, j);
+    let mut all = crate::surface_edit::set_to_fields(&e.set, e.coordbrk, signs)?;
     let ap = all.remove("aperture");
     // 面の誤差は書いた項目だけなので、今の誤差に当てる
     if let Some(e) = all.get_mut("figure_error") {
@@ -830,6 +830,11 @@ fn edit_fields(
     // paraxial の焦点距離・jones の行列・回折の値はその種類の面に（種類が違えば種類も変える）
     use lensbench_core::surface::SurfType as T;
     let typ = s.surfaces[j].typ();
+    // shape で標準面にして係数も書くのは、係数が 0 でも偶数次非球面
+    let listed = (all.get("asph").and_then(Value::as_array)).is_some_and(|a| !a.is_empty());
+    if listed && all.get("type").is_some_and(|t| t == "STANDARD") {
+        all.insert("type".into(), "EVENASPH".into());
+    }
     let phase = (all.keys())
         .find_map(|k| crate::surface_edit::phase_type(k))
         .filter(|t| *t != lensbench_core::edit::surf_type_name(typ));
@@ -861,6 +866,31 @@ fn edit_fields(
         data.insert("ap".into(), ap);
     }
     Ok((named, data))
+}
+
+/// 系の面 j に値 f を当てる。種類だけを替えると `asph` の並びは読み方を替えて残るので、鏡の後で符号の変わる項の違いを直し、
+/// 直した `asph` を f に足す（復路の同じ面にも当てる）
+fn set_fields(
+    s: &mut System,
+    j: usize,
+    f: &mut Vec<(String, lensbench_core::edit::SurfValue)>,
+) -> lensbench_core::Result<()> {
+    let was = crate::surface_edit::signs_at(s, j);
+    s.set_surface_fields(j, f)?;
+    let now = crate::surface_edit::signs_at(s, j);
+    if now.coefs == was.coefs || was.c > 0.0 || f.iter().any(|(k, _)| k == "asph") {
+        return Ok(());
+    }
+    let old = s.surfaces[j].asph();
+    let mut a = old.to_vec();
+    was.coefs.asph_signed(&mut a, was.c);
+    now.coefs.asph_signed(&mut a, now.c);
+    if a != old {
+        let v = ("asph".to_string(), lensbench_core::edit::SurfValue::Nums(a));
+        s.set_surface_fields(j, std::slice::from_ref(&v))?;
+        f.push(v);
+    }
+    Ok(())
 }
 
 /// 系の面 a（往路）・b がブロックの木の同じ面か
@@ -961,7 +991,7 @@ impl GapRest {
             BlockKey::Site(k) => o.mods.contains(k),
         };
         let air =
-            |k: usize| crate::surface_edit::signs_at(s, k).1 * map[k].edit.after(|x| x == key);
+            |k: usize| crate::surface_edit::signs_at(s, k).t * map[k].edit.after(|x| x == key);
         let first = map.get(j).filter(|o| !o.back)?;
         let run = (j + 1..map.len())
             .take_while(|&k| inside(&map[k]) && map[k].back == first.back)
@@ -1085,7 +1115,7 @@ fn apply_surface_edit(
                 ));
             }
             let (named, data) = edit_fields(s, e, j).map_err(err)?;
-            let f = edit_ops::surf_fields(&Value::Object(named))
+            let mut f = edit_ops::surf_fields(&Value::Object(named))
                 .map_err(|x| format!("surface_edits: {x}"))?;
             if !f.is_empty() {
                 // 反射する面に媒質を入れると屈折の面になり、後ろの面が反射した向きのまま残る
@@ -1105,7 +1135,11 @@ fn apply_surface_edit(
                         })?;
                     }
                 }
-                s.set_surface_fields(j, &own).map_err(err)?;
+                set_fields(s, j, &mut own).map_err(err)?;
+                // 種類の替えで直した係数は、復路の同じ面にも当てる
+                if !f.iter().any(|(k, _)| k == "asph") {
+                    f.extend(own.into_iter().filter(|(k, _)| k == "asph"));
+                }
                 if mirror && !s.surfaces[j].is_mirror() {
                     return Err(err(
                         "the medium of a mirror can't be changed (change the block instead)".into(),

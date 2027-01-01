@@ -111,7 +111,7 @@ fn steps_name_what_changed() {
 fn surface_values_have_the_sign_of_the_table() {
     let v0 = GuiView::default();
     // L2 は鏡の後
-    let sign = |id: &str, i: usize, key: &str| {
+    let sign = |id: &str, i: usize, (key, _): (&str, Option<usize>)| {
         assert!(i < 2, "{id} {i} {key}");
         let turned = id == "L2" && matches!(key, "r" | "t" | "asph");
         if turned {

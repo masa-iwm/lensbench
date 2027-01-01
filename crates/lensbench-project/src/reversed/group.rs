@@ -14,13 +14,15 @@ use super::reversed_surfaces;
 
 use crate::model::block_id;
 use crate::turn::tilted_axis;
-pub(super) use crate::turn_edits::{face_to, field_turn, mirror_aperture, Turn};
-use crate::turn_edits::{mirror_aperture_value, negate};
+pub(super) use crate::turn_edits::{face_to, kind_turn, mirror_aperture, Turn};
+use crate::turn_edits::{
+    field_turn, kind_in, kind_of, mirror_aperture_value, negate, Coefs, Terms,
+};
 use crate::value_at::ValueAt;
 use crate::{Block, FaceMods, ImportSource, LensSource, Place, Project};
 
 /// 系を組んで分かる、ブロックの大きさ
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BlockSize {
     /// 面の数（座標ブレークを除く）
@@ -28,6 +30,12 @@ pub struct BlockSize {
     /// 最初の面から最後の面までの長さ [mm]
     #[serde(default, skip_serializing_if = "crate::defaults::is_default")]
     pub length: f64,
+    /// 面ごとの、係数の並び（`asph`・Zernike の項）の読み方（光が当たる順）。どの面も冪の係数なら省く
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coefs: Vec<Coefs>,
+    /// 基本の面の上書きを除いた面の、係数の並びの読み方（`coefs` と同じなら省く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_coefs: Option<Vec<Coefs>>,
 }
 
 /// ブロックの大きさの表（id → 大きさ）
@@ -56,6 +64,25 @@ fn measure(
             }
         }
     }
+    /// 並び v の面の種類を替える上書きを外す。あったか
+    fn plain(v: &mut [Block]) -> bool {
+        let mut any = false;
+        for b in v {
+            if let Some(f) = b.faces_mut() {
+                let typed = |e: &crate::SurfaceEdit| {
+                    e.set.contains_key("shape") || e.set.contains_key("action")
+                };
+                if f.surface_edits.iter().any(typed) {
+                    f.surface_edits.clear();
+                    any = true;
+                }
+            }
+            if let Block::Group { blocks, .. } = b {
+                any |= plain(blocks);
+            }
+        }
+        any
+    }
     let mut q = p.clone();
     let ids = match crate::find_block_mut(&mut q.blocks, group) {
         Some(b @ Block::Group { .. }) => {
@@ -68,22 +95,46 @@ fn measure(
         state,
         ..crate::ExpandOpts::default()
     };
-    let e = crate::expand(&q, env, &o)?;
+    let mut out = sizes_in(&crate::expand(&q, env, &o)?, &ids);
+    // 状態の上書きの並びは基本の並びと置き換わるので、そこでは中身の面の読み方が要る
+    let typed =
+        crate::find_block_mut(&mut q.blocks, group).is_some_and(|b| plain(std::slice::from_mut(b)));
+    if typed {
+        let bare = crate::expand(&q, env, &o).map(|e| sizes_in(&e, &ids));
+        for (id, x) in &mut out {
+            let own = bare.as_ref().ok().and_then(|b| b.get(id));
+            let own = own.map(|b| b.coefs.clone()).unwrap_or_default();
+            x.source_coefs = (own != x.coefs).then_some(own);
+        }
+    }
+    Ok(out)
+}
+
+/// 展開した系 e の、ids のブロックの大きさ
+fn sizes_in(e: &crate::Expansion, ids: &BTreeSet<String>) -> Sizes {
     let sf = &e.system.surfaces;
-    Ok(e.block_spans()
+    e.block_spans()
         .into_iter()
         .filter(|s| ids.contains(&s.id))
         .filter_map(|s| {
             let [a, z] = *s.forward.first()?;
             let real: Vec<usize> = (a..=z).filter(|&j| !sf[j].is_coord_break()).collect();
             let (a, z) = (*real.first()?, *real.last()?);
+            let mut coefs: Vec<Coefs> = (real.iter())
+                .filter_map(|&j| kind_of(&sf[j], Terms::Shape))
+                .collect();
+            if coefs.iter().all(|c| *c == Coefs::Power) {
+                coefs.clear();
+            }
             let size = BlockSize {
                 faces: real.len(),
                 length: sf[a..z].iter().map(|x| x.t).sum(),
+                coefs,
+                source_coefs: None,
             };
             Some((s.id, size))
         })
-        .collect())
+        .collect()
 }
 
 /// 群 group を裏返す操作（[`crate::doc_ops::DocOp::ReverseGroup`]）。当てた文書の系が、基本と、前に組めた状態で組めることと、
@@ -154,6 +205,9 @@ struct Inner {
     air: bool,
 }
 
+/// 状態が自分で持つ、裏返す前の面の上書きの並び（ブロックの id → 並び）
+type Edits = BTreeMap<String, Vec<crate::SurfaceEdit>>;
+
 struct Turner<'a> {
     /// 裏返す群の id（その置き方・移動は変えない）
     group: &'a str,
@@ -172,6 +226,37 @@ impl Turner<'_> {
             .ok_or_else(|| format!("the number of surfaces of {id} is not known"))
     }
 
+    /// ブロック id の面 i（基本の上書きの後）の係数の並びの読み方（分からなければ None）
+    fn coefs(&self, id: &str, i: usize) -> Option<Coefs> {
+        self.sizes.get(id)?.coefs.get(i).copied()
+    }
+
+    /// ブロック id の面 i の、面の上書きを除いた中身の読み方（分からなければ None）
+    fn source_coefs(&self, id: &str, i: usize) -> Option<Coefs> {
+        let size = self.sizes.get(id)?;
+        let list = size.source_coefs.as_ref().unwrap_or(&size.coefs);
+        list.get(i).copied()
+    }
+
+    /// 上書きの並びが edits の状態での、ブロック id の面 i の読み方（自分の並びは基本の並びと置き換わる）
+    fn coefs_in(&self, id: &str, i: usize, edits: &Edits) -> Option<Coefs> {
+        match edits.get(id) {
+            Some(list) => kind_in(list, i).or_else(|| self.source_coefs(id, i)),
+            None => self.coefs(id, i),
+        }
+    }
+
+    /// 上書きの並びが edits の状態で、値の住所 v が裏返す面の `asph` の並びの全部で、項ごとに符号の変わり方が違うなら、その読み方
+    fn mixed(&self, v: &Value, edits: &Edits) -> Option<Coefs> {
+        let id = v["block"]
+            .as_str()
+            .filter(|x| self.inner.contains_key(*x))?;
+        let whole = v["field"] == "asph" && v["index"].is_null();
+        let i = v["surface"].as_u64().unwrap_or_default() as usize;
+        (self.coefs_in(id, i, edits))
+            .filter(|c| whole && matches!(c, Coefs::Tilted | Coefs::Irregular))
+    }
+
     /// 面の上書きの並び（JSON）を裏返す
     fn edits(&self, id: &str, v: &Value) -> Res<Value> {
         let list = v.as_array().map(Vec::as_slice).unwrap_or_default();
@@ -183,7 +268,12 @@ impl Turner<'_> {
         let list: Vec<crate::SurfaceEdit> =
             serde_json::from_value(v.clone()).map_err(|x| e(x.to_string()))?;
         let mut out: BTreeMap<usize, Map<String, Value>> = BTreeMap::new();
-        for x in crate::turn_edits::turned_edits(&list, n, false, &|_, _| None).map_err(e)? {
+        for x in crate::turn_edits::turned_edits(&list, n, false, &|i, t| match t {
+            Terms::Shape => self.source_coefs(id, i),
+            _ => None,
+        })
+        .map_err(e)?
+        {
             out.entry(x.surface).or_default().extend(x.set);
         }
         Ok(out
@@ -192,8 +282,9 @@ impl Turner<'_> {
             .collect())
     }
 
-    /// 面の参照 r（own はその操作を持つブロック）が裏返すブロックの面なら、その番号を欄の扱い turn で直して true
-    fn face_ref(&self, r: &mut Value, own: &str, turn: Turn) -> Res<bool> {
+    /// 面の参照 r（own はその操作を持つブロック）が裏返すブロックの面なら、その番号を欄 what の扱い turn で直す。値の符号が
+    /// 変わるなら true
+    fn face_ref(&self, r: &mut Value, own: &str, (what, turn): (&str, Turn)) -> Res<bool> {
         let id = match &*r {
             Value::Object(o) => o["block"].as_str().unwrap_or_default().to_string(),
             _ => own.to_string(),
@@ -211,10 +302,12 @@ impl Turner<'_> {
             Value::Object(o) => o.entry("surface").or_insert(json!(0)),
             r => r,
         };
-        let j = (slot.as_u64()).and_then(|i| face_to(i as usize, n, turn));
+        let i = slot.as_u64().map(|i| i as usize);
+        let j = i.and_then(|i| face_to(i, n, turn));
         let j = j.ok_or_else(|| format!("a solve or a pickup of {id} can't be reversed"))?;
         *slot = json!(j);
-        Ok(true)
+        let kind = i.and_then(|i| self.coefs(&id, i));
+        Ok(kind_turn(what, kind) == Some(Turn::Odd))
     }
 
     /// ブロック own の面の操作（ソルブ・ピックアップ）の並びを直す
@@ -247,7 +340,9 @@ impl Turner<'_> {
             };
             let mut moved = |k: &str| -> Res<bool> {
                 match o.get_mut(k) {
-                    Some(r) if !r.is_null() => self.face_ref(r, own, turn),
+                    Some(r) if !r.is_null() => {
+                        self.face_ref(r, own, (what.as_deref().unwrap_or("t"), turn))
+                    }
                     _ => Ok(false),
                 }
             };
@@ -303,7 +398,8 @@ impl Turner<'_> {
     }
 
     /// 値の住所 v（状態のピックアップの行）が裏返すブロックを指すなら直して、符号が変わるかを返す
-    fn address(&self, v: &mut Value) -> Res<bool> {
+    /// （edits は、値を読み書きする状態の上書きの並び）
+    fn address(&self, v: &mut Value, edits: &Edits) -> Res<bool> {
         let Some(id) = v["block"].as_str().map(str::to_string) else {
             return Ok(false);
         };
@@ -315,7 +411,14 @@ impl Turner<'_> {
             let turn = field_turn(&f).ok_or_else(no)?;
             let i = v["surface"].as_u64().unwrap_or_default() as usize;
             v["surface"] = json!(face_to(i, self.faces(&id)?, turn).ok_or_else(no)?);
-            return Ok(turn == Turn::Odd);
+            let kind = self.coefs_in(&id, i, edits);
+            let odd = match (v["index"].as_u64(), kind) {
+                (Some(k), Some(c)) if f == "asph" => c.asph_odd(k as usize),
+                // 並びの全部は、写す先と元が同じ読み方（[`turn_refs`]）なので、どちらも符号を変えなければ同じ
+                (None, Some(Coefs::Tilted | Coefs::Irregular)) if f == "asph" => false,
+                _ => turn == Turn::Odd,
+            };
+            return Ok(odd);
         }
         let item = v["item"].as_str().unwrap_or_default();
         let place = item.starts_with("decenter") || item.starts_with("tilt");
@@ -683,6 +786,10 @@ fn names(group: &str, v: &[Block], t: &Turner) -> ReversedNames {
     for (id, b) in &t.inner {
         let faces = t.sizes.get(id).map_or(0, |x| x.faces);
         out.faces.insert(id.clone(), if b.air { 0 } else { faces });
+        let coefs = t.sizes.get(id).map(|x| x.coefs.clone());
+        if let Some(v) = coefs.filter(|v| !v.is_empty()) {
+            out.coefs.insert(id.clone(), v);
+        }
         if b.tilted {
             for (k, neg) in [(0, true), (1, false)] {
                 let change = Change {
@@ -775,12 +882,38 @@ fn turn_mods(bs: &mut Value, t: &Turner) -> Res<()> {
 
 /// ブロックの並びの外で、裏返すブロックを指す所を直す
 fn turn_refs(v: &mut Value, group: &str, t: &Turner, names: &ReversedNames) -> Res<()> {
+    let mut edits: BTreeMap<String, Edits> = BTreeMap::new();
+    for st in crate::refs::arr_mut(v, "states") {
+        let own = edits
+            .entry(st["name"].as_str().unwrap_or_default().to_string())
+            .or_default();
+        for (id, m) in st["set"].as_object().into_iter().flatten() {
+            if let Some(list) = m.get("surface_edits").filter(|x| !x.is_null()) {
+                let list = serde_json::from_value(list.clone());
+                own.insert(id.clone(), list.map_err(|e| format!("{id}: {e}"))?);
+            }
+        }
+    }
+    let none = Edits::new();
     for st in crate::refs::arr_mut(v, "states") {
         let name = st["name"].as_str().unwrap_or_default().to_string();
+        let here = edits.get(&name).unwrap_or(&none);
         for p in crate::refs::arr_mut(st, "picks") {
             let own = p["src"].is_null();
-            let dst = t.address(&mut p["to"])?;
-            let src = if own { dst } else { t.address(&mut p["src"])? };
+            // 元の状態（空は基本）では、同じ面でも種類が違うことがある
+            let from = (p["from"].as_str())
+                .and_then(|n| edits.get(n))
+                .unwrap_or(&none);
+            let mut origin = p[if own { "to" } else { "src" }].clone();
+            if t.mixed(&p["to"], here) != t.mixed(&origin, from) {
+                let block = p["to"]["block"].as_str().unwrap_or_default();
+                return Err(format!("a pickup of asph of {block} can't be reversed"));
+            }
+            let dst = t.address(&mut p["to"], here)?;
+            let src = t.address(&mut origin, from)?;
+            if !own {
+                p["src"] = origin;
+            }
             if own {
                 if let Some(o) = p.as_object_mut() {
                     o.remove("src");

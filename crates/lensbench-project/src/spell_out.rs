@@ -210,7 +210,8 @@ pub fn spell_out(p: &Project, env: &Env) -> Option<Project> {
                 };
                 // 上書きで書けない値は書かない
                 let ok = |s: &Map<String, Value>| {
-                    crate::surface_edit::set_to_fields(s, cb, 1.0, 1.0).is_ok()
+                    crate::surface_edit::set_to_fields(s, cb, crate::surface_edit::Signs::SAME)
+                        .is_ok()
                 };
                 if let Some(set) = set.filter(ok) {
                     add.push(SurfaceEdit {

@@ -191,6 +191,12 @@ impl Form {
     }
 }
 
+/// Irregular の値の並び（[`Form::Irregular`]）の i 番目が、z を裏返すと符号の変わるものか（傾き x・y と Zs・Za・Zc。
+/// 偏心と項の角度はそのまま）
+pub fn irregular_z_odd(i: usize) -> bool {
+    (2..7).contains(&i)
+}
+
 impl Surface {
     /// 面の種類
     pub fn typ(&self) -> SurfType {
@@ -623,8 +629,8 @@ impl Surface {
                 }
             }
             Form::Irregular { p } => {
-                for i in 2..7 {
-                    p[i] = -p[i];
+                for (_, a) in p.iter_mut().enumerate().filter(|x| irregular_z_odd(x.0)) {
+                    *a = -*a;
                 }
             }
             _ => {

@@ -262,7 +262,7 @@ pub(crate) fn seen_from_outside(s: &System, map: &mut [SurfOrigin], blocks: &[Bl
         o.edit.inner_end.extend(e);
     }
     for (j, o) in map.iter_mut().enumerate() {
-        let (_, st) = crate::surface_edit::signs_at(s, j);
+        let st = crate::surface_edit::signs_at(s, j).t;
         let t = o.edit.t("", st * s.surfaces[j].t);
         o.edit.inner_t.insert(0, (String::new(), t));
     }
@@ -327,7 +327,7 @@ pub(crate) fn gap_to_next_face(
     }
     let runs = crate::block_runs(map, block, Some(false));
     let [_, end] = runs.into_iter().find(|r| r[0] <= j && j <= r[1])?;
-    let st = crate::surface_edit::signs_at(s, j).1;
+    let st = crate::surface_edit::signs_at(s, j).t;
     let Some(next) = (j + 1..=end).find(|&k| !s.surfaces[k].is_coord_break()) else {
         // 最後の面: 戻りの座標ブレークにあるブロックの中の空気まで
         let own = |k: usize| {
@@ -462,7 +462,7 @@ pub(crate) fn replace_returns(
     })?;
     for (j, r) in returns(map) {
         if let (Some(tail), Some(last)) = (r.tail.filter(|t| *t != 0.0), j.checked_sub(1)) {
-            let (_, st) = crate::surface_edit::signs_at(s, last);
+            let st = crate::surface_edit::signs_at(s, last).t;
             map[last].edit.moved = st * tail;
         }
     }

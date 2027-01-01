@@ -150,8 +150,11 @@ pub fn history_rows(undo: &[Step], redo: &[Step]) -> Vec<HistoryRow> {
 }
 
 /// 要素の面の値の、文書の値（要素を光が進む向き）と面の表の値の符号の比（±1）: 要素の id・面（座標ブレークを除く、
-/// 系の並びの向き）・値の名前（[`crate::face_edit::block_sign`]）から。分からない面は 1
-pub type SignOf<'a> = &'a dyn Fn(&str, usize, &str) -> f64;
+/// 系の並びの向き）・値の名前と並びの中の番号（[`crate::face_edit::block_sign`]）から。分からない面は 1
+pub type SignOf<'a> = &'a dyn Fn(&str, usize, (&str, Option<usize>)) -> f64;
+
+/// 1 つの要素の [`SignOf`]
+type FaceSign<'a> = &'a dyn Fn(usize, (&str, Option<usize>)) -> f64;
 
 /// 文書 docs[0] から docs[1] への変更の段（kind は操作の種類。最適化の反映・差し替えなど、欄の書き換えは None）。
 /// rows は前後の文書の行（要素の名前と番号）。文書が無ければ（プロジェクトとして書けない）行の出し入れだけ。面の値は
@@ -307,7 +310,7 @@ fn changes(b: &DocView, docs: [Option<&Project>; 2], sign: SignOf) -> Vec<String
         match op {
             DocOp::SetBlock { block, fields } => {
                 let el = El::of(b, pb, block);
-                let face_sign = |i: usize, key: &str| sign(block, i, key);
+                let face_sign = |i: usize, key: (&str, Option<usize>)| sign(block, i, key);
                 if fields.len() == 1 {
                     if let (Some(new), Some(old_t)) =
                         (fields.get("t"), air_t_typed(&pa.blocks, block))
@@ -434,7 +437,7 @@ fn state_changes(
     for id in ids {
         let (was, new) = (x.set.get(id), y.set.get(id));
         let el = El::of(b, p, id);
-        let face_sign = |i: usize, key: &str| sign(id, i, key);
+        let face_sign = |i: usize, key: (&str, Option<usize>)| sign(id, i, key);
         let keys: BTreeSet<&String> = (was.iter().chain(&new)).flat_map(|m| m.keys()).collect();
         for k in keys {
             let of = [was, new].map(|m| m.and_then(|m| m.get(k)));
@@ -619,7 +622,7 @@ fn block_leaf(
     (p, id): (&Project, &str),
     path: &[String],
     [x, y]: [Option<&Value>; 2],
-    sign: &dyn Fn(usize, &str) -> f64,
+    sign: FaceSign,
 ) -> String {
     let row = list_row(path).and_then(|(i, f, rest)| {
         let b = lensbench_project::doc_ops::find_block(&p.blocks, id)?;
@@ -652,7 +655,7 @@ fn block_leaf(
             _ => face_part(key, rest),
         };
         let name = trf("surface {} {}", &[&(i + 1), &name]);
-        Some((name, flip * sign(i, key)))
+        Some((name, flip * sign(i, (key, idx))))
     });
     let (name, s) = row.unwrap_or_else(|| (block_field(path), 1.0));
     let name = match path {
@@ -831,7 +834,7 @@ fn edit_changes(
     el: &str,
     st: &str,
     [old, new]: [Option<&Value>; 2],
-    sign: &dyn Fn(usize, &str) -> f64,
+    sign: FaceSign,
 ) -> Vec<String> {
     let map = |v: Option<&Value>| -> BTreeMap<(u64, String), Value> {
         v.and_then(Value::as_array)
@@ -859,13 +862,21 @@ fn edit_changes(
     let mut out = Vec::new();
     for k in keys {
         let (s, f) = k;
-        let mut turn = sign(*s as usize, f);
+        let mut turn = sign(*s as usize, (f, None));
         let mut of = [ma.get(k).cloned(), mb.get(k).cloned()];
         if f == FIGURE {
             // 符号が替わるのは項の係数と格子の値だけ
-            let s = std::mem::replace(&mut turn, 1.0) * sign(*s as usize, "zern_coef");
+            let s = std::mem::replace(&mut turn, 1.0) * sign(*s as usize, ("zern_coef", None));
             for v in of.iter_mut().flatten() {
                 *v = lensbench_project::surface_edit::figure_signed(v, s).unwrap_or(v.take());
+            }
+        }
+        if f == "asph" {
+            // 符号が替わるかは項ごと（Irregular の偏心と角度は替わらない）
+            turn = 1.0;
+            let items = of.iter_mut().flatten().filter_map(Value::as_array_mut);
+            for (i, v) in items.flat_map(|a| a.iter_mut().enumerate()) {
+                *v = with_sign(v.take(), sign(*s as usize, (f, Some(i))));
             }
         }
         for (name, [x, y]) in parts_changed(f, of.each_ref().map(Option::as_ref)) {

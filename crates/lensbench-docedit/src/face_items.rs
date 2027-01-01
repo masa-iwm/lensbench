@@ -1,5 +1,6 @@
 //! BS の口の名前と、面の上書きの項目の名前
 
+use lensbench_project::surface_edit::Signs;
 use serde_json::{json, Value};
 
 /// 口の名前（口の先の並びの番号 0・1・2 の順）
@@ -83,7 +84,7 @@ pub(crate) fn set_items(
             continue;
         }
         let one: serde_json::Map<String, Value> = [(k.clone(), v.clone())].into_iter().collect();
-        for (f, x) in lensbench_project::surface_edit::set_to_fields(&one, cb, 1.0, 1.0)? {
+        for (f, x) in lensbench_project::surface_edit::set_to_fields(&one, cb, Signs::SAME)? {
             if f == FIGURE {
                 let parts = lensbench_project::surface_edit::figure_items(&x);
                 out.extend(parts.into_iter().map(|(f, x)| (i, name(f), x)));
@@ -118,7 +119,7 @@ pub(crate) fn edit_set(
     };
     let one: serde_json::Map<String, Value> =
         [(k.to_string(), e.value.clone())].into_iter().collect();
-    lensbench_project::surface_edit::fields_to_set(&one, cb, 1.0, 1.0).map(|set| (cb, set))
+    lensbench_project::surface_edit::fields_to_set(&one, cb, Signs::SAME).map(|set| (cb, set))
 }
 
 /// 面の上書きをブロックの surface_edits の JSON に（1 項目ずつ。面の鍵で書けない値は書かない。書けない値は
