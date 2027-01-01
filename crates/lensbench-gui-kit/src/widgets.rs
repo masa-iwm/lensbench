@@ -13,6 +13,7 @@ pub mod help;
 pub mod key_turn;
 pub mod mark;
 pub mod menu;
+pub mod mods;
 pub mod name_edit;
 pub mod num;
 pub mod outside;

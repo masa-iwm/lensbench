@@ -4,18 +4,20 @@
 
 use egui::{Key, Response, Ui};
 
+use super::mods;
 use lensbench_gui_base::i18n::trf;
 
 /// 入力欄が受けたキー（このフレーム）
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CellKeys {
     pub tab: bool,
+    /// Tab を Shift と押した
     pub shift: bool,
     pub up: bool,
     pub down: bool,
     pub enter: bool,
     pub esc: bool,
-    /// Ctrl（⌘）を押している
+    /// Enter を Ctrl（⌘）と押した
     pub command: bool,
 }
 
@@ -23,12 +25,12 @@ impl CellKeys {
     pub fn read(ui: &Ui) -> CellKeys {
         ui.input(|i| CellKeys {
             tab: i.key_pressed(Key::Tab),
-            shift: i.modifiers.shift,
+            shift: mods::of_key(i, &[Key::Tab]).shift,
             up: i.key_pressed(Key::ArrowUp),
             down: i.key_pressed(Key::ArrowDown),
             enter: i.key_pressed(Key::Enter),
             esc: i.key_pressed(Key::Escape),
-            command: i.modifiers.command,
+            command: mods::of_key(i, &[Key::Enter]).command,
         })
     }
 

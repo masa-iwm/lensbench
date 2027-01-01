@@ -3297,7 +3297,7 @@ stop surface {v} (1 to {last})	絞りの面 {v}（1〜{last}）
 configuration {c}: FLTP switches between angles and heights but field {} has no {op} row (lens unit {unit})	コンフィグ {c}: FLTP が角度と高さで入れ替わりますが、視野 {} に {op} の行がありません（レンズ単位 {unit}）
 field type {v} (0 to 3)	視野の種類 {v}（0〜3）
 pressure {v} atm	気圧 {v} atm
-temperature {v} °C	温度 {v} °C
+temperature {v} °C (give -273.15 °C or more)	温度 {v} °C（-273.15 °C 以上で与えてください）
 apodization type {v} (0 to 2)	アポダイゼーションの種類 {v}（0〜2）
 apodization factor {v}	アポダイゼーションの係数 {v}
 ray aiming {v} (0 to 2)	光線エイミング {v}（0〜2）
@@ -3442,7 +3442,10 @@ give one or more temperatures	温度を 1 つ以上与えてください
 housing expansion coefficient {a}	鏡筒の線膨張係数 {a}
 some air spaces have no expansion coefficient, so the housing doesn't expand (give the coefficient of the housing)	膨張係数の無い空気の間隔があり、鏡筒は伸び縮みしません（鏡筒の線膨張係数を与えてください）
 {} pressures for {} temperatures	気圧が {} 個、温度が {} 個です（同じ数にしてください）
-temperature {t} °C	温度 {t} °C
+temperature {t} °C (give -273.15 °C or more)	温度 {t} °C（-273.15 °C 以上で与えてください）
+the housing expansion coefficient {a} is taken in 1e-6/°C, which is almost no expansion (for {a} /°C give {per_deg})	鏡筒の線膨張係数 {a} の単位は 1e-6/°C なので、ほとんど伸び縮みしません（{a} /°C なら {per_deg} と与えてください）
+the housing expansion coefficient {a} is taken in 1e-6/°C, which is more than plastics expand (aluminum is about 23.6)	鏡筒の線膨張係数 {a} の単位は 1e-6/°C なので、樹脂より大きく伸び縮みします（アルミニウムで約 23.6）
+the temperature {t} °C is far from room temperature, so the glass indices are extrapolated (the glass catalogs don't give the range of their temperature formulas)	温度 {t} °C は室温から遠いので、ガラスの屈折率は外挿です（温度の式が使える範囲はガラスカタログにありません）
 pressure {p} atm	気圧 {p} atm
 surface {j}: no TCE for {name} (taken as 0)	面 {j}: {name} の TCE がありません（0 とします）
 surface {j}: a model glass has no TCE (taken as 0)	面 {j}: モデルガラスには TCE がありません（0 とします）
@@ -4181,7 +4184,7 @@ ISO 10110-1:2019. 3/ form, 4/ centering (surface tilt), 5/ imperfections, 6/ las
 {name}: no catalog data for {glass} (n_d, ν_d)	{name}: {glass} のカタログの値（n_d、ν_d）がありません
 {}: the extension must be html or svg	{}: 拡張子は html か svg にしてください
 no elements to draw (catalog elements are drawn with --catalog)	描く要素がありません（カタログ品は --catalog で描きます）
-no elements to draw (catalog elements are drawn with catalog: true)	描く要素がありません（カタログ品は catalog: true で描きます）
+no elements to draw (catalog elements are left out: draw them with --catalog on the command line, or catalog: true in serve)	描く要素がありません（カタログ品は除いています。コマンドの --catalog、serve の catalog: true で描けます）
 Write ISO 10110 drawings of the elements (custom elements by default): section with dimensions, the surface and material table, equation, coefficients and sag table of the surfaces that aren't spherical, title block	要素の ISO 10110 の図面をエクスポート（デフォルトは特注の要素）: 寸法つきの断面図、面と材料の表、球面でない面の式・係数・矢高の表、表題欄
 One sheet (A4 landscape) per glass element (the pieces of a cemented lens get a, b, …), and more sheets when the shape of a surface doesn't fit. An .html file holds every sheet (prints to PDF); an .svg file holds one sheet, or one file per sheet named <name>-<element>.svg (<name>-<element>-sheet2.svg, …). Tolerance fields are filled from a tolerance setting (--tolerance, the JSON of tolerance) and left blank otherwise	ガラスの要素ごとに 1 枚（A4 横。貼り合わせのレンズの要素は a・b … を付ける）。面の形が入らなければ続きの紙が付く。.html は全部の図面を 1 つに（印刷で PDF にできる）、.svg は 1 枚、2 枚以上なら 1 枚ずつ <名前>-<要素>.svg（続きの紙は <名前>-<要素>-sheet2.svg …）。公差の欄は公差の設定（--tolerance、tolerance の JSON）から入れ、無ければ空ける
 File to write (.html for every sheet, .svg)	エクスポートするファイル（全部の図面は .html、.svg）

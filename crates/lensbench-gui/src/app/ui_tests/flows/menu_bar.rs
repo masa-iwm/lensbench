@@ -343,7 +343,8 @@ fn flow_menu_bar_waits_for_the_question() {
     }
 }
 
-/// 印（チェック・丸）の付く項目を選んでもメニューは開いたまま（区画の表示などを続けて切り替えられる）。印の無い項目は選ぶと閉じる
+/// チェックの付く項目を選んでもメニューは開いたまま（区画の表示などを続けて切り替えられる）。印の無い項目と、1 つを選ぶ項目
+/// （丸の印）は選ぶと閉じる
 #[test]
 fn flow_menu_bar_marked_items_keep_the_menu_open() {
     let mut d = Drive::quiet("menu marked items", open(P5));
@@ -354,6 +355,10 @@ fn flow_menu_bar_marked_items_keep_the_menu_open() {
     assert!(d.shown("Show timings"), "a marked item closed the menu");
     d.press("Show timings");
     assert!(d.shown("Show timings"), "a second press closed the menu");
+    // 1 つを選ぶ項目は、親のメニューまで閉じる（テーマ。次のクリックが、メニューを閉じるのに使われない）
+    d.press("Theme");
+    d.press("Light");
+    assert!(!d.shown("Show timings"), "the theme left the menu open");
     // 印の無い項目は閉じる（ファイルの「新規」）
     d.press_role("File", Role::Button);
     d.press(FILE);

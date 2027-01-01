@@ -1,7 +1,7 @@
 //! 表のキー・キーボードの欄・面の挿入削除と、決めたことを当てる（table.rs から分けた）
 
 use super::*;
-use lensbench_gui_kit::widgets::sheet;
+use lensbench_gui_kit::widgets::{mods::of_key, sheet};
 
 /// 出ている行・列の中で、セル (j, col) から Tab（d = 1）・Shift+Tab（-1）で移る先
 fn tab_to(v: &View, (j, col): (usize, Col), d: i32) -> (usize, Col) {
@@ -16,7 +16,10 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
     // 打った文字（Ctrl・Alt なし）。セルの書き換えをその文字から始める。選んでいる間は IME をつないでおく
     let at = out.cur_rect.unwrap_or(ui.max_rect());
     let typed = lensbench_gui_kit::widgets::cell_ime::wait(ui, st.cur.map(|_| at), true);
-    let typed = typed.then(String::new);
+    // Backspace は空の入力欄から（ほかの表と同じ）。種類には空が無い
+    let back = st.cur.is_some_and(|x| x.1 != Col::Type);
+    let back = back && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Backspace));
+    let typed = (typed || back).then(String::new);
     // Shift+F10: 今のセルの右クリックの欄をキーボードで
     if lensbench_gui_kit::widgets::menu::menu_key(ui) {
         if let Some((j, col)) = st.cur {
@@ -84,13 +87,13 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
             i.key_pressed(Key::ArrowLeft),
             i.key_pressed(Key::ArrowRight),
             i.key_pressed(Key::Tab)
-                .then_some(if i.modifiers.shift { -1 } else { 1 }),
+                .then_some(if of_key(i, &[Key::Tab]).shift { -1 } else { 1 }),
             i.key_pressed(Key::Enter),
             i.key_pressed(Key::F2),
             i.key_pressed(Key::Escape),
-            i.modifiers.command,
+            of_key(i, &[Key::Enter]).command,
             // 文字を打つと書き換えを始めるので、ロックは Ctrl+L
-            i.modifiers.command && i.key_pressed(Key::L),
+            of_key(i, &[Key::L]).command && i.key_pressed(Key::L),
         )
     });
     // コピー（Ctrl+C）・切り取りはコピーだけ・貼り付け（Ctrl+V）。タブ区切りで Excel と行き来できる
@@ -199,7 +202,7 @@ pub(super) fn key_input(ui: &mut Ui, st: &mut LensData, c: &Ctx, v: &View, out: 
         }
         if let Some(m) = moved {
             // Shift+↑↓ は範囲を広げる
-            let shift = ui.input(|i| i.modifiers.shift);
+            let shift = ui.input(|i| of_key(i, &[Key::ArrowUp, Key::ArrowDown]).shift);
             if shift && (up || down) {
                 st.anchor = st.origin().or(Some(j));
             } else if up || down || m.0 != j {

@@ -574,6 +574,31 @@ fn a_beam_wider_than_the_lens_is_noted() {
     assert_eq!(found(&sv), None);
 }
 
+/// 室温から遠い温度では、屈折率が外挿になる注意を注意の一覧と解析の結果に出す。ふつうの温度と、屈折率を環境に合わせない系には出さない
+#[test]
+fn a_far_temperature_is_noted() {
+    let sv = Session::new();
+    let found = |env: Value| -> Vec<Notice> {
+        let mut p = project(
+            json!({"pixel_um": 5, "pixels": [100, 100], "qe": 0.5}),
+            cat_source("SLD-840"),
+        );
+        let lens = json!({"type": "lens", "id": "G", "source": {"surfaces": [
+            {"radius": 50, "t": 5, "medium": "N-BK7"}, {"radius": -50}]}});
+        p["blocks"].as_array_mut().unwrap().insert(2, lens);
+        p["environment"] = env;
+        open(&sv, p);
+        let n = notices(&sv).into_iter();
+        n.filter(|n| n.kind == "temperature").collect()
+    };
+    let n = found(json!({"temperature_c": 500, "adjust_index": true}));
+    assert!(n.len() == 1 && n[0].text.contains("500 °C"), "{n:?}");
+    let v = call(&sv, "analyze", json!({"cmd": "spot"}));
+    assert!(v["warnings"].to_string().contains(&n[0].text), "{v}");
+    assert!(found(json!({"temperature_c": 60, "adjust_index": true})).is_empty());
+    assert!(found(json!({"temperature_c": 500, "adjust_index": false})).is_empty());
+}
+
 /// ガラスの厚みが負の系は計算が通ってしまうので、注意の一覧と解析の結果で、その面を持つ要素を指す。鏡で戻る系の負の
 /// 厚み・ガラスの中で折る系には出さない
 #[test]

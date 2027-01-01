@@ -409,7 +409,7 @@ pub(super) fn typing_in(ui: &Ui) -> bool {
 
 /// 右クリックの欄を開くキー（Shift+F10）が押された
 pub fn menu_key(ui: &Ui) -> bool {
-    ui.input(|i| i.modifiers.shift && i.key_pressed(Key::F10))
+    ui.input(|i| super::mods::of_key(i, &[Key::F10]).shift && i.key_pressed(Key::F10))
 }
 
 /// `pos` に浮かせた欄を出す。`add` は中身を描き、何かを選んだら true を返す。

@@ -528,3 +528,23 @@ fn one_column_with_its_name_comes_back() {
     );
     assert!(matches!(acts[..], [Act::Refused(_)]), "{acts:?}");
 }
+
+/// CSV の頭の列は面の番号。曲率から戻した半径の端数は書かず、読み戻しても・同じ字で決めても何も変わらない
+#[test]
+fn the_csv_numbers_the_surfaces_and_writes_clean_radii() {
+    let mut rows = linked_rows();
+    rows[1].r = 1.0 / (1.0 / 62.75) - 6.4e-14;
+    assert_ne!(rows[1].r, 62.75);
+    let cols = [Col::R, Col::T];
+    let csv = csv_text(&rows, &cols);
+    let lines: Vec<&str> = csv.lines().collect();
+    assert!(lines[0]
+        .trim_start_matches('\u{feff}')
+        .starts_with(tr("Surface")));
+    assert!(lines[2].starts_with("1,62.75,"), "{}", lines[2]);
+    assert_eq!(
+        paste_all(&rows, &[0], 0, &table_io::csv_to_tsv(&csv), None),
+        []
+    );
+    assert_eq!(commit_act(&rows[1], 1, Col::R, "62.75"), None);
+}

@@ -70,6 +70,9 @@ impl Sheet for Rows {
     }
 }
 
+#[path = "sheet_mods_tests.rs"]
+mod mods_tests;
+
 struct Bench {
     ctx: egui::Context,
     t: f64,

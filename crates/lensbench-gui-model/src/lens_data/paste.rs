@@ -61,7 +61,15 @@ pub fn copy_text(
 /// 表の全部の面を CSV のファイルの中身に（見出しつき。表計算が UTF-8 と読むよう頭に BOM を置く）
 pub fn csv_text(rows: &[Row], cols: &[Col]) -> String {
     let all: Vec<usize> = (0..rows.len()).collect();
-    let lines = text_rows(rows, &all, cols, true);
+    let mut lines = text_rows(rows, &all, cols, true);
+    // 面の番号（読み戻すときは、列の名前に無いので使わない）
+    for (k, line) in lines.iter_mut().enumerate() {
+        let no = match k {
+            0 => tr("Surface").to_string(),
+            k => (k - 1).to_string(),
+        };
+        line.insert(0, no);
+    }
     format!("\u{feff}{}\n", table_io::write(&lines, Sep::Comma))
 }
 

@@ -301,7 +301,7 @@ pub(crate) fn ui(ui: &mut Ui, st: &mut LensData, pf: &mut LensTable, c: &Ctx) ->
         fold,
         weak,
         accent,
-        shift_down: ui.input(|i| i.modifiers.shift),
+        shift_down: ui.input(|i| lensbench_gui_kit::widgets::mods::of_click(i).shift),
         bire,
         cur_typ: st
             .cur

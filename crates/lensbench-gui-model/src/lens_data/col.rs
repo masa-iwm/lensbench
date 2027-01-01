@@ -225,7 +225,7 @@ impl Col {
     pub fn edit_text(self, r: &Row) -> String {
         match self {
             Col::R if r.r.is_infinite() => String::new(),
-            Col::R => edit_num(r.r),
+            Col::R => edit_num(typed_radius(r.r)),
             Col::T => edit_num(r.t),
             Col::Semi if r.semi_auto => "auto".into(),
             Col::Semi => edit_num(r.semi),
@@ -416,4 +416,14 @@ pub fn var_names(
     let fits = |k: &usize| *k == j || ro(*k, col).is_none() && !rows.get(*k).is_none_or(flat);
     let names = (sel.iter().filter(|k| fits(k))).filter_map(|k| name(*k));
     vec![names.collect()]
+}
+
+/// 曲率から戻した半径の端数（62.75 が 62.749999999999936 になる）を落とす。1e-14 より大きく違う値はそのまま
+fn typed_radius(r: f64) -> f64 {
+    let short: f64 = format!("{r:.12e}").parse().unwrap_or(r);
+    if (short - r).abs() <= 1e-14 * r.abs() {
+        short
+    } else {
+        r
+    }
 }

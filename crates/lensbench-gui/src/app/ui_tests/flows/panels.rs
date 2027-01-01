@@ -327,11 +327,11 @@ fn flow_system_settings_camera() {
     d.press("Camera");
     d.press("Sensor");
     // 仮の値で始まる
-    d.type_into("pixel_um", 0, "5");
-    d.type_into("pixels", 0, "100, 80");
-    d.type_into("qe", 0, "0.5");
+    d.type_into("Pixel size", 0, "5");
+    d.type_into("Pixel count", 0, "100, 80");
+    d.type_into("Quantum efficiency", 0, "0.5");
     d.press("Exposure");
-    d.type_into("exposure_target_e", 0, "8000");
+    d.type_into("Exposure target", 0, "8000");
     let last = |d: &mut Drive| {
         serde_json::to_value(d.h.state_mut().c.d.doc.truth())
             .ok()
@@ -351,7 +351,7 @@ fn flow_system_settings_camera() {
     );
     assert_eq!(b["exposure_target_e"], 8000.0, "[camera] {b}");
     // 露光時間と目標は一緒に書けない
-    d.type_into("exposure_s", 0, "0.01");
+    d.type_into("Exposure time", 0, "0.01");
     let b = last(&mut d);
     assert!(b.get("exposure_s").is_none(), "[camera] {b}");
 }

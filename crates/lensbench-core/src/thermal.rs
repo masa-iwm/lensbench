@@ -48,6 +48,37 @@ pub struct Thermal {
     pub warnings: Vec<String>,
 }
 
+/// 鏡筒の線膨張係数 a [1e-6/°C] の桁がおかしいときの注意。1/°C のつもりの値（0.000023）は、膨張なしと同じ答えになるのに
+/// 気付けない。低膨張のガラスセラミックスは 0.05 ほど、樹脂は 200 ほどまであるので、その外だけ
+fn odd_tce(a: f64) -> Option<String> {
+    let per_deg = crate::text::fmt_num((a * 1e12).round() / 1e6);
+    match a.abs() {
+        x if x > 0.0 && x < 0.01 => Some(format!(
+            "the housing expansion coefficient {a} is taken in 1e-6/°C, which is almost no expansion (for {a} /°C give {per_deg})"
+        )),
+        x if x > 300.0 => Some(format!(
+            "the housing expansion coefficient {a} is taken in 1e-6/°C, which is more than plastics expand (aluminum is about 23.6)"
+        )),
+        _ => None,
+    }
+}
+
+/// ガラスの屈折率を、室温から遠く離れた温度 temps [°C] へ外挿しているときの注意（屈折率を環境に合わせる系で、カタログの
+/// ガラスがあるとき）。温度の式が使える範囲はカタログに無いので、広めに決めた範囲の外だけ
+pub fn extrapolation_note(s: &System, temps: &[f64]) -> Option<String> {
+    let t = temps.iter().find(|t| !(-150.0..=200.0).contains(*t))?;
+    let catalog = |m: &Material| match m {
+        Material::Glass(name) => s
+            .glasses
+            .get(name)
+            .is_some_and(|g| g.formula != crate::usermaterial::USER_FORMULA),
+        _ => false,
+    };
+    (s.adjust_index && s.surfaces.iter().any(|d| catalog(&d.mat))).then(|| {
+        format!("the temperature {t} °C is far from room temperature, so the glass indices are extrapolated (the glass catalogs don't give the range of their temperature formulas)")
+    })
+}
+
 /// 面 j の線膨張係数 [1/°C]（モジュールの説明の規則）
 fn alpha(s: &System, j: usize, warn: &mut Vec<String>) -> f64 {
     let glass_tce = |m: &Material, warn: &mut Vec<String>| -> Option<f64> {
@@ -151,7 +182,7 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
         .iter()
         .find(|t| !(t.is_finite() && **t >= -273.15))
     {
-        invalid!("temperature {t} °C");
+        invalid!("temperature {t} °C (give -273.15 °C or more)");
     }
     if let Some(p) = spec
         .pressures
@@ -163,7 +194,7 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
     if let Some(a) = spec.housing_tce.filter(|a| !a.is_finite()) {
         invalid!("housing expansion coefficient {a}");
     }
-    let mut warnings = Vec::new();
+    let mut warnings: Vec<String> = spec.housing_tce.and_then(odd_tce).into_iter().collect();
     let mut s0 = s.config(base)?;
     if s0.configs.is_some() {
         s0.set_config_count(1)?;
@@ -179,6 +210,7 @@ pub fn make_thermal(s: &System, base: usize, spec: &ThermalSpec) -> Result<Therm
                 .into(),
         );
     }
+    warnings.extend(extrapolation_note(&s0, &spec.temps));
     let img = s0.image();
     let t_nom = s0.temperature;
     let al: Vec<f64> = (0..=img).map(|j| alpha(&s0, j, &mut warnings)).collect();

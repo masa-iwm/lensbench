@@ -158,7 +158,8 @@ pub fn write_act(r: &Row, j: usize, col: Col, text: &str, force: bool) -> Option
         Col::Mech => same_num(r.mech),
         Col::Chip => same_num(r.chip),
         Col::Type => v.as_str() == Some(r.typ.as_str()),
-        Col::R => same_num(r.r),
+        // 欄の字は半径の端数を落としてある
+        Col::R => same_num(r.r) || text.trim() == col.edit_text(r),
         Col::T if v.get("$f").is_some() => r.t.is_infinite(),
         Col::T => v.as_f64() == Some(r.t),
         Col::Conic => same_num(r.k),

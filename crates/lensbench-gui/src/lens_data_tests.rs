@@ -808,4 +808,72 @@ fn ui_a_choice_goes_into_the_selected_rows() {
     assert_eq!(edited(&acts).len(), 3, "{acts:?}");
     let acts = run(Col::Coating, [typed("AR"), enter()].concat());
     assert_eq!(edited(&acts).len(), 1, "{acts:?}");
+    // 打った名前は Ctrl+Enter で全部に。Ctrl を離したのが同じフレームに届いても（描画が遅いとき）
+    let ctrl = key_mod(egui::Key::Enter, egui::Modifiers::COMMAND);
+    let released = egui::Event::ModifiersChanged(egui::Modifiers::NONE);
+    for press in [vec![ctrl.clone()], vec![ctrl, released]] {
+        for (col, text) in [(Col::Coating, "AR"), (Col::T, "7")] {
+            let acts = run(col, [typed(text), vec![press.clone(), Vec::new()]].concat());
+            assert_eq!(edited(&acts).len(), 3, "{press:?} {acts:?}");
+        }
+    }
+}
+
+/// 表のキーの Shift・Ctrl は押したときの物（離したのが同じフレームに届いても）
+#[test]
+fn ui_modifiers_released_in_the_same_frame_still_count() {
+    let rows = sample_rows();
+    let quick = |k, m| {
+        let released = egui::Event::ModifiersChanged(egui::Modifiers::NONE);
+        vec![vec![key_mod(k, m), released], Vec::new()]
+    };
+    let mut st = LensData {
+        active: KeyTurn::taken(),
+        cur: Some((3, Col::T)),
+        ..Default::default()
+    };
+    drive(
+        &mut st,
+        &rows,
+        quick(egui::Key::ArrowUp, egui::Modifiers::SHIFT),
+    );
+    assert_eq!((st.cur, st.anchor), (Some((2, Col::T)), Some(3)));
+    drive(
+        &mut st,
+        &rows,
+        quick(egui::Key::Tab, egui::Modifiers::SHIFT),
+    );
+    assert_eq!(st.cur, Some((2, Col::R)));
+}
+
+/// Backspace は空の入力欄を開く: Esc で元のまま、続けて打てばその字、膜は Enter で消える。種類のセルでは何もしない
+#[test]
+fn ui_backspace_starts_from_an_empty_cell() {
+    let mut rows = sample_rows();
+    rows[2].coating = "AR".into();
+    let back = || vec![vec![key(egui::Key::Backspace)], Vec::new(), Vec::new()];
+    let enter = || vec![vec![key(egui::Key::Enter)], Vec::new()];
+    let run = |col: Col, frames: Vec<Vec<egui::Event>>| {
+        let mut st = LensData {
+            active: KeyTurn::taken(),
+            cur: Some((2, col)),
+            ..Default::default()
+        };
+        let acts = drive(&mut st, &rows, frames);
+        let edits: Vec<_> = (acts.into_iter())
+            .filter_map(|a| match a {
+                Act::Edit { j, value, .. } => Some((j, value)),
+                _ => None,
+            })
+            .collect();
+        (edits, st.edit.is_some())
+    };
+    let seven = vec![vec![egui::Event::Text("7".into())], Vec::new()];
+    let got = run(Col::T, [back(), seven, enter()].concat());
+    assert_eq!(got, (vec![(2, json!(7.0))], false));
+    let got = run(Col::Coating, [back(), enter()].concat());
+    assert_eq!(got, (vec![(2, json!(""))], false));
+    let esc = vec![vec![key(egui::Key::Escape)], Vec::new()];
+    assert_eq!(run(Col::Coating, [back(), esc].concat()), (vec![], false));
+    assert_eq!(run(Col::Type, back()), (vec![], false));
 }

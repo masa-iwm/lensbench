@@ -38,12 +38,13 @@ impl Session {
         n
     }
 
-    /// 解析の結果に足す、解析の外の注意（[`Session::fit`]・[`from_source::glass_notes`]・[`from_source::overlap_notes`]・[`Session::beam_notes`]）
+    /// 解析の結果に足す、解析の外の注意（[`Session::fit`]・[`from_source::glass_notes`]・[`from_source::overlap_notes`]・[`from_source::temperature_note`]・[`Session::beam_notes`]）
     pub(crate) fn system_notes(&self) -> Vec<String> {
         let mut out = self.fit().notes.clone();
         if let Ok(sys) = self.current_system() {
             out.extend(from_source::glass_notes(&sys));
             out.extend(from_source::overlap_notes(&sys));
+            out.extend(from_source::temperature_note(&sys));
         }
         let beam = self.beam_notes();
         out.extend(beam.overfill);
@@ -72,7 +73,7 @@ fn headed(head: &str, msg: &str) -> String {
 }
 
 /// `notices` {}: 読み込んだ文書の注意の一覧（[`NoticesView`]）。並びは 合わせた値 → 動き → 光源 → 検出器 → 機構部品 →
-/// 代わりのモデルガラス → データの無い膜 → 厚みが負のガラス → 光束が玉より太い → ミラーの縁の外の光 → マクロのソルブ → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
+/// 代わりのモデルガラス → データの無い膜 → 厚みが負のガラス → 重なる玉や鏡 → 室温から遠い温度 → 光束が玉より太い → ミラーの縁の外の光 → マクロのソルブ → 読んだとき。同じ文は 1 つにまとめる。システムは変えない
 pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     known_keys(p, &[])?;
     let mut out = Vec::new();
@@ -174,6 +175,10 @@ pub(super) fn notices(sess: &Session, p: &Value) -> Result<Value, RpcErr> {
     for t in from_source::overlap_notes(&sys) {
         let at = placed(&t, &blocks).map(|id| Target::Block(id.into()));
         out.push(notice("overlap", false, t, at));
+    }
+    // 室温から遠い温度（ガラスの屈折率の外挿）
+    if let Some(t) = from_source::temperature_note(&sys) {
+        out.push(notice("temperature", false, t, None));
     }
     // 光束が玉や鏡より太い（光線を一番止める面の要素を指す）
     let beam = sess.beam_notes();

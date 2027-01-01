@@ -294,7 +294,7 @@ fn edit_cell(ui: &mut Ui, e: &mut Editing, c: &Ctx, v: &View, out: &mut Out, j: 
     }
     let (up, down, enter_k, esc) = (keys.up, keys.down, keys.enter, keys.esc);
     // Ctrl+Enter: 選んだ行全部に（[`Out::fill`]）
-    let fill_key = ui.input(|i| i.modifiers.command);
+    let fill_key = keys.command;
     let mv = keys.nav(!col.has_list());
     e.leave.drawn(&resp, e.text.clone());
     if col.has_list() {

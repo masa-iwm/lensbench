@@ -562,7 +562,7 @@ fn table(
     let weak = crate::theme::weak_text(ui.visuals());
     let accent = ui.visuals().selection.stroke.color;
     let active = crate::theme::state(ui.visuals());
-    let shift = ui.input(|i| i.modifiers.shift);
+    let shift = ui.input(|i| super::mods::of_click(i).shift);
     egui::ScrollArea::horizontal()
         .id_salt(id.with("h"))
         .show(ui, |ui| {

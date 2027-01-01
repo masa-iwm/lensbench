@@ -343,3 +343,18 @@ pub(super) fn analysis_label(cmd: &str, name: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+/// カメラの項目の短い名前（設定のオブジェクトの欄は、英語では項目の名前がそのまま出るので）
+pub(super) fn camera_label(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "sensor.pixel_um" => "Pixel size",
+        "sensor.pixels" => "Pixel count",
+        "sensor.qe" => "Quantum efficiency",
+        "sensor.full_well" => "Full well",
+        "sensor.read_noise" => "Read noise",
+        "sensor.bits" => "AD bits",
+        "exposure_s" => "Exposure time",
+        "exposure_target_e" => "Exposure target",
+        _ => return None,
+    })
+}

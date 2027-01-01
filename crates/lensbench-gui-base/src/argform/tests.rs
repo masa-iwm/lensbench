@@ -187,3 +187,13 @@ fn nest_and_flatten_round_trip() {
     assert_eq!(f["detector.noise.shot"], "true");
     assert_eq!(f["reference"], "flat");
 }
+
+/// カメラの項目の欄には、項目の名前（`exposure_target_e`）でなく短い名前を出す
+#[test]
+fn camera_fields_have_short_names() {
+    let of = |name: &str| ArgSpec::parse(&json!({"name": name, "type": "num"})).unwrap();
+    assert_eq!(of("exposure_s").label, Some("Exposure time"));
+    assert_eq!(of("exposure_target_e").label, Some("Exposure target"));
+    assert_eq!(of("sensor.full_well").label, Some("Full well"));
+    assert_eq!(of("other").label, None);
+}

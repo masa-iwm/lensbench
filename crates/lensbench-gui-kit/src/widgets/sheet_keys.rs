@@ -4,6 +4,7 @@ use egui::{Key, Ui};
 
 use lensbench_gui_base::num::nudge;
 
+use super::super::mods::of_key;
 use super::{paste, step, Out, SheetState};
 use lensbench_gui_base::sheet::{deleting, Deleting, Kind, Sheet};
 
@@ -17,8 +18,9 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
     let (n, m) = (sh.rows(), sh.cols());
     // Ctrl+A は取る（どのパネルでも効く「次の状態」に渡さない）
     // （Ctrl+Shift+A は「前の状態」なので取らない）
-    let all =
-        ui.input_mut(|i| !i.modifiers.shift && i.consume_key(egui::Modifiers::COMMAND, Key::A));
+    let all = ui.input_mut(|i| {
+        !of_key(i, &[Key::A]).shift && i.consume_key(egui::Modifiers::COMMAND, Key::A)
+    });
     // 打ち込めるセルを選んでいる間は IME をつないでおく。打った字は空の入力欄に渡す
     let types = |(r, c): (usize, usize)| {
         if r < n {
@@ -31,7 +33,23 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
     let at = st.cur.is_some_and(types).then_some(at);
     let typed = super::super::cell_ime::wait(ui, at, false).then(String::new);
     let ev = ui.input(|i| {
-        let mods = i.modifiers;
+        // 下で読むキーを足したら、ここにも足す（抜けると、押したときの Shift・Ctrl が見えない）
+        let mods = of_key(
+            i,
+            &[
+                Key::ArrowUp,
+                Key::ArrowDown,
+                Key::ArrowLeft,
+                Key::ArrowRight,
+                Key::PageUp,
+                Key::PageDown,
+                Key::Tab,
+                Key::Home,
+                Key::End,
+                Key::Delete,
+                Key::Space,
+            ],
+        );
         let copy = i
             .events
             .iter()
@@ -58,7 +76,7 @@ fn keys_inner(ui: &mut Ui, st: &mut SheetState, sh: &dyn Sheet, out: &mut Out) -
             del: i.key_pressed(Key::Delete),
             back: i.key_pressed(Key::Backspace),
             space: i.key_pressed(Key::Space),
-            dup: mods.command && i.key_pressed(Key::D),
+            dup: of_key(i, &[Key::D]).command && i.key_pressed(Key::D),
             all: false,
             esc: i.key_pressed(Key::Escape),
             shift: mods.shift,

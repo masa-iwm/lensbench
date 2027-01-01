@@ -1098,7 +1098,9 @@ impl System {
                     invalid!("field type {v} (0 to 3)");
                 }
                 Kind::Pres if v < 0.0 => invalid!("pressure {v} atm"),
-                Kind::Temp if v < -273.15 => invalid!("temperature {v} °C"),
+                Kind::Temp if v < -273.15 => {
+                    invalid!("temperature {v} °C (give -273.15 °C or more)")
+                }
                 Kind::Afocal if v != 0.0 && v != 1.0 => invalid!("{} = {v} (0 or 1)", p.name()),
                 Kind::ApodType if v.fract() != 0.0 || !(0.0..=2.0).contains(&v) => {
                     invalid!("apodization type {v} (0 to 2)");

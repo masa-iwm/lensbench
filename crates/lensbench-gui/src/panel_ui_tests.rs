@@ -30,7 +30,7 @@ fn sys() -> Rc<Sys> {
             ("STANDARD".into(), String::new(), false),
             ("STANDARD".into(), String::new(), false),
         ],
-        units: vec!["L1".into()],
+        units: vec!["L1".into(), "L2, R".into()],
         waves: 1,
         ..Default::default()
     })
@@ -82,6 +82,30 @@ fn optim_add_variable() {
     assert_eq!(h.state().vars.len(), 1);
     assert_eq!(h.state().vars[0].name, "3.t");
     assert_eq!(h.state().params().unwrap()["vars"][0]["name"], "3.t");
+    // 例のとおりコンマで並べると、1 つずつの行に（もうある物は足さない）
+    let edit = h.get(
+        by().role(egui::accesskit::Role::TextInput)
+            .label("7.t, lens2.tx, …"),
+    );
+    edit.focus();
+    edit.type_text("3.t, 4.t, 5.t");
+    h.run_steps(4);
+    h.get_by_label("Add").click_accesskit();
+    h.run_steps(4);
+    let names: Vec<_> = h.state().vars.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["3.t", "4.t", "5.t"]);
+    // コンマの入った玉の名前は、1 つの行のまま
+    let edit = h.get(
+        by().role(egui::accesskit::Role::TextInput)
+            .label("7.t, lens2.tx, …"),
+    );
+    edit.focus();
+    edit.type_text("L2, R.tx, 2.t");
+    h.run_steps(4);
+    h.get_by_label("Add").click_accesskit();
+    h.run_steps(4);
+    let names: Vec<_> = h.state().vars.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names[3..], ["L2, R.tx", "2.t"]);
 }
 
 // ---------------------------------------------------------------- 差し替え

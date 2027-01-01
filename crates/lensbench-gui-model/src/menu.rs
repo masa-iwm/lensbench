@@ -265,9 +265,9 @@ impl Mark {
         }
     }
 
-    /// 選んでもメニューを閉じない（続けて切り替えられる）
+    /// 選んでもメニューを閉じない（続けて切り替えられるチェックだけ。1 つを選ぶ物は、選んだら閉じる）
     pub fn stays(self) -> bool {
-        matches!(self, Mark::Check(_) | Mark::Radio(_))
+        matches!(self, Mark::Check(_))
     }
 }
 

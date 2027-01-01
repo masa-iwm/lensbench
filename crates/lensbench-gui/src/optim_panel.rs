@@ -20,7 +20,8 @@ use lensbench_design::views::OptimizeView;
 use lensbench_gui_model::run_out;
 use lensbench_gui_model::run_set::opt::sheets::{par_cols, Cands, StateList, TermSheet, VarSheet};
 use lensbench_gui_model::run_set::opt::{
-    no_compensators, type_hint, var_example, OptSet, TermRow, VarRow, DESC, RUN_FIELDS, TERM_TYPES,
+    no_compensators, type_hint, typed_vars, var_example, OptSet, TermRow, VarRow, DESC, RUN_FIELDS,
+    TERM_TYPES,
 };
 
 /// 設定の欄を並べる（names の順）。値を変えたら true
@@ -82,25 +83,33 @@ pub(crate) fn vars_ui(
             || &*c.sys,
             set,
         );
-        if let Some(n) = pp::menu_button(
+        let pick = pp::menu_button(
             ui,
             || &*c.sys,
             set,
             tr("Pick from surfaces, lenses and groups and add"),
-        ) {
+        );
+        // 選んだ名前は分けない
+        let picked = pick.is_some();
+        if let Some(n) = pick {
             p.new_var = n;
             enter = true;
         }
-        let name = p.new_var.trim().to_string();
+        let some = !typed_vars(&p.new_var, |_| false).is_empty();
         let add = ui
-            .add_enabled(!name.is_empty(), egui::Button::new(tr("Add")))
+            .add_enabled(some, egui::Button::new(tr("Add")))
             .on_disabled_hover_text(tr("Type a name, or pick one with […]"));
-        if (add.clicked() || enter) && !name.is_empty() {
-            if !p.vars.iter().any(|v| v.name == name) {
-                p.vars.push(VarRow {
-                    name,
-                    ..Default::default()
-                });
+        if (add.clicked() || enter) && some {
+            let all = names::names(&c.sys, set);
+            for name in typed_vars(&p.new_var, |n| {
+                picked || all.iter().any(|(a, _)| a == n)
+            }) {
+                if !p.vars.iter().any(|v| v.name == name) {
+                    p.vars.push(VarRow {
+                        name,
+                        ..Default::default()
+                    });
+                }
             }
             p.new_var.clear();
         }

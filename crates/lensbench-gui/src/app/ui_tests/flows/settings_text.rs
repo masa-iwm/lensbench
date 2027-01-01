@@ -223,12 +223,12 @@ fn flow_an_empty_field_takes_the_whole_text() {
         d.press("Camera");
         d.press("Exposure");
         let was = d.doc_text();
-        d.type_slowly("exposure_s", text);
+        d.type_slowly("Exposure time", text);
         assert_eq!(d.doc_text(), was, "written while typing {text}");
         d.h.key_press(Key::Escape);
         d.settle();
         assert_eq!(d.doc_text(), was, "{text}");
-        d.type_slowly("exposure_s", text);
+        d.type_slowly("Exposure time", text);
         d.h.key_press(Key::Enter);
         d.settle();
         let v: Value = serde_json::from_str(&d.doc_text()).unwrap();

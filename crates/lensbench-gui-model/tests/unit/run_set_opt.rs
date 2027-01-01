@@ -542,3 +542,18 @@ fn state_numbers_follow_a_list_typed_from_empty() {
     edit(&mut p, 4, "");
     assert_eq!(seen(&p), ["", "2?"]);
 }
+
+/// 変数の欄の字はコンマで分けるが、今の系にある名前は、コンマが入っていても分けない
+#[test]
+fn typed_names_keep_the_commas_of_element_names() {
+    let known = ["レンズ1、2:0.r", "L1, 右:0.r", "L1, 右.tx"];
+    let of = |t: &str| typed_vars(t, |n| known.contains(&n));
+    assert_eq!(of(" L1, 右:0.r "), ["L1, 右:0.r"]);
+    assert_eq!(
+        of("3.t, レンズ1、2:0.r、L1, 右.tx，4.t"),
+        ["3.t", "レンズ1、2:0.r", "L1, 右.tx", "4.t"]
+    );
+    // 無い名前は、例のとおりに分ける
+    assert_eq!(of("3.t,, 4.t、"), ["3.t", "4.t"]);
+    assert!(of(" , ").is_empty());
+}

@@ -3687,6 +3687,12 @@ Solves and pickups cannot be placed on this surface	この面にはソルブ・�
 The pasted table has {} rows but the system has {} surfaces, so nothing was pasted	貼り付ける表は {} 行、システムは {} 面で数が合わないため、貼り付けていません
 Pixel size [µm] (x, y; one value for square pixels)	画素のサイズ [µm]（x, y。正方形なら 1 つ）
 Pixel count (x, y)	画素の数（x, y）
+Pixel count	画素の数
+Quantum efficiency	量子効率
+Full well	飽和電荷量
+Read noise	読み出し雑音
+AD bits	AD のビット数
+Exposure target	露光の目標
 Quantum efficiency (a number or [[wavelength µm, QE], …])	量子効率（数か [[波長 µm, QE], …]）
 Full well [e-] (0 or empty: no saturation)	飽和電荷量 [e-]（0 か空なら飽和なし）
 Read noise [e- rms]	読み出し雑音 [e- rms]

@@ -294,6 +294,41 @@ fn the_housing_expands_the_air_spaces() {
     assert_eq!(t(&run(&own, Some(5.0)), gaps[0]), t(&want, gaps[0]));
 }
 
+/// 鏡筒の係数の桁ちがい（1/°C の値）と、室温から遠い温度には注意を出す。低膨張の材料・樹脂・ふつうの温度には出さない
+#[test]
+fn odd_housing_coefficients_and_temperatures_are_noted() {
+    let s = load("A0");
+    let run = |tce: f64, t: f64| {
+        let spec = ThermalSpec {
+            temps: vec![t],
+            housing_tce: Some(tce),
+            ..Default::default()
+        };
+        make_thermal(&s, 1, &spec).unwrap().warnings
+    };
+    let said = |tce: f64| {
+        let all = run(tce, 60.0);
+        all.into_iter().find(|w| w.contains("is taken in 1e-6/°C"))
+    };
+    let small = said(0.000023).unwrap();
+    assert!(small.contains("(for 0.000023 /°C give 23)"), "{small}");
+    assert!(said(-0.000023).is_some() && said(23600.0).is_some());
+    for ok in [0.0, 0.05, -0.5, 23.6, 200.0] {
+        assert_eq!(said(ok), None, "{ok}");
+    }
+    let far = |t: f64| run(23.6, t).iter().any(|w| w.contains("extrapolated"));
+    assert_eq!(
+        [500.0, -200.0, 200.0, -60.0].map(far),
+        [true, true, false, false]
+    );
+    let spec = ThermalSpec {
+        temps: vec![-300.0],
+        ..Default::default()
+    };
+    let e = make_thermal(&s, 1, &spec).unwrap_err().to_string();
+    assert!(e.contains("-273.15"), "{e}");
+}
+
 /// 傾けたレンズの後の間隔は座標ブレークの行の厚みになる。鏡筒の係数はそこにも効き、ガラスの中の座標ブレーク（面へ戻る厚み）は
 /// 動かさない
 #[test]

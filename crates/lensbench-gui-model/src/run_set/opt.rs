@@ -23,6 +23,26 @@ pub fn var_example(combo: bool) -> &'static str {
     }
 }
 
+/// 変数を足す欄に打った字 text の名前（例のとおりコンマで並べれば、その全部）。要素の名前にはコンマが入ることが
+/// あるので、known（今の系にある名前か）に当たる長いほうを先に取り、当たらなければコンマで分ける
+pub fn typed_vars(text: &str, known: impl Fn(&str) -> bool) -> Vec<String> {
+    const COMMAS: [char; 3] = [',', '、', '，'];
+    let mut out = Vec::new();
+    let mut rest = text.trim();
+    while !rest.is_empty() {
+        let cuts = || rest.match_indices(COMMAS).map(|(i, _)| i);
+        let whole = std::iter::once(rest.len()).chain(cuts().rev());
+        let hit = whole.into_iter().find(|&i| known(rest[..i].trim()));
+        let end = hit.or_else(|| cuts().next()).unwrap_or(rest.len());
+        let name = rest[..end].trim();
+        if !name.is_empty() {
+            out.push(name.to_string());
+        }
+        rest = rest[end..].trim_start_matches(COMMAS).trim();
+    }
+    out
+}
+
 /// コンペンセータの表が空のときの説明（公差は、足すまで補正なしで評価する）
 pub fn no_compensators() -> &'static str {
     tr("None yet: each trial is evaluated without compensation (along a motion, the gap before the image is adjusted). Add what is adjusted at assembly (e.g. the gap before the image)")

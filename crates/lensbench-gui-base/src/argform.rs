@@ -90,6 +90,7 @@ impl ArgSpec {
                 .unwrap_or_default(),
             min: v["min"].as_f64(),
             max: v["max"].as_f64(),
+            label: labels::camera_label(v["name"].as_str()?),
             ..Default::default()
         })
     }
