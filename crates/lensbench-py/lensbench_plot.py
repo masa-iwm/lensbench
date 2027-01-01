@@ -165,6 +165,9 @@ def _panel(ax, p: Mapping[str, Any], fig, waves, tr, log: bool):
         elif a.get("include"):
             lo, hi = (ax.get_xlim() if name == "x" else ax.get_ylim())
             lim(min([lo] + a["include"]), max([hi] + a["include"]))
+        if a.get("log"):
+            # the points are log10 of the values; the ticks show the values
+            (ax.xaxis if name == "x" else ax.yaxis).set_major_formatter(lambda v, _: f"{10.0**v:.4g}")
         if a.get("ticks"):
             set_ticks([t["at"] for t in a["ticks"]], [text(t["label"], tr) for t in a["ticks"]])
     if p.get("equal"):

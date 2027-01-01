@@ -42,7 +42,7 @@ pub(crate) fn show(ui: &mut Ui, id: u64, v: &Value, sel: &mut usize) -> bool {
     let plot = Plot::new(("pst", id))
         .height(h)
         .x_axis_label(tr("Source angle [deg]"))
-        .y_axis_label(tr("PST (log10)"))
+        .y_axis_label(tr("PST (log scale)"))
         .y_axis_formatter(|m, _| pst::log_tick(m.value));
     let accent = theme::series(0);
     lensbench_gui_kit::plot_tools::show(ui, plot, "°", |p, reg| {

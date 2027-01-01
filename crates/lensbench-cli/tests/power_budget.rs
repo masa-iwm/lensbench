@@ -127,8 +127,8 @@ fn hand_traceable_chain() {
     let times = rate * 1e-6 / 10000.0;
     assert!(
         notes.contains(&format!(
-            "brightest pixel saturates; it would collect {:.0} e⁻, {times:.1} times its full well",
-            rate * 1e-6
+            "brightest pixel saturates; it would collect {} e⁻, {times:.1} times its full well",
+            lensbench_core::text::fmt_sig(rate * 1e-6, 4)
         )) && notes.contains("60.7 % of its power is outside the aperture"),
         "{notes}"
     );

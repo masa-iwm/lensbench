@@ -138,6 +138,9 @@ pub fn apply(ctx: &egui::Context, look: &Look) {
         s.visuals.table.cell_margin = egui::Margin::symmetric(4, 3);
         s.spacing.button_padding = egui::vec2(8.0, 3.0);
         s.spacing.interact_size.y = 22.0;
+        // 送れる欄の細いバーは、マウスを乗せる前から見せる（egui の既定は乗せるまで見えず、表の右に続きがあると気付けない）
+        s.spacing.scroll.dormant_handle_opacity = 0.5;
+        s.spacing.scroll.floating_width = 3.0;
         if touch {
             // タッチ: ボタン・欄・スクロールのつまみを指で押せる大きさに
             s.spacing.button_padding = egui::vec2(10.0, 8.0);

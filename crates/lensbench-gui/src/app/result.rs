@@ -87,6 +87,10 @@ impl Core {
             waiting::show(ui, tr("Computing…"));
             return;
         };
+        if r.held && !r.waits() {
+            ui.weak(tr("Not computed yet (press Compute or Update)"));
+            return;
+        }
         if let Some(e) = &r.error {
             ui.colored_label(ui.visuals().error_fg_color, e);
             // 前の結果は薄く出し、古いと分かるように（表の値を今の結果と取り違えない）

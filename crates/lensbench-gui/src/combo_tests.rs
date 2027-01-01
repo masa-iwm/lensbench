@@ -712,7 +712,7 @@ fn replace_keeps_settings_and_matches_hand_written() {
     let (msg, e) = d.target().replace_row(k, &lens).unwrap();
     d.apply_cat(e);
     assert!(
-        msg.starts_with("Replaced ") && msg.ends_with("LB SL-254-50"),
+        msg.starts_with("Replaced ") && msg.contains("LB SL-254-50 (the gaps were kept"),
         "{msg}"
     );
     let b = lensbench_project::doc_ops::find_block(&d.truth_ref().blocks, "L1");

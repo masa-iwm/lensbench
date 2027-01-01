@@ -69,6 +69,16 @@ fn circle(r: f64, cx: f64, cy: f64) -> Vec<[f64; 2]> {
         .collect()
 }
 
+/// 面 j の開口が縁の外の光線を切るか。遮蔽とスパイダーは外側を切らず、固定したクリア半径は、切らない設定の系
+/// （`floating_clip` が切）では切らない
+pub fn has_rim(s: &System, j: usize) -> bool {
+    match s.surfaces[j].ap {
+        Aperture::None | Aperture::Obsc { .. } | Aperture::Spider { .. } => false,
+        Aperture::Floating { .. } => s.floating_clip,
+        _ => true,
+    }
+}
+
 /// 面 j の開口の輪郭（面の局所座標の閉じた折れ線の並び）。開口の無い面・自動の半径は半直径の円
 pub fn aperture_outline(s: &System, j: usize) -> Vec<Vec<[f64; 2]>> {
     let f = &s.surfaces[j];

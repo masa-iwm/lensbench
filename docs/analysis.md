@@ -487,6 +487,7 @@ lensbench zernike sys.json --image-at 4 --image-afocal              # 平行光�
   ローカル座標の交点と瞳の縁の光線の交点、面の開口の輪郭（`aperture`）。最大の半径 `max_radius` とクリア半径に対する割合 `fill`、像面までケラレずに
   通る割合 `through`、この面でケラレる割合 `clipped`。面より前でケラレた光線は描かない。視野のケラレ係数を使う（OpticStudio と同じ。
   `--no-vignetting-factors` で使わずに、瞳全体を面の開口だけでケラレさせる）。自動のクリア半径では光線は切られない（開口・固定のクリア半径の面が切る）。
+  光線を切る縁があるかは `rim`。`false` なら `aperture` の最初の輪郭はクリア半径の円で、図では破線（「クリア半径（光線は切らない）」）になる。
 - `relative-illumination`（Relative Illumination 相当）: 正規化視野 0〜1 を `--points` 点で、主光線の像点に届く光束の射影立体角から求めた軸上に対する
   照度（RELI）と実効 F 値（EFNO）。瞳のアポダイゼーションがあれば、射影立体角に光の量 A² のウェイトを掛けて積分する（OpticStudio は A⁴ に
   当たる値を出す。[OpticStudio との違い](os-diff.md#4-物理として違う扱いにした所)）。中心の遮蔽のように光束の縁の内側をさえぎる開口は、

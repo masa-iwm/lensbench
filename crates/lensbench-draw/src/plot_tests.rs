@@ -632,3 +632,39 @@ fn a_table_goes_below_the_graphs() {
     assert_eq!(d.graphs.len(), 2);
     assert!(y.is_some_and(|y| y > bottom), "{y:?} {bottom}");
 }
+
+/// 対数の軸: 点は log10 でも、目盛りとカーソルは元の値で出す。狭い範囲でも目盛りが 2 つは出る
+#[test]
+fn a_log_axis_shows_the_values_themselves() {
+    for (r, want) in [
+        ([-2.0, 1.0], vec!["0.01", "0.1", "1", "10"]),
+        ([0.9, 2.1], vec!["10", "20", "50", "100"]),
+        ([-9.0, 0.0], vec!["1e-8", "1e-6", "1e-4", "0.01", "1"]),
+    ] {
+        let t: Vec<String> = log_ticks(r, 5.0).into_iter().map(|t| t.1).collect();
+        assert_eq!(t, want, "{r:?}");
+    }
+    let narrow = log_ticks([1.30, 1.32], 5.0);
+    assert!(narrow.len() >= 2, "{narrow:?}");
+    for (at, t) in &narrow {
+        assert!(
+            (10f64.powf(*at) - t.parse::<f64>().unwrap()).abs() < 1e-9,
+            "{t}"
+        );
+    }
+    let mut p = Panel::new(Axis::default(), Axis::default().log());
+    p.series = vec![line("M", &[[0.0, 2.0], [10.0, 2.0], [20.0, 0.0]])];
+    p.cursor = Cursor::X;
+    let f = fig(vec![p], 1);
+    let look = Look::default();
+    let d = drawn(&f, &look, &Zoom::new());
+    let t = texts(&d.prims);
+    assert!(
+        t.iter().any(|x| x == "100") && t.iter().any(|x| x == "1"),
+        "{t:?}"
+    );
+    let g = &d.graphs[0];
+    let on = g.at([2.0, 1.0]);
+    let t = texts(&plot(&f, &look).readout(&d, on, v2(400.0, 300.0), &mut m));
+    assert!(t.iter().any(|x| x == "M 100"), "{t:?}");
+}

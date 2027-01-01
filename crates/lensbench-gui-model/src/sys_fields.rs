@@ -20,7 +20,7 @@ use lensbench_docedit::sys_parts::{RowFrom, SysHead, SysParts};
 use lensbench_docedit::sysset::{
     field_kind_label, ApertureField, Choice, FieldPt, FieldSolve, SolveCond, Wave, AFOCAL_UNITS,
 };
-use lensbench_gui_base::i18n::{n_, tr};
+use lensbench_gui_base::i18n::{n_, tr, trf};
 use lensbench_project::Environment;
 
 use crate::fields::{List, Row};
@@ -415,6 +415,14 @@ pub fn env_rows() -> Vec<(SysQ, Row<SysForm>)> {
         (SysQ::Pressure, pres),
         (SysQ::AdjustIndex, adjust),
     ]
+}
+
+/// 環境の節の下の断り: ここの温度で変わる物と、熱膨張まで入れる道具
+pub fn env_note() -> String {
+    trf(
+        "Only the refractive indices follow this temperature. To include the thermal expansion of the lenses and the housing, use \"{}\"",
+        &[&tr(lensbench_docedit::runs::RunKind::Thermal.label())],
+    )
 }
 
 /// ガラスカタログ `name` が、使えるカタログ `known` に無い（一覧がまだ空なら無いとは言わない）

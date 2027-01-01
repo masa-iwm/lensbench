@@ -132,7 +132,7 @@ impl Core {
                         ui.label(t);
                     }
                     if g.history.len() > 1 {
-                        run_out_ui::show(ui, &[run_out::opt::history(&g.history)]);
+                        run_out_ui::show(ui, &[run_out::opt::history(&g.history, (1.0, ""))]);
                     }
                 }
                 None => {

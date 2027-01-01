@@ -357,6 +357,9 @@ pub struct Axis {
     /// 名前の目盛り（面の番号など。空なら数の目盛り）。あれば目盛りはこの位置だけ
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ticks: Vec<Tick>,
+    /// 点の値は元の値の log10（目盛りとカーソルは元の値で出す）
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub log: bool,
 }
 
 /// 名前の目盛り 1 つ
@@ -407,6 +410,12 @@ impl Axis {
     /// 決まった範囲
     pub fn range(mut self, lo: f64, hi: f64) -> Axis {
         self.range = Some([lo, hi]);
+        self
+    }
+
+    /// 点の値は元の値の log10
+    pub fn log(mut self) -> Axis {
+        self.log = true;
         self
     }
 

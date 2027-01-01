@@ -16,6 +16,7 @@ use serde_json::Value;
 use super::held::held_diameter;
 use super::pick::pick_from;
 use super::rows::{LensRow, RowKind};
+use crate::refocus::Refocus;
 
 /// カタログの編集の文書の操作、足した要素の id（選ぶ）、中身をロックする要素の id（[`Target::ops`]）
 pub type CatOps = (
@@ -244,7 +245,11 @@ impl Target<'_> {
         }
         let label = old.label();
         let p = old.replaced_by(new);
-        let msg = trf("Replaced {} with {}", &[&label, &p.label()]);
+        // 間隔は残すので、像面は前の玉の焦点のまま。続けてすることを言う
+        let msg = trf(
+            "Replaced {} with {} (the gaps were kept: use \"{}\" to refocus)",
+            &[&label, &p.label(), &Refocus::Asked.label()],
+        );
         Ok((msg, CatEdit::Replace(k, Box::new(p))))
     }
 

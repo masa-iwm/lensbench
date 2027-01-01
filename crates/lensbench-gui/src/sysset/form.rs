@@ -201,6 +201,8 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
                 tick(ui, f, &r, Some(q));
             }
         }
+        let weak = theme::weak_text(ui.visuals());
+        ui.label(RichText::new(sf::env_note()).small().color(weak));
     });
     busy
 }

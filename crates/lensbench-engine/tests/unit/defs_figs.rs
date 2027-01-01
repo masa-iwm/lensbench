@@ -3,7 +3,7 @@
 use lensbench_analysis::figure::{Colormap, FigureCx, Image};
 
 use lensbench_engine::defs::figs::*;
-use serde_json::json;
+use serde_json::{json, Value};
 
 #[test]
 fn interference_grid_rows() {
@@ -142,7 +142,7 @@ fn irradiance_says_that_the_detector_saturates() {
             "irradiance_y": [2.0], "electrons_unit": "e⁻", "grid_electrons": [50.0 * t, 200.0 * t, 50.0 * t],
             "electrons_x": [50.0 * t, 200.0 * t, 50.0 * t], "electrons_y": [200.0 * t],
             "detector": { "peak_pixel_e": 200.0 * t, "exposure_s": t, "saturation_s": 0.5,
-                "saturated": t >= 0.5 } })
+                "bin_pixels": [4.0, 4.0], "saturated": t >= 0.5 }, "cell_pixels": [10.0, 4.0] })
     };
     let f = irradiance(&v(1.0), &FigureCx::default()).unwrap();
     let first = f.notes[0].english();
@@ -165,6 +165,16 @@ fn irradiance_says_that_the_detector_saturates() {
         .iter()
         .any(|t| t.english().contains("10 % of its full well")));
     assert_eq!(f.views[1].panels[1].series.len(), 2);
+    // 図と最も明るい画素の値は平均する広さが違うので、最大が合わないわけを書く（広さが同じなら書かない）
+    let why = |v: &Value| {
+        let f = irradiance(v, &FigureCx::default()).unwrap();
+        let t = "cells of 10 × 4 pixels and the brightest pixel over boxes of 4 × 4 pixels";
+        f.notes.iter().any(|n| n.english().contains(t))
+    };
+    let mut x = v(0.05);
+    assert!(why(&x));
+    x["detector"]["bin_pixels"] = x["cell_pixels"].clone();
+    assert!(!why(&x));
 }
 
 /// 機構のケラレの図: 視野・波長の行の表と、視野・波長ごとの瞳の図（点の色は最初に切った物）。収まりは注意に

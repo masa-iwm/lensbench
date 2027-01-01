@@ -429,8 +429,10 @@ pub(super) fn saturation_note(det: &Value) -> Option<String> {
     );
     (det["saturated"] == true).then(|| {
         format!(
-            "detector {id}: the brightest pixel saturates; it would collect {e:.0} e⁻, {x:.1} times its full well (the electrons shown are not cut at the full well)",
+            "detector {id}: the brightest pixel saturates; it would collect {e} e⁻, {x:.1} times its full well (the electrons shown are not cut at the full well)",
             id = det["id"].as_str().filter(|x| !x.is_empty()).unwrap_or("camera"),
+            // 桁はカードの文と同じ
+            e = lensbench_core::text::fmt_sig(e, 4),
             x = t / full,
         )
     })

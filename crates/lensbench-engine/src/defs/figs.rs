@@ -541,6 +541,14 @@ pub fn irradiance(v: &Value, fx: &FigureCx) -> Option<Figure> {
                 &n(&d["mean_w_mm2"], 4),
             ],
         ));
+        // 図の最大と最も明るい画素の電子数は、平均する広さが違うぶんずれる
+        let (c, b) = (&v["cell_pixels"], &d["bin_pixels"]);
+        if c.is_array() && b.is_array() && c != b {
+            f = f.note(Text::with(
+                "The electron map averages over cells of {} × {} pixels and the brightest pixel over boxes of {} × {} pixels, so their maxima can differ slightly",
+                &[&n(&c[0], 3), &n(&c[1], 3), &n(&b[0], 3), &n(&b[1], 3)],
+            ));
+        }
         if d["cells"].is_array() {
             f = f.note(Text::new(
                 "Electrons per pixel: average over the color and polarizer pixels (the detector values give each kind)",

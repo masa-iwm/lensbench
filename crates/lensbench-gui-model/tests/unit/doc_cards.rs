@@ -325,3 +325,37 @@ fn the_previous_result_is_of_the_same_settings() {
     r.forget_values();
     assert!(r.value.is_none());
 }
+
+/// 自動で更新しないとき、まだ計算していないカードは「更新」まで計算せず、「更新」を促す印が付く。頼めば印は消える
+#[test]
+fn a_held_card_waits_for_the_update() {
+    let t = Instant::now();
+    let mut c = core(t);
+    let off = Card {
+        id: 3,
+        auto_update: false,
+        ..SPOT
+    };
+    c.hold_card(3);
+    assert!(!c.reruns(Rerun::System, off) && c.outdated(off));
+    assert!(c.reruns(Rerun::Update, off) && c.reruns(Rerun::All, off));
+    c.card_sent(3, false, t);
+    assert!(!c.results[&3].held && !c.outdated(off));
+}
+
+/// 状態を切り替えただけの結果は、前に見ていた状態の結果と比べない。同じ状態で値を変えた結果は比べる
+#[test]
+fn a_state_switch_is_not_a_change() {
+    let t = Instant::now();
+    let mut c = core(t);
+    answer(&mut c, SPOT, 2, 5.0, t);
+    assert_eq!(c.results[&SPOT.id].prev, Some(json!(1)));
+    (c.doc).edit_truth(|p| {
+        p.states = serde_json::from_value(json!([{ "name": "b" }])).unwrap();
+    });
+    c.doc.edit_view(|v| v.state = Some("b".into()));
+    answer(&mut c, SPOT, 3, 5.0, t);
+    assert_eq!(c.results[&SPOT.id].prev, None);
+    answer(&mut c, SPOT, 4, 5.0, t);
+    assert_eq!(c.results[&SPOT.id].prev, Some(json!(3)));
+}

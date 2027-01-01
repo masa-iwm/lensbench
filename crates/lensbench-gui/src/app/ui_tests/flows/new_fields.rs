@@ -688,6 +688,14 @@ fn flow_twyman_green_from_an_empty_document() {
                 .collect()
         })
     };
+    // 光を戻すミラーで終わった枝には足せない: ＋ の代わりに終わりだと書く（D にはまだ足せる）
+    let ends = d
+        .texts()
+        .iter()
+        .filter(|t| *t == "Ends at a mirror")
+        .count();
+    assert_eq!(ends, 2, "[twyman-green] {:?}", d.texts());
+    assert!(!d.shown("Add Beyond port B (transmitted)"));
     let [b, c] = arms(&d);
     assert_eq!((b.len(), c.len()), (1, 1), "[twyman-green] {b:?} {c:?}");
     for (path, m) in [("TR", &b[0]), ("RT", &c[0])] {

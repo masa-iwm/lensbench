@@ -554,3 +554,33 @@ fn plots_become_figures() {
         (vec![[1.25, 3.0], [1.75, 4.0]], 0.5)
     );
 }
+
+/// 途中で止めた公差は「完了」と言わない
+#[test]
+fn a_stopped_run_is_not_called_done() {
+    use lensbench_gui_model::run_result::{done_text, RunResult};
+    for (cancelled, want) in [
+        (
+            true,
+            "Tolerance: stopped partway. The result so far is kept (2796.3 ms)",
+        ),
+        (false, "Tolerance done (2796.3 ms)"),
+    ] {
+        let r = RunResult::Tolerance(std::sync::Arc::new(ToleranceReport {
+            cancelled,
+            ..Default::default()
+        }));
+        assert_eq!(done_text(RunKind::Tolerance, 2796.3, Some(&r)), want);
+    }
+}
+
+/// 履歴の図は元の値の目盛りで、単位を本文と合わせる
+#[test]
+fn the_merit_history_is_in_the_unit_of_the_text() {
+    let Part::Plot(p) = opt::history(&[0.1, 0.01], (1000.0, "µm")) else {
+        panic!()
+    };
+    assert_eq!(p.title.as_deref(), Some("Merit [µm] (log scale)"));
+    assert!(p.figure().views[0].panels[0].y.log);
+    assert!((p.lines[0].points[1][1] - 1.0).abs() < 1e-12);
+}

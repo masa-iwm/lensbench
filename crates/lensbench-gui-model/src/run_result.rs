@@ -97,7 +97,7 @@ impl RunResult {
     }
 
     /// 途中で止めた結果か
-    fn stopped(&self) -> bool {
+    pub fn stopped(&self) -> bool {
         match self {
             RunResult::Optimize(r) => r.stop == "cancelled",
             RunResult::Swap(r) => r.cancelled == Some(true),
@@ -184,11 +184,19 @@ pub fn finished(run: &Run, r: RunResult) -> (RunData, Summary, bool) {
     (d, s, stopped)
 }
 
-/// 実行 `k` が終わったときの下の行の文（`ms` はかかった時間、`counted` は差し替え探索で組を数えただけ）
-pub fn done_text(k: RunKind, ms: f64, counted: bool) -> String {
+/// 実行 `k` が結果 `r`（読めなければ None）で終わったときの下の行の文（`ms` はかかった時間）
+pub fn done_text(k: RunKind, ms: f64, r: Option<&RunResult>) -> String {
     let t = lensbench_core::text::fmt_num((ms * 10.0).round() / 10.0);
+    if r.is_some_and(RunResult::stopped) {
+        return trf(
+            "{}: stopped partway. The result so far is kept ({} ms)",
+            &[&tr(k.label()), &t],
+        );
+    }
     match k {
-        RunKind::Swap if counted => trf("{} done ({} ms)", &[&tr("Swap"), &t]),
+        RunKind::Swap if r.is_some_and(RunResult::counted) => {
+            trf("{} done ({} ms)", &[&tr("Swap"), &t])
+        }
         RunKind::Swap => trf("Lens swap done ({} ms)", &[&t]),
         RunKind::Optimize => trf("Optimization done ({} ms)", &[&t]),
         RunKind::Tolerance => trf("Tolerance done ({} ms)", &[&t]),

@@ -4315,6 +4315,8 @@ Real chief rays	実主光線
 Sagittal x	サジタル x
 Sagittal y	サジタル y
 Surface {} · semi-diameter {} {} · largest beam radius {} {} ({} % of the semi-diameter)	面 {} · クリア半径 {} {} · 光束の最大半径 {} {}（クリア半径の {} %）
+Semi-diameter (does not clip)	クリア半径（光線は切らない）
+Nothing clips at the semi-diameter of this surface, so rays outside it also pass	この面はクリア半径では光線を切らないので、その外の光線も通ります
 Tangential x	タンジェンシャル x
 Tangential y	タンジェンシャル y
 Total	合計
@@ -4855,7 +4857,8 @@ no in-app browser in this build	このビルドにアプリ内のブラウザは
 {pct} % of the rays of field {f} at the primary wavelength reflect outside the prism face at surface {k} (out to {far:.4} mm from its vertex; the face reaches {semi:.4} mm) and still count in the results; the reflecting faces of a prism don't stop light unless clip is on, so make the prism larger, or turn clip on if its edges should stop light	視野 {f}・主波長の光線の {pct} % が、プリズムの面 {k} の外（面の頂点から {far:.4} mm まで。面は {semi:.4} mm まで）で反射し、そのまま結果に入っています。プリズムの反射面は clip を立てない限り光を止めないので、プリズムを大きくするか、縁で光を止めるなら clip を立ててください
 surface {k}: the glass after it has a negative thickness ({t} mm), so the results are not those of a lens that can be made	面 {k}: 後ろのガラスの厚みが負（{t} mm）なので、実際に作れるレンズの結果ではありません
 surface {k}: the air up to the next lens or mirror (surface {j}) is negative in total ({t} mm), so the two overlap	面 {k}: 次のレンズかミラー（面 {j}）までの空気の合計が負（{t} mm）で、2 つが重なっています
-detector {id}: the brightest pixel saturates; it would collect {e:.0} e⁻, {x:.1} times its full well (the electrons shown are not cut at the full well)	検出器 {id}: 一番明るい画素が飽和します。溜まる電子は {e:.0} e⁻ で、飽和電荷量の {x:.1} 倍です（表示の電子数は飽和で切っていません）
+detector {id}: the brightest pixel saturates; it would collect {e} e⁻, {x:.1} times its full well (the electrons shown are not cut at the full well)	検出器 {id}: 一番明るい画素が飽和します。溜まる電子は {e} e⁻ で、飽和電荷量の {x:.1} 倍です（表示の電子数は飽和で切っていません）
+The electron map averages over cells of {} × {} pixels and the brightest pixel over boxes of {} × {} pixels, so their maxima can differ slightly	電子数の図は {} × {} 画素の升、最も明るい画素は {} × {} 画素の箱の平均なので、最大値は少し違うことがあります
 source {id}: {p:.1} % of its power is outside the aperture of the system and is not counted (set the aperture from the light source with a larger factor to take it in)	光源 {id}: パワーの {p:.1} % がシステムの開口の外にあり、数えていません（入れるには「開口を光源から」の倍率を大きくします）
 coating {coat} (interface {key}): its model can't be fetched ({why}). Connect to the network, wait a minute and load the system again, or give the surface another coating (for example I.995 for 99.5 % transmission)	コーティング {coat}（境界 {key}）: モデルを取れません（{why}）。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、面のコーティングを替えてください（例: I.995 は透過 99.5 %）
 the models of these coatings can't be fetched ({why}), so transmittance and polarization can't be calculated: {}. Connect to the network, wait a minute and load the system again, or choose other coatings	コーティングのモデルを取れない（{why}）ので、透過率と偏光を計算できません: {}。ネットワークにつなぎ、1 分ほど待ってからシステムを読み直すか、別のコーティングを選んでください

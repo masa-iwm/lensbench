@@ -635,6 +635,7 @@ Tilt z	チルト z
 Shift	移動
 A block row cannot be deleted (go into it and delete surfaces)	ブロックの行は削除できません（中に入って面を削除）
 Adjust index to temperature and pressure	屈折率を温度・気圧で補正
+Only the refractive indices follow this temperature. To include the thermal expansion of the lenses and the housing, use "{}"	この温度で変わるのは屈折率だけです。レンズと鏡筒の熱膨張も入れるには「{}」を使ってください
 Adjust refractive index	屈折率を補正
 Normalization	正規化
 Pressure	気圧
@@ -699,7 +700,11 @@ Merit function	メリットファンクション
 Merit {}	メリットファンクション {}
 The current value is outside its range. The search will start from the end of the range, and the result can be worse than the current system	今の値が範囲の外にあります。探索は範囲の端から始まるので、結果が今のシステムより悪くなることがあります
 Merit {} → {} ({} iterations, {})	メリットファンクション {} → {}（反復 {}、{}）
-Merit (log10)	メリットファンクション（log10）
+Merit (log scale)	メリットファンクション（対数目盛り）
+Merit [{}] (log scale)	メリットファンクション [{}]（対数目盛り）
+{}: stopped partway. The result so far is kept ({} ms)	{}: 途中で停止しました。そこまでの結果を残しています（{} ms）
+Ends at a mirror	ミラーで終わり
+Not computed yet (press Compute or Update)	まだ計算していません（「計算」か「更新」で計算します）
 System quantity such as a paraxial value − target (same values as System Data)	近軸量などシステム全体の量 − 目標（System Data と同じ値）
 Weight {} is not a number	ウェイト {} が数ではありません
 Open system only	開いているシステムだけ
@@ -2215,6 +2220,7 @@ Only a lens can be replaced. To use a catalog part here, add it after this eleme
 Only a lens can be replaced with a catalog lens	カタログのレンズで差し替えられるのはレンズだけです
 Only a mechanical part can replace a mechanical part	機構部品は機構部品でだけ差し替えられます
 Replaced {} with {}	{} を {} に差し替えました
+Replaced {} with {} (the gaps were kept: use "{}" to refocus)	{} を {} に差し替えました（間隔はそのままです。像面を合わせるには「{}」）
 Replaces the item of the selected mechanical part with this part. Placement, held elements, seat, connection and reversal are kept (undo with Ctrl+Z)	選択している機構部品の品をこの部品に差し替えます。置く所・保持する要素・座・つなぎ・反転はそのままです（Ctrl+Z で元に戻せます）
 Replaces the item with another part of the same kind; placement, held elements, seat, connection and reversal are kept	同じ種類のほかの品に差し替えます。置く所・保持する要素・座・つなぎ・反転はそのままです
 Replaces the selected lens with this lens. Its id, the gaps before and after, its group and its place are kept (undo with Ctrl+Z)	選択しているレンズをこのレンズに差し替えます。id・前後の間隔・群・置き方はそのままです（Ctrl+Z で元に戻せます）
@@ -2343,7 +2349,7 @@ Depolarize	偏光を失う
 The scattered rays lose the polarization (linear polarization in a random direction). Off keeps it, projected onto the plane across the scattered direction. Default: Lambertian loses it, Gaussian and ABg keep it	散乱した光線が偏光を失います（向きが一様な直線偏光）。外すと散乱した方向に垂直な面へ射影して保ちます。デフォルトはランバートで失い、ガウス・ABg で保ちます
 {} µm · azimuth {}° · source radius {} mm · detector {} ({} mm²)	{} µm · 方位 {}° · 光源の半径 {} mm · 検出器 {}（{} mm²）
 Source angle [deg]	光源の角度 [deg]
-PST (log10)	PST（log10）
+PST (log scale)	PST（対数目盛り）
 Angles where no light reaches the detector are left out	検出器に光が届かない角度は除いています
 Fewest reflections	反射の回数の最小
 Most reflections	反射の回数の最大

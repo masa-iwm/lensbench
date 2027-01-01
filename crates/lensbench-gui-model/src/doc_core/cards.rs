@@ -65,8 +65,8 @@ impl DocCore {
     pub fn reruns(&self, how: Rerun, k: Card) -> bool {
         let r = self.results.get(&k.id);
         let Some(r) = r.filter(|r| r.has(k.cmd)) else {
-            // 誤りで返った解析は、自動で更新しないなら「更新」まで回さない
-            let failed = r.is_some_and(|r| r.error.is_some() && r.asked == k.cmd);
+            // 誤りで返った・まだ計算していない解析は、自動で更新しないなら「更新」まで回さない
+            let failed = r.is_some_and(|r| r.held || r.error.is_some() && r.asked == k.cmd);
             return k.auto_update || how != Rerun::System || !failed;
         };
         match how {
@@ -86,7 +86,7 @@ impl DocCore {
                 Some(_) => Some(r.failed_gen),
                 None => r.value.as_ref().map(|_| r.sys_gen),
             };
-            !r.waits() && gen.is_some_and(|g| g != self.sys_gen)
+            !r.waits() && (r.held || gen.is_some_and(|g| g != self.sys_gen))
         };
         self.results.get(&k.id).is_some_and(old)
             && !self.reruns(Rerun::System, k)
@@ -319,6 +319,11 @@ impl DocCore {
         r.sent(coarse, edited, now);
     }
 
+    /// カード id を、頼まれるまで計算しない（「自動で更新」が切のまま、まだ計算していないカードのある場へ移った）
+    pub fn hold_card(&mut self, id: u64) {
+        self.results.entry(id).or_default().held = true;
+    }
+
     /// カード id の解析の返事が来た（捨てられた分も）
     pub fn card_back(&mut self, id: u64) {
         if let Some(r) = self.results.get_mut(&id) {
@@ -330,6 +335,7 @@ impl DocCore {
     pub fn put_card(&mut self, id: u64, a: Answer, gen: u64, now: Instant) {
         let ms = a.ms;
         let r = self.results.entry(id).or_default();
+        r.seen_in(self.doc.view().state.as_deref());
         let coarse = r.put(a, gen, self.sys_gen, now);
         self.tm.finished(id, ms, coarse);
     }

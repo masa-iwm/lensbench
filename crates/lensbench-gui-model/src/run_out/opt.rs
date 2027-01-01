@@ -57,17 +57,21 @@ pub fn var_labels(r: &OptimizeView, params: &Value) -> Vec<String> {
         .collect()
 }
 
-/// 評価関数の履歴（反復ごと）の図
-pub fn history(h: &[f64]) -> Part {
+/// 評価関数の履歴（反復ごと）の図。(scale, unit) は評価関数の単位（無ければ空）
+pub fn history(h: &[f64], (scale, unit): (f64, &str)) -> Part {
     let points = (h.iter().enumerate())
         .filter(|(_, v)| **v > 0.0)
-        .map(|(i, v)| [i as f64, v.log10()])
+        .map(|(i, v)| [i as f64, (v * scale).log10()])
         .collect();
     Part::Plot(Plot {
         id: "opt_history",
         height: 140.0,
         // 縦軸の名前は図の上に書く（縦書きの名前は図の高さより長く、上の行に重なる）
-        title: Some(tr("Merit (log10)").into()),
+        title: Some(match unit {
+            "" => tr("Merit (log scale)").into(),
+            u => trf("Merit [{}] (log scale)", &[&u]),
+        }),
+        log: true,
         x: tr("Iteration").into(),
         lines: vec![Line {
             points,
@@ -125,7 +129,7 @@ pub fn parts(r: &OptimizeView, params: &Value, (scale, unit): (f64, &str)) -> Ve
         let h: Vec<f64> = (r.history.iter().copied())
             .filter(|x| x.is_finite())
             .collect();
-        out.push(history(&h));
+        out.push(history(&h, (scale, unit)));
     }
     let at = |v: &[f64], i: usize| Cell::Num(fmt_num(v.get(i).copied().unwrap_or(f64::NAN)));
     // 並べた状態の群の移動・間隔は、開いている状態によらずそれぞれの状態に入る

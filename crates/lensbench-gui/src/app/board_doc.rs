@@ -412,16 +412,23 @@ impl Core {
                 self.d.p.run_kind = k;
             }
         }
-        // 作り直しを待っているなら、その後にどのカードも計算する
-        if self.d.rerun_waits() {
-            return;
-        }
         let cards: Vec<(u64, AnaCfg)> = (self.d.lay.areas.cards.iter())
             .filter_map(|p| match &p.kind {
                 Kind::Analysis(a) => Some((p.id, a.clone())),
                 _ => None,
             })
             .collect();
+        if !self.s.auto_update {
+            for (id, _) in &cards {
+                if !self.d.results.contains_key(id) {
+                    self.d.hold_card(*id);
+                }
+            }
+        }
+        // 作り直しを待っているなら、その後に計算する
+        if self.d.rerun_waits() {
+            return;
+        }
         for (id, cfg) in cards {
             let none = !self.d.results.contains_key(&id);
             if none || (cfg.live && !fresh && follow) {

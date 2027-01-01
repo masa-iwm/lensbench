@@ -83,6 +83,8 @@ pub struct FootprintOut {
     /// 面の半直径
     #[serde(deserialize_with = "crate::nan::f")]
     pub semi: f64,
+    /// 外の光線を切る縁のある開口か（false なら aperture の最初の輪郭は半直径の円で、光線を切らない）
+    pub rim: bool,
     /// 面の開口の輪郭（閉じた折れ線の並び、面の局所座標）
     pub aperture: Vec<Vec<[f64; 2]>>,
     pub rows: Vec<FootprintRow>,
@@ -188,6 +190,7 @@ impl Analysis for Footprint {
             surface: j,
             unit: "mm".into(),
             semi,
+            rim: footprint::has_rim(s, j),
             aperture: footprint::aperture_outline(s, j),
             rows,
             max_radius,

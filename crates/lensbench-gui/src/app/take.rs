@@ -642,9 +642,9 @@ impl Core {
             (RunKind::Thermal, Some(Answer::Thermal(r))) => Ok(RunResult::Thermal(Arc::new(*r))),
             (k, _) => RunResult::read(k, &v),
         };
-        let counted = r.as_ref().is_ok_and(RunResult::counted);
+        let text = done_text(k, ms, r.as_ref().ok());
         self.run_done(k, ms / 1000.0, r);
-        done_text(k, ms, counted)
+        text
     }
 
     /// 要求がうまくいったときの下の行。画面が自分で頼んだ要求（[`Tag::quiet`]）は、同じ要求が出した誤りを

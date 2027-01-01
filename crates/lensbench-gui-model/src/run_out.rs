@@ -122,6 +122,8 @@ pub struct Plot {
     pub title: Option<String>,
     pub x: String,
     pub y: Option<String>,
+    /// 縦の値は元の値の log10（目盛りは元の値で出す）
+    pub log: bool,
     pub legend: bool,
     pub lines: Vec<Line>,
     pub bars: Option<Bars>,
@@ -148,6 +150,7 @@ impl Plot {
             Axis::new(raw(&self.x)),
             Axis::new(raw(self.y.as_deref().unwrap_or_default())),
         );
+        g.y.log = self.log;
         g.title = self.title.as_deref().map(raw);
         g.legend = self.legend;
         for (i, l) in self.lines.iter().enumerate() {

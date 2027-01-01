@@ -70,7 +70,7 @@ pub fn figure(v: &Value) -> Option<Figure> {
     let pts = points(v);
     let one = |a: &Value| {
         let x = Axis::new(Text::raw(tr("Source angle [deg]")));
-        let y = Axis::new(Text::raw(tr("PST (log10)")));
+        let y = Axis::new(Text::raw(tr("PST (log scale)"))).log();
         let line = Series::new(Text::raw("PST"), Tone::Index(0), pts.clone());
         let dots = line.clone().dots().hidden();
         let hit = a["angle_deg"].as_f64();

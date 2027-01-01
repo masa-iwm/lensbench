@@ -39,9 +39,13 @@ pub struct CardRes {
     pub prev_typed: Option<Typed>,
     /// 値を変える前の結果の世代
     pub prev_gen: u64,
+    /// 結果が届いたときに見ていた状態（状態を切り替えただけなら、前の結果とは比べない）
+    state: Option<String>,
     /// 計算の時間 [ms]（Web 版は Web Worker に渡してから届くまで）
     pub ms: f64,
     pub error: Option<String>,
+    /// 「自動で更新」が切なので、まだ計算していない（「更新」か「計算」まで待つ）
+    pub held: bool,
     /// 誤りが届いたときの系の世代
     pub failed_gen: u64,
     /// 結果の世代（届くたびに変わる。図の格子を作り直す目安）
@@ -132,6 +136,7 @@ impl CardRes {
     /// 時刻 now に頼んだ。edited は最後に系を変えた時刻
     pub(super) fn sent(&mut self, coarse: bool, edited: Option<Instant>, now: Instant) {
         self.coarse.sent(coarse);
+        self.held = false;
         if self.inflight == 0 {
             self.since = Some(now);
         }
@@ -148,6 +153,14 @@ impl CardRes {
         self.inflight = self.inflight.saturating_sub(1);
         if self.inflight == 0 {
             self.since = None;
+        }
+    }
+
+    /// 見ている状態。前の結果がほかの状態の物なら、値を変える前の結果ではないので忘れる
+    pub(super) fn seen_in(&mut self, state: Option<&str>) {
+        if self.state.as_deref() != state {
+            self.forget_values();
+            self.state = state.map(str::to_owned);
         }
     }
 

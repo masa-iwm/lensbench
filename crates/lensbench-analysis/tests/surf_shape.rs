@@ -1,6 +1,6 @@
 //! 面の形の図・断面・Sag Table（surface-map・surface-section・sag-table）: 球面と放物面の解析解
 
-use lensbench_analysis::defs::{SagTableOut, SurfaceMapOut, SurfaceSectionOut};
+use lensbench_analysis::defs::{FootprintOut, SagTableOut, SurfaceMapOut, SurfaceSectionOut};
 use lensbench_analysis::{Analyses, Cx};
 use lensbench_core::System;
 use lensbench_formats::zmx;
@@ -225,4 +225,35 @@ fn settings_that_dont_fit_are_errors() {
         m.warnings
     );
     assert_eq!(m.unit, "periods");
+}
+
+/// フットプリントの `rim` は、半径 2 の円の外の光線（入射瞳の半径 3）を本当に切るときだけ真。切らない設定の固定したクリア半径と、
+/// 内側だけを切る遮蔽は偽
+#[test]
+fn the_footprint_rim_is_what_clips_outside() {
+    use lensbench_core::surface::Aperture;
+    let obsc = Aperture::Obsc {
+        min: 0.0,
+        max: 1.0,
+        dx: 0.0,
+        dy: 0.0,
+    };
+    let floating = Aperture::Floating { semi: 2.0 };
+    for (ap, clip, rim, cuts) in [
+        (Aperture::None, true, false, false),
+        (floating, true, true, true),
+        (floating, false, false, false),
+        (obsc, true, false, true),
+    ] {
+        let mut s = system(0.0);
+        s.edit(|p| {
+            (p.surfaces[1].semi, p.surfaces[1].ap, p.floating_clip) = (2.0, ap, clip);
+            Ok(())
+        })
+        .unwrap();
+        let o: FootprintOut = run(&s, "footprint", json!({ "surface": 1 }));
+        let what = format!("{:?} {clip}", s.surfaces[1].ap);
+        assert!(o.fill > 1.4, "{what}: {}", o.fill);
+        assert_eq!((o.rim, o.rows[0].clipped > 0.0), (rim, cuts), "{what}");
+    }
 }

@@ -70,7 +70,16 @@ pub(crate) fn bs_ports(ui: &mut Ui, t: &lensbench_project::Project, id: &str) ->
                     });
                 }
             }
-            let r = ui.add_enabled_ui(!p.back, |ui| {
+            if p.back {
+                let end = tr("Ends at a mirror");
+                fields::keep(
+                    ui,
+                    fields::text_width(ui, end.to_owned(), egui::TextStyle::Body),
+                );
+                ui.weak(end).on_hover_text(tr("The row ends with a mirror that sends the light back, so nothing can follow it"));
+                return;
+            }
+            let r = ui.scope(|ui| {
                 let m = lensbench_gui_kit::widgets::menu::menu_button(ui, "＋", |ui| {
                     join::add_menu(ui, p.ends, &bs_ids)
                 });
@@ -86,11 +95,7 @@ pub(crate) fn bs_ports(ui: &mut Ui, t: &lensbench_project::Project, id: &str) ->
                     pick: Box::new(pick),
                 });
             }
-            r.response.on_hover_text(if p.back {
-                tr("The row ends with a mirror that sends the light back, so nothing can follow it")
-            } else {
-                tr("Add an element at the end of this port's row (to select and edit it in the figure, set the path through this port)")
-            });
+            r.response.on_hover_text(tr("Add an element at the end of this port's row (to select and edit it in the figure, set the path through this port)"));
         });
     }
     edit

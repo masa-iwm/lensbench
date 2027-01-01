@@ -239,15 +239,25 @@ pub(super) fn grid_distortion(o: &GridOut, fx: &FigureCx) -> Option<Figure> {
     Some(f.warnings(&o.warnings))
 }
 
-/// フットプリント: 面の開口の輪郭（弱い色）と、視野ごとの色の光線の交点・瞳の縁
+/// フットプリント: 面の開口の輪郭（弱い色。光線を切らない半直径の円は破線）と、視野ごとの色の光線の交点・瞳の縁
 #[doc(hidden)]
 pub fn footprint(o: &FootprintOut, fx: &FigureCx) -> Option<Figure> {
     let mut p = equal(
         Text::raw(format!("x [{}]", o.unit)),
         Text::raw(format!("y [{}]", o.unit)),
     );
+    let mut outlines = &o.aperture[..];
+    if let Some((c, rest)) = outlines
+        .split_first()
+        .filter(|_| !o.rim && o.semi > 0.0 && o.semi.is_finite())
+    {
+        outlines = rest;
+        let name = Text::new("Semi-diameter (does not clip)");
+        p.series
+            .push(Series::new(name, Tone::Ref, c.clone()).stroke(Stroke::Dashed));
+    }
     let mut ap = Vec::new();
-    for a in &o.aperture {
+    for a in outlines {
         ap.extend_from_slice(a);
         ap.push([f64::NAN; 2]);
     }
@@ -292,6 +302,11 @@ pub fn footprint(o: &FootprintOut, fx: &FigureCx) -> Option<Figure> {
             &sig(100.0 * o.fill, 3),
         ],
     ));
+    if !o.rim && o.fill > 1.0 {
+        f = f.note(Text::new(
+            "Nothing clips at the semi-diameter of this surface, so rays outside it also pass",
+        ));
+    }
     for r in &o.rows {
         f = f.note(Text::of(
             "{} · wavelength {}: radius {} · through {} % · clipped here {} %",

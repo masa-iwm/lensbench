@@ -522,3 +522,26 @@ fn flow_a_window_returns_to_its_own_workspace() {
     d.press("Workspace: Evaluate");
     assert_eq!(d.board_cards(), evaluate);
 }
+
+/// 「自動で更新」が切なら、計算していないカードのあるワークスペースへ移っても計算しない。「更新」で計算する
+#[test]
+fn flow_a_workspace_waits_for_the_update() {
+    let mut d = Drive::quiet("held workspace", open(P5));
+    d.h.state_mut().c.s.auto_update = false;
+    d.h.state_mut().update(Msg::Space(Space::Evaluate));
+    d.settle();
+    let held = "Not computed yet (press Compute or Update)";
+    let (ids, none): (Vec<u64>, bool) = {
+        let c = &d.app().c;
+        let ids: Vec<u64> = c.d.lay.areas.cards.iter().map(|p| p.id).collect();
+        let none = ids.iter().all(|i| c.d.results[i].value.is_none());
+        (ids, none)
+    };
+    assert!(!ids.is_empty() && none);
+    assert!(d.texts().iter().any(|t| t == held), "{:?}", d.texts());
+    d.press("Update");
+    d.settle();
+    let c = &d.app().c;
+    assert!(ids.iter().all(|i| c.d.results[i].value.is_some()));
+    assert!(!d.texts().iter().any(|t| t == held));
+}
