@@ -23,8 +23,11 @@
 //! 項の目標をずらして解き直す。重みを上げないので条件が悪くならず、目標に正確に合う。P17 の目標 70・100・170 mm では
 //! 像の評価関数が罰金より小さく（0.2075 → 0.2048、0.0079 → 0.0061）、時間も半分。2026-11-16 決定で既定に）。
 //!
+//! 動くパラメータで変わる要素の間隔は、縁まで見て [`ZoomSpec::min_gap`] より狭くしない（[`crate::gap_hold`]）。守れない点は警告する。
+//!
 //! 状態を持たないので、一括実行のタスクの中からも呼べる。
 
+use crate::gap_hold::{GapHold, Next, GAP_TOL, GAP_TRIES};
 use crate::{DefaultMerit, DlsOpts, ParaxQ, Problem, Stop, Term, TermKind, Var};
 use lensbench_analysis::sweep::RmsRef;
 use lensbench_core::error::{Error, Result};
@@ -68,6 +71,10 @@ pub struct ZoomSpec {
     pub moving: Vec<Param>,
     /// 状態ごとの、動かすパラメータの範囲（外は状態の順、中は moving の順。空なら ±∞）。状態の間の点は前の状態の範囲
     pub bounds: Vec<Vec<(f64, f64)>>,
+    /// 動かすパラメータで変わる要素の間隔の下限 [mm]（縁まで見たいちばん狭い所。像面の前は光軸の上）
+    pub min_gap: f64,
+    /// 間隔の下限を、像面の前では見ない変数（負の下限を書いた像面の前の間隔。像面が要素より前に来てよい）
+    pub behind: Vec<Param>,
     /// 近軸量の種類
     pub q: ParaxQ,
     /// 状態ごとの近軸量の目標（None は目標なし: 像の項だけで解く）。長さは状態の数
@@ -100,6 +107,8 @@ impl ZoomSpec {
         ZoomSpec {
             moving,
             bounds: Vec::new(),
+            min_gap: 0.0,
+            behind: Vec::new(),
             q: ParaxQ::Efl,
             targets,
             target_weight: 10.0,
@@ -158,6 +167,8 @@ pub struct ZoomPoint {
     pub merit: f64,
     pub stop: PointStop,
     pub iterations: usize,
+    /// 間隔の下限を守れなかったときの、一番足りない所（前の面, 間隔 [mm]）
+    pub short: Option<(usize, f64)>,
 }
 
 /// ズーム軌跡の結果
@@ -178,6 +189,7 @@ fn problem(
     target: Option<f64>,
     weight: f64,
     pos: f64,
+    hold: &GapHold,
 ) -> Result<(Problem, Problem)> {
     let mut img = Problem::single(s.clone());
     img.stopped_as_vignetted = spec.stopped_as_vignetted;
@@ -203,6 +215,7 @@ fn problem(
             },
         });
     }
+    hold.add(&mut full)?;
     Ok((full, img))
 }
 
@@ -212,11 +225,12 @@ fn problem(
 fn solve_point(
     s: &System,
     spec: &ZoomSpec,
+    hold: &GapHold,
     target: Option<f64>,
     state: Option<usize>,
     pos: f64,
 ) -> Result<(ZoomPoint, System)> {
-    match try_point(s, spec, target, state, pos)? {
+    match try_point(s, spec, hold, target, state, pos)? {
         Ok(v) => Ok(v),
         Err(e) => {
             let x = spec
@@ -234,6 +248,7 @@ fn solve_point(
                     merit: f64::NAN,
                     stop: PointStop::Failed(e.to_string()),
                     iterations: 0,
+                    short: None,
                 },
                 s.clone(),
             ))
@@ -256,6 +271,7 @@ type PointResult = std::result::Result<(ZoomPoint, System), Error>;
 fn try_point(
     s: &System,
     spec: &ZoomSpec,
+    hold: &GapHold,
     target: Option<f64>,
     state: Option<usize>,
     pos: f64,
@@ -268,9 +284,12 @@ fn try_point(
     let mut cur = s.clone();
     let mut iterations = 0;
     let mut tries = 0;
-    let max_tries = if lagrange { 9 } else { 4 };
+    let mut max_tries = if lagrange { 9 } else { 4 };
+    // 罰金の重みを上げた回数
+    let mut raised = 0;
+    let mut hold = hold.clone();
     let (r, img) = loop {
-        let (full, img) = problem(&cur, spec, shifted, w, pos)?;
+        let (full, img) = problem(&cur, spec, shifted, w, pos, &hold)?;
         full.check()?;
         let r = match unsolved(crate::dls_inner(&full, &spec.opts))? {
             Ok(r) => r,
@@ -286,14 +305,26 @@ fn try_point(
             miss.expect("miss is set whenever there is a target").abs()
                 <= spec.target_tol * t.abs().max(f64::MIN_POSITIVE)
         });
-        if ok || tries >= max_tries {
+        let next = hold.update(sys);
+        if next != Next::Done {
+            max_tries = GAP_TRIES;
+        }
+        // 罰金は重みを上げきると、残りは項の力の分だけ外れる。下限が項と引き合うときは、目標もずらして合わせる
+        let shift = lagrange || (raised == 3 && hold.is_on());
+        let gave_up = next == Next::Done && !shift && raised == 3;
+        if (ok && next == Next::Done) || tries >= max_tries || gave_up {
             break (r, img);
         }
+        if next == Next::Restart {
+            (cur, shifted, w, raised) = (s.clone(), target, spec.target_weight, 0);
+            continue;
+        }
         cur = sys.clone();
-        if lagrange {
+        if shift {
             shifted = shifted.zip(miss).map(|(a, m)| a - m);
-        } else {
+        } else if !ok {
             w *= 100.0;
+            raised += 1;
         }
     };
     let sys = r
@@ -315,6 +346,7 @@ fn try_point(
             merit,
             stop: PointStop::Solved(r.stop),
             iterations,
+            short: hold.short(&sys, GAP_TOL),
         },
         sys,
     )))
@@ -383,6 +415,7 @@ fn lands_elsewhere(
     s: &System,
     seg: &[&ZoomPoint],
     spec: &ZoomSpec,
+    hold: &GapHold,
     target: f64,
 ) -> Result<Option<usize>> {
     let Some((end, way)) = seg.split_last().filter(|(_, w)| w.len() > 1) else {
@@ -390,7 +423,7 @@ fn lands_elsewhere(
     };
     // s は前の状態の系なので、範囲も前の状態のもの
     let pos = way[way.len() - 1].pos;
-    let (got, _) = solve_point(s, spec, Some(target), None, pos)?;
+    let (got, _) = solve_point(s, spec, hold, Some(target), None, pos)?;
     if got.stop.error().is_some() {
         return Ok(None);
     }
@@ -429,6 +462,19 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
         invalid!("weight of the paraxial term {}", spec.target_weight);
     }
     spec.opts.check()?;
+    if !(spec.min_gap >= 0.0 && spec.min_gap.is_finite()) {
+        invalid!("min_gap {} (0 or more)", spec.min_gap);
+    }
+    let mut holds = (configs.iter())
+        .map(|s| {
+            let moved = (spec.moving.iter())
+                .map(|&p| s.with_params_fast(&[(p, s.get_param(p)? + 1e-3)]))
+                .collect::<Result<Vec<System>>>()?;
+            let mut hold = GapHold::new(s, &moved, configs, spec.min_gap);
+            spec.behind.iter().for_each(|&p| hold.let_behind(s, p));
+            Ok(hold)
+        })
+        .collect::<Result<Vec<GapHold>>>()?;
     let mut states = Vec::with_capacity(n);
     let mut systems = Vec::with_capacity(n);
     // 進み具合: 状態ごと・状態の間の点ごとに 1 つ（文脈の受け手へ、lensbench_core::par::with_progress）
@@ -453,11 +499,12 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
     };
     for (k, s) in configs.iter().enumerate() {
         lensbench_core::par::check_cancel()?;
-        let (p, sys) = solve_point(s, spec, spec.targets[k], Some(k), k as f64)?;
+        let (p, sys) = solve_point(s, spec, &holds[k], spec.targets[k], Some(k), k as f64)?;
         tick();
         states.push(p);
         systems.push(sys);
     }
+    holds.iter_mut().for_each(|h| h.widen(&systems));
     let mut warnings = Vec::new();
     for p in &states {
         let k = p
@@ -539,7 +586,7 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
             lensbench_core::par::check_cancel()?;
             let s0 = systems[k].with_params(&start)?;
             let pos = k as f64 + f;
-            let (p, sys) = solve_point(&s0, spec, Some(interp(ta, tb, f)), None, pos)?;
+            let (p, sys) = solve_point(&s0, spec, &holds[k], Some(interp(ta, tb, f)), None, pos)?;
             tick();
             if let Some(e) = p.stop.error() {
                 warnings.push(format!(
@@ -560,7 +607,7 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
         let mut at = None;
         if let Some(s) = last.filter(|_| states[k + 1].stop.error().is_none()) {
             lensbench_core::par::check_cancel()?;
-            at = lands_elsewhere(&s, &seg, spec, tb)?.map(|q| (seg.len() - 2, q));
+            at = lands_elsewhere(&s, &seg, spec, &holds[k], tb)?.map(|q| (seg.len() - 2, q));
         }
         if let Some((i, q)) = at.or_else(|| jump(&seg)) {
             let (a, b) = (seg[i], seg[i + 1]);
@@ -574,6 +621,29 @@ pub fn solve(configs: &[System], spec: &ZoomSpec) -> Result<ZoomResult> {
                 b.x[q]
             ));
         }
+    }
+    // 間隔の下限を守れない所: 状態ごとと、間の点の初めの 1 つ
+    let low = |(from, t): (usize, f64)| {
+        format!(
+            "the gap after surface {from} is {t:.4} mm at its narrowest, less than the limit {} mm",
+            spec.min_gap
+        )
+    };
+    for (k, p) in states.iter().enumerate() {
+        if let Some(g) = p.short {
+            warnings.push(format!("state {}: {}", k + 1, low(g)));
+        }
+    }
+    let between = path.iter().filter(|p| p.state.is_none());
+    if let Some((p, g)) = between.filter_map(|p| Some((p, p.short?))).next() {
+        let k = p.pos as usize;
+        warnings.push(format!(
+            "between states {} and {} at {:.3}: {}",
+            k + 1,
+            k + 2,
+            p.pos - k as f64,
+            low(g)
+        ));
     }
     Ok(ZoomResult {
         states,

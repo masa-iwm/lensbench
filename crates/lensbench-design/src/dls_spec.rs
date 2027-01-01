@@ -1239,6 +1239,9 @@ pub struct ZoomParams {
     pub pmag: Option<Targets>,
     /// 隣り合う状態の間にとる点の数
     pub steps: usize,
+    /// 解く量で変わる要素の間隔の下限 [mm]（縁まで見たいちばん狭い所。像面の前は光軸の上）
+    #[schemars(extend("x-min" = 0))]
+    pub min_gap: f64,
     /// 像の評価関数
     pub merit: ImageMerit,
     /// 基準
@@ -1274,6 +1277,7 @@ impl Default for ZoomParams {
             efl: None,
             pmag: None,
             steps: 0,
+            min_gap: 0.0,
             merit: ImageMerit::Spot,
             reference: Reference::Centroid,
             rings: 3,
@@ -1320,6 +1324,7 @@ impl ZoomParams {
         }
         let mut moving: Vec<Param> = Vec::new();
         let mut bounds = vec![Vec::new(); n];
+        let mut behind = Vec::new();
         for v in &self.vars {
             let d = v.resolve(1)?;
             let p = cs[0].param(&d.name)?;
@@ -1338,6 +1343,14 @@ impl ZoomParams {
                 }
             }
             moving.push(p);
+            // 書いた下限（面の番号の変数は面の表の値なので、光の進む向きに直す）が負か
+            let lo = match numbered(&d.name) && cs[0].light_sign(p) < 0.0 {
+                true => -d.hi,
+                false => d.lo,
+            };
+            if lo.is_finite() && lo < 0.0 {
+                behind.push(p);
+            }
             // 光の向きと、分け合っているほかの間隔は状態で違うことがあるので、範囲は状態ごとに直す
             for (k, b) in bounds.iter_mut().enumerate() {
                 let place = Place::named(k, &cs[k], &d.name)?;
@@ -1349,6 +1362,8 @@ impl ZoomParams {
         sp.bounds = bounds;
         sp.q = q;
         sp.steps = self.steps;
+        sp.min_gap = self.min_gap;
+        sp.behind = behind;
         sp.rings = self.rings;
         sp.target_tol = self.tol;
         sp.merit = self.merit.into();

@@ -417,6 +417,37 @@ pub(super) fn semi_term(s: &System, k: &TermKind) -> Result<TermOut> {
     Ok((vec![excess], None))
 }
 
+pub(super) fn gap_check(i: usize, k: &TermKind, s: &System) -> Result<()> {
+    let TermKind::Clearance { from, to, .. } = k else {
+        unreachable!("not a clearance term");
+    };
+    if from >= to || *to > s.image() {
+        invalid!(
+            "term {i}: the gap from surface {from} to {to} (0 to {})",
+            s.image()
+        );
+    }
+    Ok(())
+}
+
+/// 要素の間隔の項（[`TermKind::Clearance`]）
+pub(super) fn gap_term(s: &System, k: &TermKind) -> Result<TermOut> {
+    let &TermKind::Clearance {
+        from,
+        to,
+        semi,
+        target,
+    } = k
+    else {
+        unreachable!("not a clearance term");
+    };
+    let t = s.narrowest(from, to, semi);
+    if !t.is_finite() {
+        invalid!("the gap after surface {from} can't be measured");
+    }
+    Ok((vec![t - target], None))
+}
+
 /// 厚みの項（[`TermKind::Thickness`]）
 pub(super) fn thickness_term(s: &System, k: &TermKind) -> Result<TermOut> {
     let TermKind::Thickness {

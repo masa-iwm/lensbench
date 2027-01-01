@@ -229,6 +229,7 @@ pub fn term_of(t: &MeritTerm, configs: &[System]) -> lensbench_core::Result<Term
             | TermKind::Zernike { .. }
             | TermKind::Coupling { .. }
             | TermKind::Thickness { .. }
+            | TermKind::Clearance { .. }
             | TermKind::Surface { .. }
             | TermKind::Volume { .. }
             | TermKind::Shape { .. }

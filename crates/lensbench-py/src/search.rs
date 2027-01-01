@@ -27,11 +27,12 @@ pub(crate) fn pick<T: std::str::FromStr<Err = String>>(what: &str, v: &str) -> P
 /// the target of efl or pmag (a list of values per state; None for no target). steps is the number of points between neighboring states (continuation).
 /// method is how to meet the targets: "penalty" (raise the weight of the target term) or "lagrange" (augmented Lagrangian: shift the target of the term).
 /// qr, gtol and active_set are the DLS settings of each point, and stopped_as_vignetted drops stopped rays like vignetted rays (as in System.optimize).
+/// The gaps between the elements that vars move stay min_gap [mm] or more, out to the edge.
 /// Returned dict: quantity ("efl", "pmag"), names (variable names), path (a list of point dicts: pos, state (state number;
 /// None for points in between), target, value (paraxial quantity), x, merit (merit of the image only), stop ("failed" if not solved; the point keeps its start values), error (why), iterations), systems (solved system
 /// per state), warnings
 #[pyfunction]
-#[pyo3(signature = (systems, vars, *, efl=None, pmag=None, steps=0, merit="spot", reference="centroid", rings=3, iters=50, tol=1e-8, threads=None, method="lagrange", qr=false, gtol=0.0, active_set=false, stopped_as_vignetted=false))]
+#[pyo3(signature = (systems, vars, *, efl=None, pmag=None, steps=0, min_gap=0.0, merit="spot", reference="centroid", rings=3, iters=50, tol=1e-8, threads=None, method="lagrange", qr=false, gtol=0.0, active_set=false, stopped_as_vignetted=false))]
 #[allow(clippy::too_many_arguments)]
 fn zoom<'py>(
     py: Python<'py>,
@@ -40,6 +41,7 @@ fn zoom<'py>(
     efl: Option<Vec<Option<f64>>>,
     pmag: Option<Vec<Option<f64>>>,
     steps: usize,
+    min_gap: f64,
     merit: &str,
     reference: &str,
     rings: usize,
@@ -64,6 +66,7 @@ fn zoom<'py>(
         efl: efl.map(Targets::List),
         pmag: pmag.map(Targets::List),
         steps,
+        min_gap,
         merit: pick("merit", merit)?,
         reference: pick("reference", reference)?,
         rings,
@@ -183,11 +186,12 @@ fn motion_from_states<'py>(
 /// Solves a focus curve of project (path of a project file), the same as the CLI's focus-curve: how vars ("G2.shift" or ("G2.shift", lower, upper)) move with the object
 /// distance so that the image is in focus. The object distances are points values from far (None is infinity) to near at equal steps of the reciprocal, or distances
 /// (a list; None is infinity). With 2 or more vars each is solved separately so that the image is best (floating focus); linked (a dict of name to ratio) moves with the first var.
+/// With 2 or more vars the gaps between the elements that they move stay min_gap [mm] or more, out to the edge.
 /// focus is "image" (the image plane with the smallest merit) or "paraxial". If the project has a zoom motion it is solved at each zoom position (zoom; all in its table if None).
 /// Returned dict: motion (the entry for motions of the project; the file is not changed), moved (names), zoom (name of the zoom motion or None), curves (a dict per zoom position: zoom,
 /// points (at, in_table, values, pmag, efl, half_angle, breathing, total_track, wfno, illumination, merit, defocus)), zoom_spread, notes
 #[pyfunction]
-#[pyo3(signature = (project, vars, *, near=None, far=None, points=11, distances=None, linked=None, zoom=None, state=None, name=None, focus="image", merit="spot", reference="centroid", rings=3, stopped_as_vignetted=false, glass_dirs=None, lens_catalogs=None, threads=None))]
+#[pyo3(signature = (project, vars, *, near=None, far=None, points=11, distances=None, linked=None, zoom=None, state=None, name=None, min_gap=0.0, focus="image", merit="spot", reference="centroid", rings=3, stopped_as_vignetted=false, glass_dirs=None, lens_catalogs=None, threads=None))]
 #[allow(clippy::too_many_arguments)]
 fn focus_curve<'py>(
     py: Python<'py>,
@@ -201,6 +205,7 @@ fn focus_curve<'py>(
     zoom: Option<Vec<f64>>,
     state: Option<String>,
     name: Option<String>,
+    min_gap: f64,
     focus: &str,
     merit: &str,
     reference: &str,
@@ -224,6 +229,7 @@ fn focus_curve<'py>(
         points,
         distances: (distances.into_iter().flatten()).map(far_off).collect(),
         zoom: zoom.unwrap_or_default(),
+        min_gap,
         focus: serde_json::from_value(focus.into())
             .map_err(|e| value_err(format!("focus: {e}")))?,
         merit: pick("merit", merit)?,

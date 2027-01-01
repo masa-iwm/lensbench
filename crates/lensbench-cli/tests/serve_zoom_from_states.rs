@@ -187,3 +187,63 @@ fn an_afocal_system_gets_no_targets() {
     }
     assert!(v["notes"].to_string().contains("afocal"), "{}", v["notes"]);
 }
+
+fn zoom(p: &Value, a: Value) -> Value {
+    let sv = Session::default();
+    call(&sv, "doc_set", json!({ "project": p, "state": null }));
+    call(&sv, "zoom", a)
+}
+
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or(f64::NAN)
+}
+
+/// 群の移動のある状態で `bfl.t` を動かしても、像面は最後の玉より前に来ない（書いていない下限を、負の下限と取り違えない）。
+/// 負の下限を書いたときだけ、前に来てよい
+#[test]
+fn the_image_stays_behind_the_lens_when_the_group_is_moved() {
+    let tele = |bfl: &str, min: f64| {
+        let v = zoom(
+            &p17(),
+            json!({"vars": ["d1.t", "d2.t", bfl], "efl": [100.0, 187.2, 218.1], "min_gap": min}),
+        );
+        num(&v["path"][2]["bfl.t"])
+    };
+    assert!(tele("bfl.t", 0.0) > -1e-6, "{}", tele("bfl.t", 0.0));
+    assert!(tele("bfl.t", 10.0) > 10.0 - 1e-6, "{}", tele("bfl.t", 10.0));
+    assert!(tele("bfl.t=-500:", 0.0) < -1.0);
+}
+
+/// 下限に触れた間隔も、広げた方が像がよくなるなら離れる。下限を変数の範囲に書いた同じ問題と、同じ答えになる
+#[test]
+fn a_gap_leaves_the_limit_when_wider_is_better() {
+    let run = |(d1, d2, bfl): (f64, f64, f64), vars: [&str; 3], min: f64| {
+        let mut p = p17();
+        let set = |x: f64| json!({"d1": {"t": d1 + x}, "d2": {"t": d2}, "bfl": {"t": bfl}});
+        p["states"] = json!([{"name": "a", "set": set(0.0)}, {"name": "b", "set": set(0.1)}]);
+        let v = zoom(
+            &p,
+            json!({"vars": vars, "efl": [104.1, 104.1], "min_gap": min}),
+        );
+        assert_eq!(v["warnings"], json!([]));
+        v["path"].as_array().unwrap().clone()
+    };
+    // G2 と G3 の縁の間隔は、中心より 0.1316 mm 狭い
+    let bounds = ["d1.t", "d2.t=18.13158:", "bfl.t=18:"];
+    for start in [(40.0, 20.0, 27.0), (42.0, 24.0, 21.0), (45.0, 29.0, 13.0)] {
+        let held = run(start, ["d1.t", "d2.t", "bfl.t"], 18.0);
+        let same = run(start, bounds, 0.0);
+        for (a, b) in held.iter().zip(&same) {
+            assert!((num(&a["d2.t"]) - 18.13158).abs() < 1e-4, "{a}");
+            assert!(num(&a["bfl.t"]) > 18.1, "{a}");
+            assert!(num(&a["merit"]) < 1.001 * num(&b["merit"]), "{a} {b}");
+        }
+        // 群の移動で動かすと、1 つの間隔が 2 つの変数で決まる
+        let held = run(start, ["G1.shift", "G2.shift", "G3.shift"], 18.0);
+        let x = |k: &str| num(&held[0][k]);
+        let d2 = start.1 + x("G3.shift") - x("G2.shift");
+        assert!((d2 - 18.13158).abs() < 1e-4, "{d2}");
+        let bfl = start.2 - x("G3.shift");
+        assert!((bfl - 18.5578).abs() < 1e-3, "{bfl}");
+    }
+}

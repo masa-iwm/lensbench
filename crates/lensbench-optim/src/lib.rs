@@ -52,6 +52,7 @@
 
 pub mod asphere;
 mod dls;
+pub mod gap_hold;
 pub mod global;
 pub mod hammer;
 mod pupil;

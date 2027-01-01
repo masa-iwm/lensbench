@@ -252,6 +252,7 @@ no parameters to move	動かすパラメータがありません
 weight of the paraxial term {}	近軸量の項のウェイト {}
 state {}: not solved ({e})	状態 {}: 解けませんでした（{e}）
 between states {} and {} at {f:.3}: not solved ({e})	状態 {} と {} の間 {f:.3}: 解けませんでした（{e}）
+between states {} and {} at {:.3}: {}	状態 {} と {} の間 {:.3}: {}
 between states {} and {} at {:.3}: the path jumps to another solution ({} goes from {:.4} to {:.4})	状態 {} と {} の間 {:.3}: 軌跡が別の解にとんでいます（{} が {:.4} から {:.4} へ）
 points between states {} and {} were skipped (a state without a target was not solved)	状態 {} と {} の間の点は飛ばしました（目標のない状態が解けませんでした）
 ZPLM macro {}: value {v} of OPTRETURN {}	ZPLM のマクロ {}: OPTRETURN {} の値 {v}
@@ -2487,6 +2488,8 @@ Parameters to solve for each state ("G2.shift", "7.t"; a range is "G2.shift=-5:2
 Focal length targets per state (comma-separated, one per state; "-" for no target)	状態ごとの焦点距離の目標（カンマで、状態の数だけ。"-" は目標なし）
 Paraxial magnification targets per state (finite object; written like --efl)	状態ごとの近軸倍率の目標（有限物体。書き方は --efl と同じ）
 Number of points between neighboring states	隣り合う状態の間にとる点の数
+Keep the gaps between the elements that --var moves at this value [mm] or more, out to the edge (0 keeps them from overlapping)	--var で動く要素の間隔を、縁まで見てこの値 [mm] 以上に保つ（0 なら重ならない）
+With two or more --var, keep the gaps between the elements that move at this value [mm] or more, out to the edge. Gaps already narrower are not made narrower	--var が 2 つ以上のとき、動く要素の間隔を、縁まで見てこの値 [mm] 以上に保つ。もともと狭い間隔は、そこより狭くしない
 Image merit: spot or wavefront	像のメリットファンクション: spot か wavefront
 Reference: centroid or chief	基準: centroid か chief
 Maximum iterations per point	1 点の反復の上限
@@ -5135,6 +5138,10 @@ the size and the focus can't be held with the smallest gap	間隔の下限を守
 the ranges of the values leave no room for the smallest gap	量の範囲の中では、間隔の下限を守れません
 state {}: the gap after surface {from} is {t:.4} mm at its narrowest, less than the limit {min_gap} mm (the motion keeps the values of the state)	状態 {}: 面 {from} の後ろの間隔がいちばん狭い所で {t:.4} mm で、下限 {min_gap} mm より狭いです（動きは状態の値のままにします）
 at {}, between two points, the gap after surface {} is {:.4} mm at its narrowest, less than the limit {min_gap} mm (add more points between the states)	{}（点の間）で、面 {} の後ろの間隔がいちばん狭い所で {:.4} mm で、下限 {min_gap} mm より狭いです（状態の間の点を増やしてください）
+the gap after surface {from} is {t:.4} mm at its narrowest, less than the limit {} mm	面 {from} の後ろの間隔がいちばん狭い所で {t:.4} mm で、下限 {} mm より狭いです
+at {}, the gap after surface {from} is {t:.4} mm at its narrowest, less than the limit {} mm (add more points to the table)	{} で、面 {from} の後ろの間隔がいちばん狭い所で {t:.4} mm で、下限 {} mm より狭いです（表の点を増やしてください）
+term {i}: the gap from surface {from} to {to} (0 to {})	項 {i}: 面 {from} から {to} までの間隔（0〜{}）
+the gap after surface {from} can't be measured	面 {from} の後ろの間隔を測れません
 not solved in {ITERS} steps	{ITERS} 回の反復で解けませんでした
 {}: the surface has no circular aperture	{}: 面に円の開口がありません
 changes made after loading (set, edit) are not in the document, so they were not used	読み込んだ後の変更（set・edit）は文書に無いので、使いませんでした

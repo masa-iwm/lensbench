@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::load::SysSpec;
 
-pub(crate) mod gaps;
+mod gaps;
 mod least;
 
 use gaps::Gaps;

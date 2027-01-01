@@ -962,6 +962,7 @@ fn kind_name(k: &lensbench_optim::TermKind) -> &'static str {
         } => "local_curv",
         K::Shape { .. } => "bfs",
         K::Calc { .. } => "calc",
+        K::Clearance { .. } => "clearance",
         K::User(_) => "user",
     }
 }

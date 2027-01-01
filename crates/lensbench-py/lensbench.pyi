@@ -2260,10 +2260,11 @@ def defaults(name: str) -> Any:
     """
 
 
-def focus_curve(project: _StrPath, vars: Sequence[str | tuple[str, float | None, float | None]], *, near: float | None = None, far: float | None = None, points: int = 11, distances: Sequence[float | None] | None = None, linked: Any = None, zoom: Sequence[float] | None = None, state: str | None = None, name: str | None = None, focus: str = "image", merit: str = "spot", reference: str = "centroid", rings: int = 3, stopped_as_vignetted: bool = False, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, threads: int | None = None) -> dict[str, Any]:
+def focus_curve(project: _StrPath, vars: Sequence[str | tuple[str, float | None, float | None]], *, near: float | None = None, far: float | None = None, points: int = 11, distances: Sequence[float | None] | None = None, linked: Any = None, zoom: Sequence[float] | None = None, state: str | None = None, name: str | None = None, min_gap: float = 0.0, focus: str = "image", merit: str = "spot", reference: str = "centroid", rings: int = 3, stopped_as_vignetted: bool = False, glass_dirs: Sequence[_StrPath] | None = None, lens_catalogs: Sequence[_StrPath] | None = None, threads: int | None = None) -> dict[str, Any]:
     """Solves a focus curve of project (path of a project file), the same as the CLI's focus-curve: how vars ("G2.shift" or ("G2.shift", lower, upper)) move with the object
     distance so that the image is in focus. The object distances are points values from far (None is infinity) to near at equal steps of the reciprocal, or distances
     (a list; None is infinity). With 2 or more vars each is solved separately so that the image is best (floating focus); linked (a dict of name to ratio) moves with the first var.
+    With 2 or more vars the gaps between the elements that they move stay min_gap [mm] or more, out to the edge.
     focus is "image" (the image plane with the smallest merit) or "paraxial". If the project has a zoom motion it is solved at each zoom position (zoom; all in its table if None).
     Returned dict: motion (the entry for motions of the project; the file is not changed), moved (names), zoom (name of the zoom motion or None), curves (a dict per zoom position: zoom,
     points (at, in_table, values, pmag, efl, half_angle, breathing, total_track, wfno, illumination, merit, defocus)), zoom_spread, notes
@@ -2472,12 +2473,13 @@ def verify_compare(actual: Mapping[str, Any], expected: Mapping[str, Any], check
     """
 
 
-def zoom(systems: Sequence[System], vars: Sequence[str | tuple[str, float | None, float | None]], *, efl: Sequence[float | None] | None = None, pmag: Sequence[float | None] | None = None, steps: int = 0, merit: str = "spot", reference: str = "centroid", rings: int = 3, iters: int = 50, tol: float = 1e-8, threads: int | None = None, method: str = "lagrange", qr: bool = False, gtol: float = 0.0, active_set: bool = False, stopped_as_vignetted: bool = False) -> _Zoom:
+def zoom(systems: Sequence[System], vars: Sequence[str | tuple[str, float | None, float | None]], *, efl: Sequence[float | None] | None = None, pmag: Sequence[float | None] | None = None, steps: int = 0, min_gap: float = 0.0, merit: str = "spot", reference: str = "centroid", rings: int = 3, iters: int = 50, tol: float = 1e-8, threads: int | None = None, method: str = "lagrange", qr: bool = False, gtol: float = 0.0, active_set: bool = False, stopped_as_vignetted: bool = False) -> _Zoom:
     """Zoom trajectory: solves vars ("G2.shift" or ("G2.shift", lower, upper)) for each state (systems: a system per zoom position, all of the same form).
     The merit is the RMS of the image (merit: "spot", "wavefront"; all fields, polychromatic) and
     the target of efl or pmag (a list of values per state; None for no target). steps is the number of points between neighboring states (continuation).
     method is how to meet the targets: "penalty" (raise the weight of the target term) or "lagrange" (augmented Lagrangian: shift the target of the term).
     qr, gtol and active_set are the DLS settings of each point, and stopped_as_vignetted drops stopped rays like vignetted rays (as in System.optimize).
+    The gaps between the elements that vars move stay min_gap [mm] or more, out to the edge.
     Returned dict: quantity ("efl", "pmag"), names (variable names), path (a list of point dicts: pos, state (state number;
     None for points in between), target, value (paraxial quantity), x, merit (merit of the image only), stop ("failed" if not solved; the point keeps its start values), error (why), iterations), systems (solved system
     per state), warnings

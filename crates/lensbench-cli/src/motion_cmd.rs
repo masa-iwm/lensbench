@@ -165,6 +165,9 @@ pub(crate) struct FocusCurveArgs {
     /// Zoom positions to solve, comma-separated (both ends of the zoom motion are always solved). All the positions in its table if omitted
     #[arg(long, value_delimiter = ',')]
     pub zoom: Vec<f64>,
+    /// With two or more --var, keep the gaps between the elements that move at this value [mm] or more, out to the edge. Gaps already narrower are not made narrower
+    #[arg(long, default_value_t = FOCUS.min_gap)]
+    pub min_gap: f64,
     /// What to focus by: image (the image merit is smallest) or paraxial (the paraxial image is on the image plane)
     #[arg(long, value_parser = ["image", "paraxial"], default_value = "image")]
     pub focus: String,
@@ -255,6 +258,9 @@ pub(crate) fn focus_curve(a: &FocusCurveArgs) -> Result<Value, AppError> {
     }
     if g.has("zoom") {
         p.zoom = a.zoom.clone();
+    }
+    if g.has("min_gap") {
+        p.min_gap = a.min_gap;
     }
     if g.has("focus") {
         p.focus = chosen(&Some(a.focus.clone()))?.unwrap_or_default();

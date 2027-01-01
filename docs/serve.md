@@ -125,7 +125,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 | `zoom` | （下の節） | （下の節） |
 | `zoom_from_states` | | `zoom` の設定の初めの値を、状態の今の値から: `quantity`（`efl`、物体が全部の状態で有限なら `pmag`）・`states`（`name` と今の値 `value`）・`vars`（状態で違うパラメータの `name` と状態ごとの `values`。群の移動が違えば群の移動だけ、違わなければ間隔。ソルブ・ピックアップで決まる物は入れない）・`notes`。状態の無いシステムはエラー |
 | `motion_from_states` | `name`・`role`（`zoom`・`focus`）・`axis`（`efl`・`pmag`・`object_distance`・`free`）・`states`・`vars`・`steps`（10）・`solve`（true）・`min_gap`（要素の間隔の下限 [mm]、0）・`merit`・`reference`・`rings`・`stopped_as_vignetted`。どれも省ける | 状態から動きの表を作る（[ズームカーブ](zoom.md#状態から動きを作る)）。`motion`（プロジェクトの `motions` に入れる形）・`solved`・`points`・`notes`。文書は変えない |
-| `focus_curve` | `vars`（要る）・`linked`（`[{"name", "ratio"}]`）・`near`・`far`・`points`（11）・`distances`・`zoom`・`state`・`name`・`focus`（`image`・`paraxial`）・`merit`・`reference`・`rings`・`stopped_as_vignetted`。距離の null は無限遠 | フォーカスカーブを解く（[ズームカーブ](zoom.md#フォーカスカーブ)）。`motion`（プロジェクトの `motions` に入れる形）・`moved`・`zoom`・`curves`・`zoom_spread`・`notes`。文書は変えない |
+| `focus_curve` | `vars`（要る）・`linked`（`[{"name", "ratio"}]`）・`near`・`far`・`points`（11）・`distances`・`zoom`・`state`・`name`・`min_gap`（動かす量が 2 つ以上のときの間隔の下限 [mm]、0）・`focus`（`image`・`paraxial`）・`merit`・`reference`・`rings`・`stopped_as_vignetted`。距離の null は無限遠 | フォーカスカーブを解く（[ズームカーブ](zoom.md#フォーカスカーブ)）。`motion`（プロジェクトの `motions` に入れる形）・`moved`・`zoom`・`curves`・`zoom_spread`・`notes`。文書は変えない |
 | `thermal` | `temps`（足す状態の温度 [°C]）・`pressures`（足す状態の気圧 [atm]、省くと今の気圧）・`housing_tce`（鏡筒の線膨張係数 [1e-6/°C]、省くと伸びない） | 温度の状態を作って表にする（読み込んだシステムは変えない。.zmx に書くのは `write` の `thermal`、規則は[エクスポート](export.md) の make-thermal）。状態 1 が今のシステムの `configs`（`temperature`・`pressure`・焦点距離 `efl`・実光線の作動 F 値 `wfno`（`info` の `wfno` と同じ）・像面から近軸の像までの距離 `focus` [mm]。主波長、無限大は null）、状態の表の行 `rows`（`config_table` と同じ形）、`warnings` |
 | `swap` | （下の節） | （下の節） |
 | `configs` | | 重ねて描ける状態: `cfgs`（.zmx のコンフィグの数）、`states`（プロジェクトの状態の名前）、`beams`（光束の名前。`states` と同じく選べる）、`paths`（今の状態で BS のとれる経路） |
@@ -252,7 +252,7 @@ lensbench serve --pipe lb1 system.zmx                                  # TCP の
 
 #### `zoom`
 
-- params: 設定は CLI の `zoom`・Python の `zoom` と同じ型（`ZoomParams`、知らないキーはエラー）。`configs`（状態の名前か .zmx のコンフィグ番号の並び、省けばすべて）・`vars`（`"G2.shift"`・`"G2.shift=-5:20"` か `{name, lo, hi}`）・`efl` か `pmag`（状態ごとの目標の並び、`null` は目標なし。CLI の書き方 `"95,-,130"` も可）・`steps`・`merit`・`reference`・`rings`・`iters`・`tol`・`method`（`penalty`・`lagrange`）・`qr`・`gtol`・`active_set`・`stopped_as_vignetted`
+- params: 設定は CLI の `zoom`・Python の `zoom` と同じ型（`ZoomParams`、知らないキーはエラー）。`configs`（状態の名前か .zmx のコンフィグ番号の並び、省けばすべて）・`vars`（`"G2.shift"`・`"G2.shift=-5:20"` か `{name, lo, hi}`）・`efl` か `pmag`（状態ごとの目標の並び、`null` は目標なし。CLI の書き方 `"95,-,130"` も可）・`steps`・`min_gap`（動く要素の間隔の下限 [mm]、0）・`merit`・`reference`・`rings`・`iters`・`tol`・`method`（`penalty`・`lagrange`）・`qr`・`gtol`・`active_set`・`stopped_as_vignetted`
 - result: ズームカーブ（CLI の `zoom --json` と同じ: `quantity`・`vars`・`path`・`warnings`。`path` の点の `own` は変数の値を要素の値にしたもの）と `notes`。読み込んだ後の値の変更は各状態のシステムにも当てる
 
 #### `swap`

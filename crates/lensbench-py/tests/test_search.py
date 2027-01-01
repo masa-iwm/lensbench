@@ -82,6 +82,25 @@ def test_zoom_method_and_dls_options_match_cli():
         assert a["x"] == [b["G2.shift"], b["G3.shift"]]
 
 
+def test_gap_limits_match_cli():
+    """動く要素の間隔の下限 min_gap は、CLI の --min-gap と同じ"""
+    v = ["G2.shift", "G3.shift"]
+    r = lb.zoom(states(), v, efl=[95.0, 97.0, 99.0], min_gap=20.0)
+    c = cli("zoom", ZOOM, "--var", v[0], "--var", v[1], "--efl", "95,97,99", "--min-gap", "20")
+    assert [p["x"] for p in r["path"]] == [[p[n] for n in v] for p in c["path"]]
+    free = lb.zoom(states(), v, efl=[95.0, 97.0, 99.0])
+    assert r["path"][0]["x"] != free["path"][0]["x"] and r["path"][2]["x"] == free["path"][2]["x"]
+    a = dict(near=3000, points=3, state="mid", min_gap=12.0)
+    f = lb.focus_curve(ZOOM, v, glass_dirs=GLASS, **a)
+    assert f == cli(
+        "focus-curve", ZOOM, "--var", v[0], "--var", v[1], "--near", "3000", "--points", "3", "--state", "mid",
+        "--min-gap", "12",
+    )  # fmt: skip
+    for bad in (lambda: lb.zoom(states(), v, min_gap=-1.0), lambda: lb.focus_curve(ZOOM, v, near=3000, min_gap=-1.0)):
+        with pytest.raises(ValueError):
+            bad()
+
+
 def test_swap_search_matches_cli(tmp_path):
     spec = {
         "slots": [

@@ -14,6 +14,7 @@ use lensbench_core::system::{ApertureKind, FieldSel};
 use lensbench_core::System;
 use lensbench_design::dls_spec::{ImageMerit, Reference, VarDef, VarSpec};
 use lensbench_design::views::{FocusCurve, FocusPoint, FocusView};
+use lensbench_optim::gap_hold::{GapHold, Next, GAP_TOL, GAP_TRIES};
 use lensbench_optim::{DlsOpts, Link, ParaxQ, Problem, Var};
 use lensbench_project::motions::{
     Motion, MotionAdd, MotionAxis, MotionOver, MotionPos, MotionRole,
@@ -41,6 +42,15 @@ const JUMP_WIDTH: f64 = 1e-10;
 
 /// 表の点の間で許す、スポットの RMS の悪化 [mm]（波面では [`small`] だけを使う）
 const BETWEEN: f64 = 1e-3;
+
+/// 表の点の間で間隔が下限を割っても、注意しない量 [mm]
+const GAP_NOTE: f64 = 1e-3;
+
+/// 間隔が下限に触れているとみる余り [mm]
+const GAP_NEAR: f64 = 1e-4;
+
+/// 間隔の動きを見る刻み [mm]
+const GAP_STEP: f64 = 1e-3;
 
 /// ピントの合わせ方
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -86,6 +96,10 @@ pub struct FocusParams {
     pub distances: Vec<Option<f64>>,
     /// 解くズームの位置（省くとズームの表の点の全部）。範囲の両端はいつも足す
     pub zoom: Vec<f64>,
+    /// 別々に解く量が 2 つ以上のとき、動く要素の間隔の下限 [mm]（縁まで見たいちばん狭い所。像面の前は光軸の上）。動かす前に
+    /// 割っている間隔は、そこより狭くしない。量が 1 つなら解は 1 つに決まるので効かない
+    #[schemars(extend("x-min" = 0))]
+    pub min_gap: f64,
     /// ピントの合わせ方
     pub focus: FocusBy,
     /// 像の評価関数
@@ -112,6 +126,7 @@ impl Default for FocusParams {
             points: 11,
             distances: Vec::new(),
             zoom: Vec::new(),
+            min_gap: m.min_gap,
             focus: FocusBy::Image,
             merit: m.merit,
             reference: m.reference,
@@ -178,7 +193,13 @@ impl Solver<'_> {
     }
 
     /// 系 s（動きが 0）で、from から解き始めた free の動き
-    fn solve(&self, s: &System, from: &[f64], now: &[f64]) -> lensbench_core::Result<Vec<f64>> {
+    fn solve(
+        &self,
+        s: &System,
+        hold: &GapHold,
+        from: &[f64],
+        now: &[f64],
+    ) -> lensbench_core::Result<Vec<f64>> {
         lensbench_core::par::check_cancel()?;
         let movers = Movers::new(s, &self.names)?;
         // 文書の値の範囲を、動きの範囲に。間隔は、範囲を書かなければ 0 より縮めない
@@ -210,32 +231,118 @@ impl Solver<'_> {
         let beyond =
             |x: &[f64]| (self.all(x).iter().zip(&all)).position(|(x, l)| *x < l.0 || *x > l.1);
         let mut x = from;
-        if self.free.len() > 1 {
-            x = self.best(&movers, &x, &lim)?;
+        let several = self.free.len() > 1;
+        let mut hold = hold.clone();
+        if several {
+            x = self.best(&movers, &x, &lim, &mut hold)?;
         }
         // 像がよくなる組み合わせを選んだ後で、1 つの量でピントを合わせきる。範囲の端なら、ほかの量で
-        let mut end = 0;
-        for i in 0..self.free.len() {
-            let at = |v: f64| {
-                let mut y = x.clone();
-                y[i] = v;
-                y
-            };
+        let mut end = None;
+        // 動かし方: 1 つの量の値か、下限に触れている間隔を変えない向き（動かす前の点, 向き, 始めの値）
+        let mut ways: Vec<(Vec<f64>, Vec<f64>, f64)> = (0..self.free.len())
+            .map(|i| {
+                let mut base = x.clone();
+                let from = std::mem::take(&mut base[i]);
+                (base, self.one(i, 1.0), from)
+            })
+            .collect();
+        if several {
+            let along = self.along(&movers, &x, &hold)?;
+            ways.extend(along.into_iter().map(|d| (x.clone(), d, 0.0)));
+        }
+        for (base, way, from) in &ways {
+            let at =
+                |v: f64| -> Vec<f64> { base.iter().zip(way).map(|(x, d)| x + v * d).collect() };
             let v = focused(
                 |v| self.rest(&movers.moved(&self.all(&at(v)))?),
-                x[i],
+                *from,
                 self.tol(),
                 |v| self.sharp(&movers.moved(&self.all(&at(v)))?),
             )?;
             match beyond(&at(v)) {
-                None => return Ok(at(v)),
-                Some(k) => end = k,
+                None => match hold.short(&movers.moved(&self.all(&at(v)))?, GAP_TOL) {
+                    None => return Ok(at(v)),
+                    Some(g) => end = Some(Err(g)),
+                },
+                Some(k) => end = Some(Ok(k)),
             }
         }
-        Err(Error::Invalid(format!(
-            "{} reaches the end of its range",
-            self.names[end]
-        )))
+        Err(Error::Invalid(match end {
+            Some(Err((from, t))) => format!(
+                "the gap after surface {from} is {t:.4} mm at its narrowest, less than the limit {} mm",
+                self.a.min_gap
+            ),
+            Some(Ok(k)) => format!("{} reaches the end of its range", self.names[k]),
+            None => "the image can't be brought to the image plane".into(),
+        }))
+    }
+
+    /// free の i 番だけを x にした動き
+    fn one(&self, i: usize, x: f64) -> Vec<f64> {
+        (0..self.free.len())
+            .map(|j| if i == j { x } else { 0.0 })
+            .collect()
+    }
+
+    /// 動かす前の系 s で決まる、間隔の下限。縁は系 wide の一番大きい半直径まで見る。別々に解く量が 1 つなら、下限は付けない
+    fn hold(&self, s: &System, wide: &[System]) -> lensbench_core::Result<GapHold> {
+        if self.free.len() < 2 {
+            return Ok(GapHold::default());
+        }
+        let m = Movers::new(s, &self.names)?;
+        let moved = (0..self.free.len())
+            .map(|i| m.moved(&self.all(&self.one(i, GAP_STEP))))
+            .collect::<lensbench_core::Result<Vec<_>>>()?;
+        let mut hold = GapHold::new(s, &moved, wide, self.a.min_gap);
+        for (d, &p) in self.free.iter().zip(&m.ps) {
+            // 負の下限が書いてあるときだけ。書いていない下限は、0 で止める（上の solve と同じ）
+            if d.lo.is_finite() && d.lo < 0.0 {
+                hold.let_behind(s, p);
+            }
+        }
+        hold.relax(s);
+        Ok(hold)
+    }
+
+    /// 動き x で下限に触れている間隔を変えずに、量を 1 つずつ動かす向き（触れている間隔が無ければ空）
+    fn along(
+        &self,
+        m: &Movers<'_>,
+        x: &[f64],
+        hold: &GapHold,
+    ) -> lensbench_core::Result<Vec<Vec<f64>>> {
+        let n = self.free.len();
+        let moved = (0..n)
+            .map(|i| {
+                let mut y = x.to_vec();
+                y[i] += GAP_STEP;
+                m.moved(&self.all(&y))
+            })
+            .collect::<lensbench_core::Result<Vec<_>>>()?;
+        let now = m.moved(&self.all(x))?;
+        let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+        // v から、互いに直交する長さ 1 の行 basis の分を除く
+        let less = |v: &mut Vec<f64>, basis: &[Vec<f64>]| {
+            for b in basis {
+                let c = dot(v, b);
+                v.iter_mut().zip(b).for_each(|(v, b)| *v -= c * b);
+            }
+            dot(v, v).sqrt()
+        };
+        let mut basis: Vec<Vec<f64>> = Vec::new();
+        for mut row in hold.touching(&now, GAP_NEAR, &moved, GAP_STEP) {
+            let len = less(&mut row, &basis);
+            if len > 1e-6 {
+                basis.push(row.iter().map(|v| v / len).collect());
+            }
+        }
+        if basis.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok((0..n)
+            .map(|i| self.one(i, 1.0))
+            .filter_map(|mut d| (less(&mut d, &basis) > 1e-3).then_some(d))
+            .collect())
     }
 
     /// 系 s の、像面からピントの合う面までのずれ [mm]
@@ -272,12 +379,13 @@ impl Solver<'_> {
         }
     }
 
-    /// 像の評価関数が一番小さくなる free の動き
+    /// 像の評価関数が一番小さくなる free の動き。hold の間隔の下限を守る
     fn best(
         &self,
         m: &Movers<'_>,
         from: &[f64],
         lim: &[(f64, f64)],
+        hold: &mut GapHold,
     ) -> lensbench_core::Result<Vec<f64>> {
         let s = m.moved(&self.all(from))?;
         let mut p: Problem = self.image.problem(&s);
@@ -301,10 +409,24 @@ impl Solver<'_> {
             p.vars.push(v);
             start.push(x);
         }
-        p.check()?;
-        let r = lensbench_optim::dls_inner(&p, &DlsOpts::default())?;
-        // 止められると、その前の値を返す
-        lensbench_core::par::check_cancel()?;
+        // 間隔の下限を守るまで解き直す
+        let image = p;
+        let mut tries = 0;
+        let mut now = image.clone();
+        let r = loop {
+            let mut p = now.clone();
+            hold.add(&mut p)?;
+            p.check()?;
+            let r = lensbench_optim::dls_inner(&p, &DlsOpts::default())?;
+            // 止められると、その前の値を返す
+            lensbench_core::par::check_cancel()?;
+            tries += 1;
+            match hold.update(&r.systems[0]) {
+                Next::Again if tries < GAP_TRIES => now = image.with_configs(r.systems),
+                Next::Restart if tries < GAP_TRIES => now = image.clone(),
+                _ => break r,
+            }
+        };
         Ok((0..start.len())
             .map(|i| from[i] + m.sign[i] * (r.x[i] - start[i]))
             .collect())
@@ -382,6 +504,9 @@ pub fn focus_curve(
     a: &FocusParams,
 ) -> lensbench_core::Result<FocusView> {
     let p = (src.project()).ok_or_else(|| bad("motions are only for project files".into()))?;
+    if !(a.min_gap >= 0.0 && a.min_gap.is_finite()) {
+        return Err(bad(format!("min_gap {} (0 or more)", a.min_gap)));
+    }
     if a.rings == 0 {
         return Err(bad("rings must be 1 or more".into()));
     }
@@ -499,13 +624,28 @@ pub fn focus_curve(
         names,
     };
 
+    // 動かす前の系（ズームの位置・物体距離ごと）と、ズームの位置ごとの間隔の下限
+    let spots: Vec<(Option<f64>, Option<f64>)> = (zooms.iter())
+        .flat_map(|z| at.iter().map(move |d| (*z, *d)))
+        .collect();
+    let starts = lensbench_core::par::map(&spots, |&(z, d)| start(z, d));
+    lensbench_core::par::check_cancel()?;
+    let wide: Vec<System> = match solver.free.len() {
+        0 | 1 => Vec::new(),
+        _ => (starts.iter().flatten()).map(|x| x.1.clone()).collect(),
+    };
+    let holds = (firsts.iter())
+        .map(|s| solver.hold(s, &wide))
+        .collect::<lensbench_core::Result<Vec<_>>>()?;
+
     // ズームの位置ごとに、遠い方から順に解く
     type Solved = (Vec<f64>, Vec<f64>, Vec<f64>);
-    let solve_row = |z: &Option<f64>| -> lensbench_core::Result<Vec<Result<Solved, Error>>> {
+    let rows: Vec<usize> = (0..zooms.len()).collect();
+    let solve_row = |&j: &usize| -> lensbench_core::Result<Vec<Result<Solved, Error>>> {
         let mut out: Vec<Result<Solved, Error>> = Vec::new();
         // 解けた点の、横軸の数（物体距離の逆数）と動き
         let mut done: Vec<(f64, Vec<f64>)> = Vec::new();
-        for d in &at {
+        for (k, d) in at.iter().enumerate() {
             let x = d.map_or(0.0, |d| 1.0 / d);
             let from: Vec<f64> = match done.as_slice() {
                 [] => vec![0.0; solver.free.len()],
@@ -515,10 +655,10 @@ pub fn focus_curve(
                     .collect(),
             };
             let one = || -> lensbench_core::Result<Solved> {
-                let (doc, s) = start(*z, *d)?;
-                let now = values(&doc, &solver.names)?;
-                let add = solver.all(&solver.solve(&s, &from, &now)?);
-                let movers = Movers::new(&s, &solver.names)?;
+                let (doc, s) = (starts[j * at.len() + k].as_ref()).map_err(Error::clone)?;
+                let now = values(doc, &solver.names)?;
+                let add = solver.all(&solver.solve(s, &holds[j], &from, &now)?);
+                let movers = Movers::new(s, &solver.names)?;
                 let t = movers.moved(&add)?;
                 let want = (movers.ps.iter().map(|&p| t.get_param(p)))
                     .collect::<lensbench_core::Result<Vec<_>>>()?;
@@ -533,7 +673,7 @@ pub fn focus_curve(
         }
         Ok(out)
     };
-    let rows = lensbench_core::par::map(&zooms, solve_row)
+    let rows = lensbench_core::par::map(&rows, solve_row)
         .into_iter()
         .collect::<lensbench_core::Result<Vec<_>>>()?;
     lensbench_core::par::check_cancel()?;
@@ -608,16 +748,24 @@ pub fn focus_curve(
         }
     }
     let on_curve = places.len();
+    // 位置ごとの、間隔の下限（ズームの真ん中では、両隣のどちらでも割っている分まで下げる）
+    let mut limits: Vec<GapHold> = places.iter().map(|p| holds[p.0].clone()).collect();
     if let Some(m) = &zoom {
-        for w in zooms.windows(2) {
+        for (j, w) in zooms.windows(2).enumerate() {
+            let mut low = holds[j].clone();
+            low.relax(&firsts[j + 1]);
+            limits.extend(at.iter().map(|_| low.clone()));
             let z = middle(m.axis, w[0], w[1], 0.5);
             places.extend(at.iter().map(|d| (usize::MAX, z, *d, false)));
         }
     }
-    let seen = lensbench_core::par::map(&places, |&(_, z, d, in_table)| {
+    let all: Vec<_> = places.iter().zip(&limits).collect();
+    let seen = lensbench_core::par::map(&all, |&(&(_, z, d, in_table), low)| {
         let (doc, s) = system(z, d)?;
         let v = values(&doc, &solver.names)?;
-        Ok(Seen::new(&s, d, in_table, v, &solver.image, &firsts))
+        let short = low.short(&s, GAP_NOTE);
+        let seen = Seen::new(&s, d, in_table, v, &solver.image, &firsts);
+        Ok(Seen { short, ..seen })
     })
     .into_iter()
     .collect::<lensbench_core::Result<Vec<_>>>()?;
@@ -638,7 +786,7 @@ pub fn focus_curve(
         }
     }
 
-    notes.extend(remarks(&places, &seen, solver.image.merit, &firsts[0]));
+    notes.extend(remarks(&places, &seen, a, &firsts[0]));
     let mut curves: Vec<FocusCurve> = (zooms.iter())
         .map(|z| FocusCurve {
             zoom: *z,
@@ -821,6 +969,8 @@ struct Seen {
     stop: f64,
     /// 負になった厚み
     crossed: Option<(usize, f64)>,
+    /// 下限より狭い間隔（前の面, 間隔）
+    short: Option<(usize, f64)>,
 }
 
 impl Seen {
@@ -867,6 +1017,7 @@ impl Seen {
             }),
             stop: p.stop_radius,
             crossed: crossed(s, firsts),
+            short: None,
         }
     }
 }
@@ -888,10 +1039,10 @@ fn corner(s: &System) -> Option<f64> {
 fn remarks(
     places: &[(usize, Option<f64>, Option<f64>, bool)],
     seen: &[Seen],
-    merit: ImageMerit,
+    a: &FocusParams,
     first: &System,
 ) -> Vec<String> {
-    let mut notes = Vec::new();
+    let (mut notes, merit) = (Vec::new(), a.merit);
     let place = |i: usize| {
         let (_, z, d, _) = places[i];
         let d = format!("object distance {}", text(d));
@@ -907,6 +1058,17 @@ fn remarks(
         notes.push(format!(
             "at {}, the thickness after surface {k} is negative ({t:.4} mm), so the elements overlap (limit the range of the values, or stop at a farther object)",
             place(i)
+        ));
+    }
+    // 重なる（負の）所は、上で知らせた
+    let low = (0..seen.len())
+        .filter_map(|i| Some((i, seen[i].short?)))
+        .min_by(|a, b| a.1 .1.total_cmp(&b.1 .1));
+    if let Some((i, (from, t))) = low.filter(|_| deepest.is_none()) {
+        notes.push(format!(
+            "at {}, the gap after surface {from} is {t:.4} mm at its narrowest, less than the limit {} mm (add more points to the table)",
+            place(i),
+            a.min_gap
         ));
     }
     // 点の間で、一番よい像面よりどれだけ悪いか

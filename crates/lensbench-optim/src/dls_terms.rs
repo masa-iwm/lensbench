@@ -404,6 +404,14 @@ pub enum TermKind {
         axis: EdgeAxis,
         each: Option<Each>,
     },
+    /// 要素の間の、面 from の後から面 to の前までの、縁（半径 semi）まで見たいちばん狭い間隔 [mm] − target
+    /// （[`System::narrowest`]、光の進む向きが正）。微分は差分
+    Clearance {
+        from: usize,
+        to: usize,
+        semi: f64,
+        target: f64,
+    },
     /// 面 surf の量 − target（[`SurfQ`]。(x, y) は矢高・厚みを測る点 [レンズ単位]）。微分は差分
     Surface {
         surf: usize,
@@ -1086,6 +1094,7 @@ impl TermKind {
             | TermKind::Zernike { target, .. }
             | TermKind::Coupling { target, .. }
             | TermKind::Thickness { target, .. }
+            | TermKind::Clearance { target, .. }
             | TermKind::Surface { target, .. }
             | TermKind::Cardinal { target, .. }
             | TermKind::Dispersion { target, .. }
@@ -1295,6 +1304,7 @@ pub(super) fn term_rows(s: &System, k: &TermKind) -> usize {
         | TermKind::Zernike { .. }
         | TermKind::Coupling { .. }
         | TermKind::Thickness { .. }
+        | TermKind::Clearance { .. }
         | TermKind::Surface { .. }
         | TermKind::Cardinal { .. }
         | TermKind::Dispersion { .. }

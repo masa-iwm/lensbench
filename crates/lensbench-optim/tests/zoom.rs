@@ -324,3 +324,96 @@ fn config_error_is_an_error_not_a_failed_point() {
     let e = zoom::solve(&cs, &sp).unwrap_err();
     assert!(e.message().unwrap_or_default().contains("range"), "{e}");
 }
+
+/// 要素の間隔は、縁まで見て下限を割らない。下限に触れない点の解は変わらず、触れる点でも焦点距離は目標に合う
+#[test]
+fn the_gaps_between_the_elements_keep_a_limit() {
+    let cs = states();
+    let semi = |j: usize| cs.iter().map(|s| s.surfaces[j].semi).fold(0.0, f64::max);
+    let sp = spec(&cs[0], vec![None; 3]);
+    // 動く群の前後（最後は像面の前で、光軸の上だけ）
+    let moved = sp.moving.iter().map(|&p| cs[0].with_params(&[(p, 1.0)]));
+    let moved: Vec<System> = moved.collect::<Result<_, _>>().unwrap();
+    let gaps = cs[0].changed_gaps(&moved);
+    assert_eq!(gaps.len(), 3);
+    let least = |p: &zoom::ZoomPoint| {
+        let ch: Vec<_> = sp.moving.iter().copied().zip(p.x.iter().copied()).collect();
+        let s = cs[0].with_params(&ch).unwrap();
+        let own = gaps.iter().map(|&(a, b)| {
+            let edge = if b == s.image() {
+                0.0
+            } else {
+                semi(a).min(semi(b))
+            };
+            s.narrowest(a, b, edge)
+        });
+        own.fold(f64::MAX, f64::min)
+    };
+    use zoom::TargetMethod::{Lagrange, Penalty};
+    // 初めの組は群の間隔、次の組は像面の前が下限に触れる
+    for (targets, min) in [([95.0, 97.0, 99.0], 20.0), ([130.0, 150.0, 170.0], 8.0)] {
+        for (merit, method) in [
+            (DefaultMerit::Spot, Lagrange),
+            (DefaultMerit::Spot, Penalty),
+            (DefaultMerit::Wavefront, Lagrange),
+        ] {
+            let mut sp = spec(&cs[0], targets.iter().map(|t| Some(*t)).collect());
+            (sp.merit, sp.method, sp.steps) = (merit, method, 3);
+            let free = zoom::solve(&cs, &sp).unwrap();
+            sp.min_gap = min;
+            let held = zoom::solve(&cs, &sp).unwrap();
+            let what = format!("{targets:?} {merit:?} {method:?}");
+            assert!(held.warnings.is_empty(), "{what}: {:?}", held.warnings);
+            let mut seen = [0, 0];
+            for (a, b) in free.path.iter().zip(&held.path) {
+                let (was, now) = (least(a), least(b));
+                assert!(now > min - 1e-6, "{what} {}: {now}", b.pos);
+                assert!((b.value / b.target.unwrap() - 1.0).abs() < 1e-7, "{b:?}");
+                if was < min - 1e-3 {
+                    seen[0] += 1;
+                    assert!(now < min + 1e-5, "{what} {}: {now}", b.pos);
+                    assert!(b.merit > a.merit, "{} {}", b.merit, a.merit);
+                } else if was > min + 1e-3 {
+                    seen[1] += 1;
+                    for (x, y) in a.x.iter().zip(&b.x) {
+                        assert!((x - y).abs() < 1e-3, "{what} {a:?} {b:?}");
+                    }
+                }
+            }
+            assert!(seen[0] >= 2 && seen[1] >= 2, "{what}: {seen:?}");
+        }
+    }
+    // 範囲とぶつかって守れない所は知らせる
+    let mut sp = spec(&cs[0], vec![None; 3]);
+    sp.bounds = vec![vec![(-1.0, 1.0), (-1.0, 1.0)]; 3];
+    (sp.min_gap, sp.steps) = (30.0, 1);
+    let w = zoom::solve(&cs, &sp).unwrap().warnings.join("\n");
+    assert!(w.contains("state 1: the gap after surface"), "{w}");
+    assert!(
+        w.contains("between states 1 and 2 at 0.500: the gap after"),
+        "{w}"
+    );
+    sp.min_gap = -1.0;
+    let e = zoom::solve(&cs, &sp).unwrap_err().to_string();
+    assert!(e.contains("min_gap -1 (0 or more)"), "{e}");
+}
+
+/// 縁は、面ごとに一番大きい半直径を取ってから、前後の小さい方まで見る（`motion-check` と同じ）
+#[test]
+fn the_edge_of_a_gap_is_the_smaller_of_the_largest_sizes() {
+    use lensbench_core::param::{Kind, Param};
+    let s = &states()[0];
+    let p = s.param("G3.shift").unwrap();
+    let moved = [s.with_params(&[(p, 1.0)]).unwrap()];
+    let (from, to) = s.changed_gaps(&moved)[0];
+    let sized = |a: f64, b: f64| {
+        let semi = |j: usize| Param::new(j, Kind::Semi);
+        s.with_params(&[(semi(from), a), (semi(to), b)]).unwrap()
+    };
+    let wide = [sized(9.0, 3.0), sized(3.0, 9.0)];
+    let hold = lensbench_optim::gap_hold::GapHold::new(&wide[0], &moved, &wide, 100.0);
+    let (at, t) = hold.short(s, 0.0).unwrap();
+    assert_eq!(at, from);
+    assert!((t - s.narrowest(from, to, 9.0)).abs() < 1e-12, "{t}");
+    assert!((t - s.narrowest(from, to, 3.0)).abs() > 1e-2, "{t}");
+}

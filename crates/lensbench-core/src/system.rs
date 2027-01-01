@@ -998,6 +998,7 @@ pub use pupil_spread::PupilSpread;
 mod field;
 pub use field::angle_dir;
 pub use field_kinds::{dir_angles, tidy_fields, FieldValues};
+mod clearance;
 #[doc(hidden)]
 pub mod launch;
 #[doc(hidden)]

@@ -1178,6 +1178,7 @@ fn check_kind(i: usize, k: &TermKind, side: Side, s: &System) -> Result<()> {
             }
             return Ok(());
         }
+        TermKind::Clearance { .. } => return surf::gap_check(i, k, s),
         TermKind::Surface { surf, q, wave, .. } => return surf::check(i, *surf, *q, *wave, s),
         TermKind::Cardinal { .. } => return card::check(i, k, s),
         TermKind::Dispersion { .. } => return disp::check(i, k, s),
@@ -1371,6 +1372,7 @@ fn eval_term(
             Ok((vec![c.eta - target], None))
         }
         TermKind::Thickness { .. } => surf::thickness_term(s, k),
+        TermKind::Clearance { .. } => surf::gap_term(s, k),
         TermKind::Volume { .. } | TermKind::Shape { .. } => vol::term(s, k),
         TermKind::Surface { .. } => surf::term(s, k),
         TermKind::Cardinal { .. } => card::term(s, k),

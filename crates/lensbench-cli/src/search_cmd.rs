@@ -38,6 +38,9 @@ pub(crate) struct ZoomArgs {
     /// Number of points between neighboring states
     #[arg(long, default_value_t = ZOOM.steps)]
     pub steps: usize,
+    /// Keep the gaps between the elements that --var moves at this value [mm] or more, out to the edge (0 keeps them from overlapping)
+    #[arg(long, default_value_t = ZOOM.min_gap)]
+    pub min_gap: f64,
     /// Image merit: spot or wavefront
     #[arg(long, default_value_t = ZOOM.merit)]
     pub merit: ImageMerit,
@@ -652,6 +655,7 @@ pub(crate) fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
         efl,
         pmag,
         steps: a.steps,
+        min_gap: a.min_gap,
         merit: a.merit,
         reference: a.reference,
         rings: a.rings,
@@ -665,6 +669,7 @@ pub(crate) fn zoom(a: &ZoomArgs) -> Result<Value, crate::error::AppError> {
         ..ZoomParams::default()
     };
     g.or("steps", &mut o.steps, b.steps);
+    g.or("min_gap", &mut o.min_gap, b.min_gap);
     g.or("merit", &mut o.merit, b.merit);
     g.or("reference", &mut o.reference, b.reference);
     g.or("rings", &mut o.rings, b.rings);

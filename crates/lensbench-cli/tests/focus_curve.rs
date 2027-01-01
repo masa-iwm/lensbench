@@ -462,3 +462,74 @@ fn saved_defaults_match_the_settings() {
     let p: FocusParams = serde_json::from_value(s.params().unwrap()).unwrap();
     assert_eq!(p, FocusParams::default());
 }
+
+/// 2 つの群を別々に動かすとき、動く要素の間隔は縁まで見て下限を割らず、ピントは合ったまま。動かす前から狭い所は、そこより
+/// 狭くしない
+#[test]
+fn floating_groups_keep_a_gap() {
+    // 遠い方では G3 と像面、近い方では G2 と G3 の前の平行平板が近づく
+    let mut p = p17((4.6646819089, 22.168393683));
+    for b in p["blocks"].as_array_mut().unwrap() {
+        match b["id"].as_str() {
+            Some("d2") => b["t"] = json!(-8.0),
+            Some("G3") => {
+                let face = |t: f64| json!({"radius": 0.0, "semi": 10.5, "t": t, "medium": 1.5168});
+                let plate = json!({"type": "lens", "source": {"surfaces": [face(1.0), {"radius": 0.0, "semi": 10.5}]}});
+                let lens = b["blocks"][0].clone();
+                b["blocks"] = json!([plate, {"type": "air", "t": 27.0}, lens]);
+            }
+            _ => {}
+        }
+    }
+    let run = |min: f64| {
+        let v = solve(
+            &p,
+            json!({"vars": ["G3.shift", "G2.shift"], "near": 1250, "points": 11, "min_gap": min}),
+        );
+        let mut q = p.clone();
+        q["motions"] = json!([v["motion"]]);
+        let ask = json!({"cmd": "motion-check", "motion": "focus", "points": 41});
+        let r = open(&q).call("analyze", &ask, None);
+        let r = r.unwrap_or_else(|e| panic!("{}", e.message));
+        let g: Vec<f64> = (r["gaps"].as_array().unwrap().iter())
+            .map(|g| num(&g["min"]))
+            .collect();
+        (v, g)
+    };
+    let (_, free) = run(0.0);
+    assert!(free[1] < 4.5, "{free:?}");
+    let (v, held) = run(5.0);
+    // 下限に当たっている。表の点の間の補間で割る分は知らせる
+    assert!(held[1] > 5.0 - 0.05 && held[1] < 5.0, "{held:?}");
+    let n = v["notes"].to_string();
+    assert!(
+        n.contains("less than the limit 5 mm (add more points to the table)"),
+        "{n}"
+    );
+    // 動かす前の像面の前は 5 mm より狭いので、そこまで
+    assert!(held[2] > 4.8316 - 1e-2, "{held:?}");
+    for p in points(&v, 0).iter().filter(|p| p["in_table"] == true) {
+        assert!(num(&p["defocus"]).abs() < 2e-6, "{p}");
+    }
+    // ズームの位置ごと: 広角では下限の 21 mm に、動かす前から狭い中間と望遠では、動かす前の値に当たる
+    let p = zoomed();
+    let v = solve(
+        &p,
+        json!({"vars": ["G3.shift", "G2.shift"], "near": 1000, "points": 4, "min_gap": 21.0, "zoom": [140.0]}),
+    );
+    for (c, touches) in [(0, true), (1, true), (2, false)] {
+        let all = points(&v, c);
+        // 像面の前の間隔
+        let gap = |p: &Value| 27.0 - num(&p["values"][0]);
+        let least = gap(&all[0]).min(21.0);
+        for p in all.iter().filter(|p| p["in_table"] == true) {
+            assert!(!touches || (gap(p) - least).abs() < 1e-5, "{c}: {p}");
+            assert!(num(&p["defocus"]).abs() < 2e-6, "{p}");
+        }
+    }
+    let e = fails(
+        &p,
+        json!({"vars": ["G3.shift"], "near": 1000, "min_gap": -1.0}),
+    );
+    assert!(e.contains("min_gap -1 (0 or more)"), "{e}");
+}

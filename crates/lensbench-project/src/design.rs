@@ -96,6 +96,8 @@ pub struct ZoomSaved {
     /// 目標を近軸倍率にする（false は焦点距離）
     pub pmag: bool,
     pub steps: usize,
+    /// 解く量で変わる要素の間隔の下限 [mm]
+    pub min_gap: f64,
     pub merit: String,
     pub reference: String,
     pub rings: usize,
@@ -112,6 +114,7 @@ impl Default for ZoomSaved {
             vars: Vec::new(),
             pmag: false,
             steps: 0,
+            min_gap: 0.0,
             merit: "spot".into(),
             reference: "centroid".into(),
             rings: 3,
@@ -183,6 +186,7 @@ impl ZoomSaved {
             "configs": configs,
             "vars": vars,
             "steps": self.steps,
+            "min_gap": self.min_gap,
             "merit": self.merit,
             "reference": self.reference,
             "rings": self.rings,
@@ -234,6 +238,8 @@ pub struct FocusSaved {
     pub state: String,
     /// 動きの名前（空は、文書にあるフォーカスの動きの名前か `focus`）
     pub name: String,
+    /// 別々に解く量が 2 つ以上のとき、動く要素の間隔の下限 [mm]
+    pub min_gap: f64,
     pub focus: String,
     pub merit: String,
     pub reference: String,
@@ -252,6 +258,7 @@ impl Default for FocusSaved {
             zoom: String::new(),
             state: String::new(),
             name: String::new(),
+            min_gap: 0.0,
             focus: "image".into(),
             merit: "spot".into(),
             reference: "centroid".into(),
@@ -301,6 +308,7 @@ impl FocusSaved {
             "linked": linked,
             "points": self.points,
             "zoom": nums(&self.zoom, "zoom")?,
+            "min_gap": self.min_gap,
             "focus": self.focus,
             "merit": self.merit,
             "reference": self.reference,

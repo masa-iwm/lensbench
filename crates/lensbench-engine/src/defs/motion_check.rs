@@ -16,8 +16,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::motion::gaps::clearance;
-
 use super::motion_curve::{
     across, axis_name, motion_of, place, position_axis, position_text, project_of, rule,
     system_bytes, with_unit, Notes,
@@ -360,7 +358,7 @@ fn gaps(systems: &[Option<System>], at: &[Option<f64>], min_gap: f64) -> Vec<Mot
             let c = match (s, t) {
                 // 像面は大きさが決まっていないので中心だけ
                 (Some(_), Some(t)) if to == image => Some((*t, 0.0)),
-                (Some(s), Some(t)) => Some(clearance(s, from, to, r).unwrap_or((*t, 0.0))),
+                (Some(s), Some(t)) => Some(s.clearance(from, to, r).unwrap_or((*t, 0.0))),
                 _ => None,
             };
             if let Some((t, h)) = c {
