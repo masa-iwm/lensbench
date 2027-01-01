@@ -399,7 +399,11 @@ fn stop_points_do_not_take_the_far_side_when_the_centre_is_dark() {
     let direct = s.trace_launch(&stop, s.primary, Some(1), false);
     let c = px.iter().zip(&py).position(|(a, b)| *a == 0.0 && *b == 0.0);
     let ok = |r: &lensbench_core::trace::RayOut| r.status.surf().is_none();
-    assert!(!ok(&all.rays[c.unwrap()]), "瞳の中心に光が届く系になった");
+    let whole = s
+        .try_trace(FieldSel::Index(0), &px, &py, None, None, false)
+        .unwrap();
+    let c = &whole.rays[c.unwrap()];
+    assert!(!ok(c), "瞳の中心に光が届く系になった");
     let n = all.rays.iter().filter(|r| ok(r)).count();
     assert!(n > 10, "{n}");
     for (i, (a, b)) in all.rays.iter().zip(&direct.rays).enumerate() {
@@ -481,4 +485,35 @@ fn island(field: f64, epd: f64) -> System {
     let s = zmx::load_text_with(&txt, "island.zmx".as_ref(), &LoadOptions::default()).unwrap();
     assert_eq!(s.aiming, Aiming::Real);
     s
+}
+
+/// 絞りの中心に光が届かない視野: 中心の近くの絞りの点に届く光線は失敗にせず、届かない点には、レンズの端（面 1 の
+/// y = −22 mm の辺り）を通る別の光線を返さない。1 本だけ追っても、まとめて追っても同じ
+#[test]
+fn rays_pass_where_light_arrives_when_the_centre_is_dark() {
+    // 画角、入射瞳径、届く瞳座標の下限（その 0.1 上からは必ず届く）
+    for (field, epd) in [(33.0, 16.0), (33.0, 20.0), (34.7, 20.0), (36.0, 24.0)] {
+        let s = island(field, epd);
+        let py: Vec<f64> = (-10..=10).map(|i| f64::from(i) / 10.0).collect();
+        let px = vec![0.0; py.len()];
+        // 光線ごとの、面 1 の y（像面まで通らなければ None）
+        let run = |px: &[f64], py: &[f64]| -> Vec<Option<f64>> {
+            let to = |last| {
+                s.try_trace(FieldSel::Index(0), px, py, None, last, false)
+                    .unwrap()
+                    .rays
+            };
+            let ends = to(None).into_iter().zip(to(Some(1)));
+            ends.map(|(a, b)| a.status.surf().is_none().then_some(b.xyz[1]))
+                .collect()
+        };
+        for (y1, y) in run(&px, &py).into_iter().zip(&py) {
+            let at = format!("画角 {field}・入射瞳径 {epd}・瞳 {y}: {y1:?}");
+            assert_eq!(y1, run(&[0.0], &[*y])[0], "{at}");
+            // 中心より下の点に届くのは、レンズの端の別の光線だけ
+            assert!(*y > 0.0 || y1.is_none(), "{at}");
+            assert!(*y < 0.45 || y1.is_some(), "{at}");
+            assert!(y1.is_none_or(|v| v > -12.0), "{at}");
+        }
+    }
 }

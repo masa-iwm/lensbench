@@ -208,11 +208,12 @@ pub(super) fn isect_search<V: Lanes, const N: usize>(
             |t| (g(t).0, g(t).1),
             steep && st.search == super::Search::Steep,
         ) {
-            // 矢高の段（項が切れる縁など）で符号が変わっただけの所は交点でない
+            // 矢高の段（格子の縁・項が切れる縁）で符号が変わっただけの所は交点でない。段がごく低ければ、光線は段の壁を
+            // 通り、どちらの側の面にも交点が無いので、縁の上の点を交点とする
             Some((a, b)) => {
                 let t = root_in(a, b, g);
                 let (v, dv, z) = g(t);
-                if crate::trace::newton_done(v / dv, t, z) {
+                if crate::trace::newton_done(v / dv, t, z) || v.abs() <= crate::tol::SAG_STEP_MAX {
                     close + t
                 } else {
                     f64::NAN

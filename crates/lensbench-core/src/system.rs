@@ -44,6 +44,8 @@ struct Cache {
     realh: Mutex<HashMap<CondKey, Result<ObjSpec>>>,
     /// 実光線エイミングの初期値の当てはめ（鍵は物体と波長、aiming.rs。解けなければ None）
     aim_fits: Mutex<HashMap<AimKey, Arc<aiming::AimSeeds>>>,
+    /// 絞りの中心に光が届かない視野の、エイミングの基準の光線（鍵は物体と波長。無ければ None）
+    aim_pivots: Mutex<HashMap<AimKey, Option<aiming::Pivot>>>,
     /// 実光線エイミングで、絞りの円の格子の解から継続法で解けなかった光線（鍵は物体・波長・正規化した絞りの座標のビット）
     aim_seed_fail: Mutex<std::collections::HashSet<(AimKey, u64, u64)>>,
     /// 理想レンズの物体距離（面ごと。追跡の内側で読むのでロックなし）

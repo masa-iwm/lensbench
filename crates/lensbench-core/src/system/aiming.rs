@@ -90,6 +90,22 @@ enum AimUse {
     Dense,
 }
 
+/// 絞りの中心に光が届かない視野で、中心の代わりに基準にする光線を探す絞りの点: 視野の向きに沿って半径を刻む数と、
+/// 斜めの向き（視野の向きから 45° ごと）の半径
+const PIVOT_RADII: usize = 8;
+const PIVOT_OBLIQUE: [f64; 2] = [0.5, 0.9];
+/// 基準の光線を探す視野の継続法の刻みの下限（届かない点に長くかけない）
+const PIVOT_DT_MIN: f64 = 1.0 / 256.0;
+/// 1 本も解けなかった束で、基準の光線から継続法で解いてみる光線の本数の上限（基準の点に近い順）
+const PIVOT_TRIES: usize = 32;
+
+/// 絞りの中心に光が届かない視野の、基準の光線: 入射瞳の座標 v と、それが通る絞りの点 q（[`System::aim_pivot`]）
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Pivot {
+    v: [f64; 2],
+    q: [f64; 2],
+}
+
 /// 当てはめのしまい場所の鍵（物体の向き・点のビット）
 fn aim_key(spec: ObjSpec) -> [u64; 3] {
     match spec {
@@ -235,8 +251,23 @@ impl System {
         } else {
             from_pupil()
         };
-        let vc = solved.unwrap_or(v0);
-        let qc = solved.map_or_else(|| at_stop(v0), |_| [0.0; 2]);
+        // 絞りの中心に光が届かなければ、届く点の光線を基準にする
+        let pivot = match solved {
+            Some(_) => None,
+            None => self.aim_pivot(spec, w).map(|a| {
+                let (p, k) = StartGeom::new(self, spec).ray(a.v[0], a.v[1]);
+                let v = match spec {
+                    ObjSpec::Dir(_) => geom.coords(mtv(&r0, sub(p, fr.obj.o))),
+                    ObjSpec::Point(_) => slope(k),
+                };
+                (v, a.q)
+            }),
+        };
+        let (vc, qc) = match (solved, pivot) {
+            (Some(v), _) => (v, [0.0; 2]),
+            (None, Some(a)) => a,
+            (None, None) => (v0, at_stop(v0)),
+        };
         let jc = jac(vc, at_stop(vc));
         // 瞳の中心に光が届かない視野では、軸上の像の向きで見分ける。近軸の入射瞳の中心の光線（vc）が、初めから折り返しの
         // 向こう側にあることもある
@@ -248,7 +279,7 @@ impl System {
             Branch::upright(q, h, geom.mirrored())
         };
         let branch = match Branch::new(at_stop, vc, h) {
-            b if b.known() && (solved.is_some() || b.same_side(&upright())) => b,
+            b if b.known() && (solved.is_some() || pivot.is_some() || b.same_side(&upright())) => b,
             _ => upright(),
         };
         let guess = |t: [f64; 2]| -> [f64; 2] {
@@ -508,21 +539,6 @@ impl System {
             batch::trace_one(&plan, p, k, Some(&mut rec));
             runs_forward(&rec, plan.straight())
         };
-        // 解ければ、その座標（近軸の初期値からずらさずに使えるとき。ずらす量ではなく、枝の基準の点）
-        let from_paraxial = || -> Option<[f64; 2]> {
-            let q = at_stop([0.0, 0.0]);
-            if !(q[0].is_finite() && q[1].is_finite()) {
-                return None;
-            }
-            if (q[0] / rx).hypot(q[1] / ry) <= 1.0 && forward([0.0; 2]) {
-                return Some([0.0; 2]);
-            }
-            let c = one(
-                AimStart::new([0.0; 2], [0.0; 2], None, [0.0; 2]),
-                Line::Full,
-            );
-            (!c.failed(fail_tol) && !c.missed()).then_some(c.v)
-        };
         // 軸上の物点の瞳の中心での、絞りの像の向き。瞳の中心が解けない視野で、向こう側の光線を見分ける
         let upright = || {
             let g = StartGeom::new(self, on_axis(spec));
@@ -532,6 +548,23 @@ impl System {
                 [r.xyz[0], r.xyz[1]]
             };
             Branch::upright(q, h, geom.mirrored())
+        };
+        // 解ければ、その座標（近軸の初期値からずらさずに使えるとき。ずらす量ではなく、枝の基準の点）
+        let from_paraxial = || -> Option<[f64; 2]> {
+            let q = at_stop([0.0, 0.0]);
+            if !(q[0].is_finite() && q[1].is_finite()) {
+                return None;
+            }
+            if (q[0] / rx).hypot(q[1] / ry) <= 1.0 && forward([0.0; 2]) {
+                return Some([0.0; 2]);
+            }
+            // 絞りの中心に光が届かなくなる辺りの視野では、遠いレンズの端の別の光線へ飛んで収束することがある。初めの点と
+            // 折り返しを挟まずにつながる解だけを採る（外れれば、下の視野の継続法で解く）
+            let c = one(AimStart::new([0.0; 2], [0.0; 2], None, [0.0; 2]), NEAR);
+            let solved = !c.failed(fail_tol) && !c.missed() && c.steady;
+            let b = solved.then(|| Branch::new(at_stop, c.v, h))?;
+            (b.known() && b.same_side(&upright()) && b.beside(at_stop_n, [0.0; 2], c.v))
+                .then_some(c.v)
         };
         // 視野の継続法も途切れたとき: 近軸の入射瞳の中心の光線が裏返らずに絞りに届いていれば、そこから絞りの中心まで、
         // 裏返さずにたどる
@@ -546,15 +579,24 @@ impl System {
         let shift = if center.is_some() {
             None
         } else {
-            self.aim_chief_continuation(spec, w).or_else(walk)
+            self.aim_chief_continuation(spec, w, behind).or_else(walk)
         };
+        // 絞りの中心に光が届かない視野: 届く点の光線を、瞳の中心の光線の代わりに基準にする
+        let pivot = match shift.or(center) {
+            Some(_) => None,
+            None => self.aim_pivot(spec, w),
+        };
+        let shift = shift.or(pivot.map(|a| {
+            let r = self.paraxial().epd / 2.0;
+            [a.v[0] - a.q[0] / rx * r, a.v[1] - a.q[1] / ry * r]
+        }));
         if let Some(c) = shift {
             ex.iter_mut().for_each(|v| *v += c[0]);
             ey.iter_mut().for_each(|v| *v += c[1]);
         }
         let sh = shift.unwrap_or([0.0, 0.0]);
         // 瞳の中心とつながらない別の光線に着いた光線は、解けなかったものとして解き直す
-        let branch = (shift.or(center))
+        let branch = (pivot.map(|a| a.v).or(shift).or(center))
             .map(|c| Branch::new(at_stop, c, h))
             .filter(Branch::known)
             .unwrap_or_else(upright);
@@ -796,9 +838,12 @@ impl System {
         // 本数の多い束（瞳の格子など）で 1 本も解けないときはしない（届かない視野の数十万本を 1 本ずつ継続法で
         // 解き直すと数分かかる。束の光線は隣どうしで解けるので、1 本も解けないのは届かない視野）
         if good.is_empty() && !bad.is_empty() && n <= LONE_MAX {
-            let c0 = tgt([0.0, 0.0]);
-            let [chief] = solve(1, &|_| AimStart::new(c0, sh, None, sh))[..] else {
-                unreachable!()
+            let (c0, chief) = match pivot {
+                Some(a) => (a.q, (a.v, false, false)),
+                None => {
+                    let c0 = tgt([0.0, 0.0]);
+                    (c0, solve(1, &|_| AimStart::new(c0, sh, None, sh))[0])
+                }
             };
             if !chief.1 && !chief.2 {
                 let redo = |&i: &usize| {
@@ -825,6 +870,23 @@ impl System {
                     }
                 }
                 bad.retain(|&i| out[i].1 || out[i].2);
+            }
+        }
+        // 絞りの中心に光が届かない視野の格子では、近軸の初期値から 1 本も解けないことがある。基準の光線から 1 本解き、
+        // 下で縁を広げる
+        if let (true, Some(a), AimUse::NoFit) = (good.is_empty(), pivot, how) {
+            let t = |i: usize| tgt([px[i], py[i]]);
+            let d = |i: usize| (t(i)[0] - a.q[0]).hypot(t(i)[1] - a.q[1]);
+            let mut near = bad.clone();
+            near.sort_by(|&i, &j| d(i).total_cmp(&d(j)).then(i.cmp(&j)));
+            let hit = near.iter().take(PIVOT_TRIES).find_map(|&i| {
+                self.aim_follow(spec, w, a.v, a.q, t(i), &branch, 1.0 / 8.0, SEED_DT_MIN)
+                    .map(|v| (i, v))
+            });
+            if let Some((i, v)) = hit {
+                out[i] = (v, false, false);
+                good.push(i);
+                bad.retain(|&j| j != i);
             }
         }
         // 解けなかった光線（絞りまで届かなかったものも）は、解けた光線から縁を広げて解き直す（下の説明）。縁を広げても
@@ -1073,7 +1135,76 @@ impl System {
 
     /// 主光線（絞りの中心を通る光線）の入射瞳の座標を、物体（視野の角度・物点）を軸上から少しずつ動かす継続法で解く。
     /// 近軸の入射瞳から始めると絞りに届かない超広角の系の光線エイミングの初期値に使う。解けなければ None
-    pub(super) fn aim_chief_continuation(&self, spec: ObjSpec, w: usize) -> Option<[f64; 2]> {
+    /// jumps は、解の枝が途切れても先の視野で探し直すか（視野 90° を越えると、光線が面 1 に当たる所が飛ぶので要る。それより
+    /// 狭い視野で途切れるのは、絞りの中心に光が届かなくなったときで、探し直すとレンズの端の別の光線に着く）
+    fn aim_chief_continuation(&self, spec: ObjSpec, w: usize, jumps: bool) -> Option<[f64; 2]> {
+        self.aim_field_continuation(spec, w, [0.0; 2], 1e-4, jumps)
+    }
+
+    /// 絞りの中心に光が届かない視野の、基準の光線: 絞りの点を決めて（中心に近い順、[`PIVOT_RADII`]）、そこを通る光線を
+    /// 軸上の物点から視野の継続法で解き、初めに解けたもの。軸上から同じ絞りの点でつながるので、瞳の中心の光線と同じ枝に
+    /// ある。どの点も解けなければ None。系に持つ
+    fn aim_pivot(&self, spec: ObjSpec, w: usize) -> Option<Pivot> {
+        let key = (aim_key(spec), w);
+        if let Some(a) = self.cache.aim_pivots.lock_ok().get(&key) {
+            return *a;
+        }
+        let (rx, ry) = self.stop_radius();
+        let [x, y] = match spec {
+            ObjSpec::Dir(d) => [d[0], d[1]],
+            ObjSpec::Point(p) => p,
+        };
+        let r = x.hypot(y);
+        let u = if r > 0.0 { [x / r, y / r] } else { [0.0, 1.0] };
+        let n = PIVOT_RADII as i32;
+        let along = (1..=n).flat_map(|i| [i, -i]);
+        let along = along.map(|i| f64::from(i) / f64::from(n));
+        let along = along.map(|t| [t * u[0], t * u[1]]);
+        let turns = [
+            [1.0, 1.0],
+            [1.0, -1.0],
+            [-1.0, 1.0],
+            [-1.0, -1.0],
+            [0.0, 2f64.sqrt()],
+            [0.0, -2f64.sqrt()],
+        ];
+        let oblique = PIVOT_OBLIQUE.into_iter().flat_map(|r| {
+            turns.map(|[a, b]| {
+                let (a, b) = (a * r / 2f64.sqrt(), b * r / 2f64.sqrt());
+                [a * u[0] - b * u[1], a * u[1] + b * u[0]]
+            })
+        });
+        let geom = StartGeom::new(self, spec);
+        let plan = batch::Plan::new(self, self.frames(), w, self.stop(), false);
+        let at = |v: [f64; 2]| -> [f64; 2] {
+            let (p, k) = geom.ray(v[0], v[1]);
+            let r = batch::trace_one_plain(&plan, p, k);
+            match r.status.surf() {
+                Some(_) => [f64::NAN; 2],
+                None => [r.xyz[0], r.xyz[1]],
+            }
+        };
+        let lim = AIM_FAIL * aim_scale([0.0; 2], (rx, ry), self.aim_len());
+        let out = along.chain(oblique).find_map(|p| {
+            let q = [p[0] * rx, p[1] * ry];
+            let v = self.aim_field_continuation(spec, w, q, PIVOT_DT_MIN, false)?;
+            let e = at(v);
+            ((e[0] - q[0]).abs().max((e[1] - q[1]).abs()) <= lim).then_some(Pivot { v, q })
+        });
+        self.cache.aim_pivots.lock_ok().insert(key, out);
+        out
+    }
+
+    /// 絞りの点 tgt を通る光線の入射瞳の座標を、[`Self::aim_chief_continuation`] の継続法で解く。dt_min は刻みの下限、
+    /// jumps は、途切れたときに少し先の視野で初期値を探し直すか
+    fn aim_field_continuation(
+        &self,
+        spec: ObjSpec,
+        w: usize,
+        tgt: [f64; 2],
+        dt_min: f64,
+        jumps: bool,
+    ) -> Option<[f64; 2]> {
         let s = self.stop();
         let fr = self.frames();
         let plan = batch::Plan::new(self, fr, w, s, false);
@@ -1128,7 +1259,7 @@ impl System {
             line: Line::Finite { min: AIM_LINE_MIN },
         };
         let newton = |sp: ObjSpec, v: [f64; 2]| -> Option<[f64; 2]> {
-            let s = nw.solve(|v| at(sp, v), v, [0.0; 2]);
+            let s = nw.solve(|v| at(sp, v), v, tgt);
             // 全反射の縁の近くでは絞りの点が入射瞳の座標に敏感で、座標の丸めだけで許容差を超えることがある。
             // 反復が進まなくなっても、残差が解けたとみなす大きさなら採る（[`Self::aim_with`] と同じ線）
             (s.ok() || s.err() <= fail).then_some(s.v)
@@ -1157,7 +1288,7 @@ impl System {
             for i in 0..=m {
                 let v = [0.0, -span + 2.0 * span * i as f64 / m as f64];
                 let q = at(sp, v);
-                let e = q[0].hypot(q[1]);
+                let e = (q[0] - tgt[0]).hypot(q[1] - tgt[1]);
                 if e.is_finite() && best.is_none_or(|b| e < b.0) {
                     best = Some((e, v));
                 }
@@ -1166,6 +1297,9 @@ impl System {
         };
         let mut v = [0.0, 0.0];
         let mut t: f64 = 0.0;
+        if tgt != [0.0; 2] {
+            v = newton(step(0.0), v)?;
+        }
         let mut dt: f64 = 1.0 / 16.0;
         while t < 1.0 {
             let tn = (t + dt).min(1.0);
@@ -1177,7 +1311,10 @@ impl System {
                 }
                 None => {
                     dt *= 0.5;
-                    if dt < 1e-4 {
+                    if dt < dt_min {
+                        if !jumps {
+                            return None;
+                        }
                         // 解の枝が途切れた（視野 90° を越えると、光線が面 1 に当たる所が飛ぶ）: 少し先の視野で、
                         // 継続法の面の中の直線（v1 = 0）を走査して初期値を探し直す
                         let tn = (t + 1.0 / 64.0).min(1.0);

@@ -187,3 +187,61 @@ SURF 4\n  TYPE STANDARD\n  CURV 0.0\n  DISZ 0\n";
     let z = sag_xy(&s.surfaces[2], x, 0.0).0;
     assert!((z - want).abs() < 1e-15, "{z} {want}");
 }
+
+/// 格子の面の縁は、外側（0）と段になる。斜めの光線で、どちらの側の面にも交点の無い 1e-6 mm ほどの帯に来た光線も、
+/// 縁の上に当たる（前は「当たらない」になり、縁に狙った光線が、一緒に追う光線によって失敗した）
+#[test]
+fn ray_through_the_step_at_the_grid_edge_lands_on_the_edge() {
+    use lensbench_core::system::{Aiming, ApertureKind};
+    use lensbench_core::FieldSel;
+    const EDGE: f64 = -12.35;
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/refs/G3/system.zmx");
+    let mut s = zmx::load(&p).unwrap();
+    s.edit(|p| {
+        p.aperture = (ApertureKind::Epd, 26.0);
+        Ok(())
+    })
+    .unwrap();
+    for f in 0..3 {
+        let run = |y: &[f64]| {
+            let x = vec![0.0; y.len()];
+            s.try_trace(FieldSel::Index(f), &x, y, Some(1), Some(1), false)
+                .unwrap()
+        };
+        let y1 = |y: f64| run(&[y]).rays[0].xyz[1];
+        // 縁に当たる瞳座標を二分で
+        let (mut a, mut b) = (-0.96, -0.94);
+        for _ in 0..50 {
+            let m = 0.5 * (a + b);
+            if y1(m) < EDGE {
+                a = m
+            } else {
+                b = m
+            }
+        }
+        let y: Vec<f64> = (-200..=200).map(|i| a + 1e-9 * i as f64).collect();
+        let r = run(&y);
+        for (q, y) in y.iter().enumerate() {
+            assert!(r.ok(q), "視野 {f} 瞳 {y}: {:?}", r.rays[q].status);
+            // 段の高さ × 傾きより遠くへは動かない
+            let e = r.rays[q].xyz[1] - EDGE - (y - a) * 13.0;
+            assert!(e.abs() < 1e-5, "視野 {f} 瞳 {y}: {e:e}");
+        }
+    }
+    // 瞳 −0.95 がちょうど縁（面 1 が絞り）。1 本だけでも、ほかの点と一緒でも通る
+    s.edit(|p| {
+        p.aiming = Aiming::Real;
+        Ok(())
+    })
+    .unwrap();
+    let many: Vec<f64> = (0..41).map(|i| -1.0 + 0.05 * i as f64).collect();
+    for f in 0..3 {
+        for (y, q) in [(&many[1..2], 0), (&many[..], 1)] {
+            let x = vec![0.0; y.len()];
+            let r = s
+                .try_trace(FieldSel::Index(f), &x, y, Some(1), None, false)
+                .unwrap();
+            assert!(r.ok(q), "視野 {f} {} 本: {:?}", y.len(), r.rays[q].status);
+        }
+    }
+}
