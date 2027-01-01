@@ -102,7 +102,10 @@ pub use image::{
 pub use iris::{auto_mtf_freq, IrisColumn, IrisFocus, IrisQty, IrisTableOut};
 pub use mtf_sweeps::{FieldRow, FocusRow, MtfFieldOut, MtfFocusOut, MtfMapGrid, MtfMapOut};
 pub use mtfs::{GeoMtfOut, MtfDiffLimit, MtfOut};
-pub use pol::{PolPhaseOut, PolPupilMapOut, TransFanOut, TransFanRow, TransField, TransmissionOut};
+pub use pol::{
+    PolFrom, PolPhaseOut, PolPupilMapOut, PolUsed, TransFanOut, TransFanRow, TransField,
+    TransmissionOut,
+};
 pub use pol_prt::{PolRayTraceOut, PrtSurface};
 pub use presc::{
     ElemPower, Powers, PrescElement, PrescField, PrescFno, PrescGeneral, PrescGlobal, PrescSurface,

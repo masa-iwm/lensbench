@@ -29,6 +29,7 @@ mod plugins;
 mod pol_analyses;
 mod pop_phase;
 mod pop_stats;
+mod pop_stop;
 mod pop_sys;
 mod pupil_interp;
 mod rim_illum;

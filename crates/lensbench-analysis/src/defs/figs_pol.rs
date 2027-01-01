@@ -1,6 +1,9 @@
 //! 同梱の解析の図の記述の続き: 偏光（瞳の偏光の楕円・透過率・透過の扇・位相収差）、グリッド歪曲、フットプリント。
 
-use super::{FootprintOut, GridOut, PolPhaseOut, PolPupilMapOut, TransFanOut, TransmissionOut};
+use super::{
+    FootprintOut, GridOut, PolFrom, PolPhaseOut, PolPupilMapOut, PolUsed, TransFanOut,
+    TransmissionOut,
+};
 use crate::figure::{
     distinct, sig, Axis, Figure, FigureCx, Key, Panel, Series, Stroke, Text, Tone, View,
 };
@@ -10,6 +13,26 @@ fn equal(x: Text, y: Text) -> Panel {
     Panel {
         equal: true,
         ..Panel::new(Axis::new(x), Axis::new(y))
+    }
+}
+
+/// 使った入射の偏光と、その出どころの文
+fn input_note(u: &PolUsed) -> Text {
+    let p = &u.pol;
+    let n = |x: f64| sig(x, 4).into();
+    let all = |t| Text::of(t, vec![n(p.jx), n(p.jy), n(p.phase_x), n(p.phase_y)]);
+    match (u.from, p.unpolarized) {
+        (PolFrom::System, true) => Text::new("Input: unpolarized (the system's setting)"),
+        (_, true) => Text::new("Input: unpolarized (this analysis's setting)"),
+        (PolFrom::System, _) => {
+            all("Input: Jx {}, Jy {}, phases {}° and {}° (the system's setting)")
+        }
+        (PolFrom::Settings, _) => {
+            all("Input: Jx {}, Jy {}, phases {}° and {}° (this analysis's setting)")
+        }
+        (PolFrom::Assumed, _) => Text::new(
+            "Input: linear along y, because the system is unpolarized (set Jx and Jy to change it)",
+        ),
     }
 }
 
@@ -73,7 +96,8 @@ pub(super) fn pol_pupil_map(o: &PolPupilMapOut, fx: &FigureCx) -> Option<Figure>
             o.surface.to_string().into(),
             sig(100.0 * o.transmission, 6).into(),
         ],
-    ));
+    ))
+    .note(input_note(&o.input));
     Some(f.warnings(&o.warnings))
 }
 
@@ -103,7 +127,8 @@ pub(super) fn transmission(o: &TransmissionOut, fx: &FigureCx) -> Option<Figure>
     let total: Vec<f64> = o.fields.iter().map(|f| f.total).collect();
     p.series
         .push(Series::xy(Text::new("Total"), Tone::Ref, &x, &total).stroke(Stroke::Dashed));
-    Some(Figure::new(Text::new("Transmission"), fx, vec![View::single(p)]).warnings(&o.warnings))
+    let f = Figure::new(Text::new("Transmission"), fx, vec![View::single(p)]);
+    Some(f.note(input_note(&o.input)).warnings(&o.warnings))
 }
 
 /// 透過の扇: 左が子午、右が球欠。線は視野の色、波長ごとに線の種類
@@ -156,7 +181,8 @@ pub(super) fn transmission_fan(o: &TransFanOut, fx: &FigureCx) -> Option<Figure>
                 .map(|&w| Key::stroke(stroke(w), fx.wave_name(w))),
         )
         .collect();
-    Some(Figure::new(Text::new("Transmission fan"), fx, vec![v]).warnings(&o.warnings))
+    let f = Figure::new(Text::new("Transmission fan"), fx, vec![v]);
+    Some(f.note(input_note(&o.input)).warnings(&o.warnings))
 }
 
 /// 偏光による位相収差: Ex・Ey の位相の、球欠（実線）・子午（破線）の扇
@@ -188,7 +214,8 @@ pub(super) fn pol_phase(o: &PolPhaseOut, fx: &FigureCx) -> Option<Figure> {
     .note(Text::of(
         "{} · {}",
         vec![fx.field_name(o.field).into(), fx.wave_name(o.wave).into()],
-    ));
+    ))
+    .note(input_note(&o.input));
     Some(f.warnings(&o.warnings))
 }
 

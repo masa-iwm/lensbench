@@ -310,7 +310,8 @@ JSON スキーマは `docs/schema/` にある: `project`（プロジェクトフ
   `"ropd"`（デフォルト 2。.zmx の ROPD と同じ）、光線エイミングの瞳のずれ・圧縮は `"aim_pupil": {"shift": [x, y, z], "compress": [x, y],
   "scale_by_field": false, "auto_shift": true}`（省略は全部 0。.zmx の PUSH と RAIM の 10 番目と同じ。追跡には効かない）、システムの入射偏光は
   `"input_pol": {"unpolarized": false, "jx": 1, "jy": 0, "phase_x": 0, "phase_y": 0}`（省略は偏光なし。.zmx の POLS と同じ。Jx・Jy は
-  正規化しない。コーティング・偏光を入れる解析（`polarization`）の入射の偏光）。最適化のガラスの置き換えの候補を絞るガラス置換のテンプレートは
+  正規化しない。コーティング・偏光を入れる解析（`polarization` と、[偏光の解析](analysis.md#偏光の瞳の図透過率透過の扇偏光の位相収差偏光の光線追跡)）の入射の偏光。
+  GUI ではシステムのプロパティの「入射光は偏光なし」を外して決める）。最適化のガラスの置き換えの候補を絞るガラス置換のテンプレートは
   `"glass_template": {"enabled": true, "max": [相対価格, CR, FR, SR, AR, PR], "exclude_incomplete": false,
   "status": [標準, 推奨, 廃止, 特殊], "check": [6 つ]}`（省略は使わない。.zmx の GSTD と同じ並び、[最適化](optimize.md)）。
 - 温度・気圧は `"environment": {"temperature_c": 25, "pressure_atm": 1, "adjust_index": false}`（省略で 20 °C・1 atm・屈折率を補正する。

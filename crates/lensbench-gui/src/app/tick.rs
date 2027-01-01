@@ -220,6 +220,11 @@ impl App {
                     self.c.d.card_back(id);
                     redo.push(id);
                 }
+                Back::Withdrawn(t) => {
+                    if let Tag::Analyze(id) = t {
+                        self.c.d.card_back(id);
+                    }
+                }
                 // 窓が開いていれば次の描画で頼み直す
                 Back::Dropped(Tag::FitCheck) => self.c.d.p.sys_tables.waves.check_rev = None,
                 Back::Dropped(Tag::Notices) => self.c.d.sys.notices.skipped(),

@@ -861,12 +861,16 @@ fn direct(b: &Beam, d: f64, o: &mut Beam) -> Result<()> {
     let yo = |j: usize| y0 + (j as f64 - (ny as f64 - 1.0) / 2.0) * dy;
     let d2 = d * d;
     let n = src.len();
-    lensbench_core::par::for_each_chunk_or_cancel(&mut o.u[..], nx, |j, row| {
+    let rows = |j: usize, row: &mut [C64]| {
         let y = yo(j);
         // 位相因子は点ごとの from_polar の代わりに、入力の点についてまとめて cis_scaled で（Huygens PSF と同じ）
         let (mut ph, mut amp, mut rr) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
         let mut e = vec![C64::new(0.0, 0.0); n];
         for (i, v) in row.iter_mut().enumerate() {
+            // 1 行でも、標本が多ければ何秒もかかる（途中の値は捨てられる）
+            if lensbench_core::par::cancelled() {
+                return;
+            }
             let x = xo(i);
             let (xx, yy) = (x - x0, y - y0);
             let po = k * (pilot.ax * xx + pilot.ay * yy + 0.5 * pilot.curv * (xx * xx + yy * yy));
@@ -885,6 +889,11 @@ fn direct(b: &Beam, d: f64, o: &mut Beam) -> Result<()> {
             }
             *v = s / (2.0 * PI);
         }
+        lensbench_core::par::step();
+    };
+    // 標本の 4 乗で時間がかかるので、進み具合を知らせる
+    lensbench_core::par::with_steps("direct", ny, || {
+        lensbench_core::par::for_each_chunk_or_cancel(&mut o.u[..], nx, rows)
     })
 }
 

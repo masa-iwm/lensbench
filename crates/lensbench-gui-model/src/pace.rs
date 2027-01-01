@@ -137,6 +137,11 @@ impl Coarse {
         self.queue.push_back(coarse);
     }
 
+    /// 粗くない格子の返事を待っている
+    pub fn waits_full(&self) -> bool {
+        self.queue.contains(&false)
+    }
+
     /// 解析の返事が届いた
     pub fn back(&mut self) {
         self.arriving = self.queue.pop_front().unwrap_or(false);

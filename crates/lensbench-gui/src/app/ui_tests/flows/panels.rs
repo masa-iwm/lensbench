@@ -1197,3 +1197,29 @@ fn values_on_a_tilted_lens_apply_as_the_system_changed_them() {
         );
     }
 }
+
+/// システムの入射偏光: 「入射光は偏光なし」を外して Jx・Jy を打つと、カードで偏光を決めていない偏光の解析はその光で計算する
+#[test]
+fn flow_system_input_polarization() {
+    let mut d = Drive::new("input polarization", open(P6));
+    d.add_analysis("Transmission");
+    d.settle();
+    let input = |d: &Drive| d.result("transmission").unwrap().1.unwrap()["input"].clone();
+    let was = input(&d);
+    assert!(
+        was["unpolarized"] == true && was["from"] == "system",
+        "{was}"
+    );
+    d.menu(&["System", "Aperture and stop"]);
+    d.press("Unpolarized input light");
+    d.type_into("Jx", 0, "1");
+    d.type_into("Jy", 0, "0");
+    let p = d.app().c.d.doc.truth_ref().input_pol;
+    assert!(!p.unpolarized && p.jx == 1.0 && p.jy == 0.0, "{p:?}");
+    d.settle();
+    let now = input(&d);
+    assert!(
+        now["unpolarized"] == false && now["jx"] == 1.0 && now["jy"] == 0.0,
+        "{now}"
+    );
+}

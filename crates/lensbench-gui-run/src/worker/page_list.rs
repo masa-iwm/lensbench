@@ -117,6 +117,7 @@ pub(super) fn ask(
                     replies,
                     ms: trip,
                     skipped: false,
+                    withdrawn: false,
                     gen: j.gen,
                 });
             }

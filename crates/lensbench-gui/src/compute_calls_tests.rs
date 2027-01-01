@@ -191,6 +191,7 @@ const USES: &[(&str, &str)] = &[
     ("lensbench_core::system::ApertureKind", "型"),
     ("lensbench_core::system::FieldKind", "型"),
     ("lensbench_core::system::FieldNorm", "型"),
+    ("lensbench_core::system::InputPolarization", "型"),
     ("lensbench_core::system::FieldValues", "型"),
     ("lensbench_core::system::GlassTemplate", "型"),
     ("lensbench_core::system::ImageAt", "型"),

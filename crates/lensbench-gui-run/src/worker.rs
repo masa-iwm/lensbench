@@ -356,6 +356,7 @@ impl Job {
             replies: Vec::new(),
             ms: 0.0,
             skipped: true,
+            withdrawn: false,
             gen: self.gen,
         }
     }
@@ -425,6 +426,8 @@ pub struct Done {
     pub ms: f64,
     /// 回さずに捨てた、または系が変わる前に出した解析の結果なので捨てた（replies は空）
     pub skipped: bool,
+    /// 取り下げた（[`Worker::withdraw`]）ので捨てた。頼み直さない
+    pub withdrawn: bool,
     /// 出したときの世代
     gen: u64,
 }
@@ -467,6 +470,7 @@ impl Done {
                 replies: vec![r],
                 ms,
                 skipped: false,
+                withdrawn: false,
                 gen,
             })
             .collect()
@@ -482,6 +486,7 @@ impl Done {
                 replies: vec![r],
                 ms,
                 skipped: false,
+                withdrawn: false,
                 gen,
             })
             .collect()
@@ -713,7 +718,7 @@ pub struct Worker {
     /// 系の読み込みなどを待っている間に出された長い要求（別のスレッドで回るので、先に出した系の変更が
     /// 終わるまで渡さない。渡すと前の系で計算してしまう）
     held: Vec<Job>,
-    /// 結果を待っている比べる相手の解析と、その取り下げの印（出した順）
+    /// 結果を待っているカードと比べる相手の解析と、その取り下げの印（出した順）
     own: Vec<(Tag, CancelToken)>,
     gen: Arc<AtomicU64>,
     /// 回している解析の中断の印（[`CancelToken`]。解析でない要求・下書きの Worker では None）。
@@ -762,7 +767,9 @@ impl Runner {
         // 系が変わっても続け、利用者が止めたときだけ立つ（[`Worker::stop_run`]。そこまでの結果を返す種類は場の口で止める）
         let run = j.tag.run_kind().is_some_and(|k| !k.keeps_partial());
         let cancels = self.cancels && j.tag.skippable() || run;
-        let token = (j.own.clone()).or_else(|| cancels.then(CancelToken::new));
+        // 取り下げの印とは分ける（系が変わってやめた物は、取り下げた物と違って頼み直す）
+        let token =
+            (j.own.as_ref().map(CancelToken::child)).or_else(|| cancels.then(CancelToken::new));
         *self.run_flag.lock_ok() = token.clone();
         if j.withdrawn() || j.tag.skippable() && j.gen != self.cur.load(Ordering::Relaxed) {
             return j.skip();
@@ -809,6 +816,7 @@ impl Runner {
             replies,
             ms,
             skipped: false,
+            withdrawn: false,
             gen: j.gen,
         }
     }
@@ -979,7 +987,7 @@ impl Worker {
         }
         let gen = self.gen.load(Ordering::Relaxed);
         let run = tag.run_kind().map(|k| self.runs.push(k));
-        let own = matches!(tag, Tag::Compare(..)).then(CancelToken::new);
+        let own = matches!(tag, Tag::Analyze(_) | Tag::Compare(..)).then(CancelToken::new);
         if let Some(t) = &own {
             self.own.push((tag.clone(), t.clone()));
         }
@@ -1069,7 +1077,7 @@ impl Worker {
         // 取り下げた要求の結果も捨てる（同じ印の要求は出した順に終わる）
         if let Some(i) = self.own.iter().position(|x| x.0 == d.tag) {
             if self.own.remove(i).1.is_cancelled() {
-                d.skipped = true;
+                (d.skipped, d.withdrawn) = (true, true);
                 d.replies.clear();
             }
         }
@@ -1116,7 +1124,7 @@ impl Worker {
         self.long_id
     }
 
-    /// 比べる相手の解析（[`Tag::Compare`]）のうち f に当てはまるものを取り下げる: 待っていれば回さず、回していれば
+    /// カードの解析（[`Tag::Analyze`]）と比べる相手の解析（[`Tag::Compare`]）のうち、f に当てはまるものを取り下げる: 待っていれば回さず、回していれば
     /// 途中でやめるよう頼む。結果は捨てた扱い（[`Done::skipped`]）で届く。ほかの解析は止めない
     pub fn withdraw(&self, f: impl Fn(&Tag) -> bool) {
         let mut any = false;

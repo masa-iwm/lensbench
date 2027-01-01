@@ -1403,17 +1403,17 @@ class System:
     def pickups(self) -> list[_Pickup]:
         """Pickups: dicts of dst, src, what (c t k p1… before0–4 after0–4 and so on), scale and offset, with src_what when the source quantity differs from what"""
 
-    def pol_phase(self, field: int = 1, wave: int | None = None, points: int = 200, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def pol_phase(self, field: int = 1, wave: int | None = None, points: int = 200, jx: float | None = None, jy: float | None = None, phase_x: float | None = None, phase_y: float | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray
 
-        Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0 (null when it is blocked)
+        Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0 (null when it is blocked). The input polarization is the system's, or jx, jy, phase_x and phase_y (y if the system is unpolarized)
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             field: Field number (from 1)
             wave: Wavelength number (from 1; the primary wavelength if omitted)
             points: Number of points on each side of the pupil center (2 n + 1 points from -1 to 1)
-            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
-            jy: Electric field amplitude in y of the input polarization
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy). The system's input polarization if jx, jy, phase_x and phase_y are all omitted; otherwise 0 if omitted
+            jy: Electric field amplitude in y of the input polarization (1 if only some of jx, jy, phase_x and phase_y are given)
             phase_x [deg]: Phase of the x component of the input polarization
             phase_y [deg]: Phase of the y component of the input polarization
 
@@ -1421,18 +1421,18 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def pol_pupil_map(self, field: int = 1, wave: int | None = None, surface: int | str | None = None, sampling: int = 17, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def pol_pupil_map(self, field: int = 1, wave: int | None = None, surface: int | str | None = None, sampling: int = 17, jx: float | None = None, jy: float | None = None, phase_x: float | None = None, phase_y: float | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Polarization pupil map: the polarization ellipse of the field after a surface across the pupil
 
-        Electric field after a surface (the image if omitted) for an input polarization (jx, jy, phase_x, phase_y) on a grid of pupil points (OpticStudio's Polarization Pupil Map): the x and y amplitudes in the surface's local coordinates, the intensity |Ex|² + |Ey|², the phase of Ex minus the phase of Ey, and the orientation and semi-axes of the polarization ellipse. The transmission is the mean of |Ex|² + |Ey|² + |Ez|² over the pupil points (vignetted rays count 0). The coatings are the system's
+        Electric field after a surface (the image if omitted) for an input polarization (the system's, or jx, jy, phase_x and phase_y; y if the system is unpolarized) on a grid of pupil points (OpticStudio's Polarization Pupil Map): the x and y amplitudes in the surface's local coordinates, the intensity |Ex|² + |Ey|², the phase of Ex minus the phase of Ey, and the orientation and semi-axes of the polarization ellipse. The transmission is the mean of |Ex|² + |Ey|² + |Ez|² over the pupil points (vignetted rays count 0). The coatings are the system's
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             field: Field number (from 1)
             wave: Wavelength number (from 1; the primary wavelength if omitted)
             surface: Surface after which the field is shown (number or comment; the image surface if omitted)
             sampling: Points across the pupil diameter (odd, up to 1025; the points inside the pupil are traced)
-            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
-            jy: Electric field amplitude in y of the input polarization
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy). The system's input polarization if jx, jy, phase_x and phase_y are all omitted; otherwise 0 if omitted
+            jy: Electric field amplitude in y of the input polarization (1 if only some of jx, jy, phase_x and phase_y are given)
             phase_x [deg]: Phase of the x component of the input polarization
             phase_y [deg]: Phase of the y component of the input polarization
 
@@ -1440,10 +1440,10 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def pol_ray_trace(self, hx: float = 0.0, hy: float = 0.0, px: float = 0.0, py: float = 0.0, wave: int | None = None, global_: bool = False, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def pol_ray_trace(self, hx: float = 0.0, hy: float = 0.0, px: float = 0.0, py: float = 0.0, wave: int | None = None, global_: bool = False, jx: float | None = None, jy: float | None = None, phase_x: float | None = None, phase_y: float | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Polarization ray trace: the field, s and p vectors and coating coefficients of one ray at each surface
 
-        Polarization ray trace of one ray (normalized field hx, hy and pupil px, py) for an input polarization (jx, jy, phase_x, phase_y), surface by surface (OpticStudio's Polarization Ray Trace): the path length, internal transmittance and propagation phase factor exp(−i 2π n τ / λ) from the previous surface, the intersection, directions, normal (the z component negative) and s and p vectors (S = normal × incident direction, P = direction × S), the electric field before and after the boundary in x, y, z and in s and p, the intensity reflection, transmission and absorption, the amplitude coefficients both as in the coating analysis (field_r, field_t) and as applied by the polarization trace (ray_r, ray_t, with the layer phases), and the polarization ellipse of the x and y components. Coordinates are local to each surface unless global. The coatings are the system's. Birefringent and user-defined Jones surfaces are not supported
+        Polarization ray trace of one ray (normalized field hx, hy and pupil px, py) for an input polarization (the system's, or jx, jy, phase_x and phase_y; y if the system is unpolarized), surface by surface (OpticStudio's Polarization Ray Trace): the path length, internal transmittance and propagation phase factor exp(−i 2π n τ / λ) from the previous surface, the intersection, directions, normal (the z component negative) and s and p vectors (S = normal × incident direction, P = direction × S), the electric field before and after the boundary in x, y, z and in s and p, the intensity reflection, transmission and absorption, the amplitude coefficients both as in the coating analysis (field_r, field_t) and as applied by the polarization trace (ray_r, ray_t, with the layer phases), and the polarization ellipse of the x and y components. Coordinates are local to each surface unless global. The coatings are the system's. Birefringent and user-defined Jones surfaces are not supported
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             hx: Normalized field x coordinate
@@ -1452,8 +1452,8 @@ class System:
             py: Normalized pupil y coordinate
             wave: Wavelength number (from 1; the primary wavelength if omitted)
             global_: Positions and vectors in global coordinates (relative to the global reference surface) instead of each surface's local coordinates
-            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
-            jy: Electric field amplitude in y of the input polarization
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy). The system's input polarization if jx, jy, phase_x and phase_y are all omitted; otherwise 0 if omitted
+            jy: Electric field amplitude in y of the input polarization (1 if only some of jx, jy, phase_x and phase_y are given)
             phase_x [deg]: Phase of the x component of the input polarization
             phase_y [deg]: Phase of the y component of the input polarization
 
@@ -2073,16 +2073,16 @@ class System:
         - the other arguments are as in trace. objx and objy of grad are derivatives with the start positions moving with the object surface
         """
 
-    def transmission(self, sampling: int = 32, unpolarized: bool = True, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def transmission(self, sampling: int = 32, unpolarized: bool = False, jx: float | None = None, jy: float | None = None, phase_x: float | None = None, phase_y: float | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Transmission: integrated transmission of each field and wavelength, and the chief ray's surface by surface
 
-        Transmission of the system considering the coatings, Fresnel losses, internal transmittance, apertures and vignetting (OpticStudio's polarization Transmission): for each field and wavelength the mean intensity |E|² of the rays of an n × n pupil grid (vignetted rays count 0), the mean over the wavelengths with their weights, and for the chief ray the cumulative transmission after each surface and the relative transmission of each surface (the internal transmittance of the medium before it and its boundary). Unpolarized light is the mean of x and y input polarizations
+        Transmission of the system considering the coatings, Fresnel losses, internal transmittance, apertures and vignetting (OpticStudio's polarization Transmission): for each field and wavelength the mean intensity |E|² of the rays of an n × n pupil grid (vignetted rays count 0), the mean over the wavelengths with their weights, and for the chief ray the cumulative transmission after each surface and the relative transmission of each surface (the internal transmittance of the medium before it and its boundary). The input polarization is the system's unless set here; unpolarized light is the mean of x and y input polarizations
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             sampling: Pupil grid side, up to 1024 (the points of an n × n grid inside the pupil are traced)
-            unpolarized: Unpolarized light (the mean of x and y input polarizations); false uses jx, jy, phase_x and phase_y
-            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
-            jy: Electric field amplitude in y of the input polarization
+            unpolarized: Unpolarized light (the mean of x and y input polarizations) whatever the system's input polarization; not with jx, jy, phase_x or phase_y
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy). The system's input polarization if jx, jy, phase_x and phase_y are all omitted; otherwise 0 if omitted
+            jy: Electric field amplitude in y of the input polarization (1 if only some of jx, jy, phase_x and phase_y are given)
             phase_x [deg]: Phase of the x component of the input polarization
             phase_y [deg]: Phase of the y component of the input polarization
 
@@ -2090,18 +2090,18 @@ class System:
         description, raw=True returns the lists of the CLI's --json instead of NumPy arrays.
         """
 
-    def transmission_fan(self, field: int | None = None, wave: int | None = None, points: int = 100, unpolarized: bool = True, jx: float = 0.0, jy: float = 1.0, phase_x: float = 0.0, phase_y: float = 0.0, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
+    def transmission_fan(self, field: int | None = None, wave: int | None = None, points: int = 100, unpolarized: bool = False, jx: float | None = None, jy: float | None = None, phase_x: float | None = None, phase_y: float | None = None, *, threads: int | None = None, figure: bool = False, raw: bool = False) -> dict[str, Any]:
         """Transmission fans: transmitted intensity across the tangential and sagittal pupil fans
 
-        Transmitted intensity |E|² at the image of the rays along the pupil y axis (tangential) and x axis (sagittal) for each field and wavelength (OpticStudio's Transmission Fan), considering the coatings, Fresnel losses and internal transmittance. Vignetted rays are null. Unpolarized light is the mean of x and y input polarizations
+        Transmitted intensity |E|² at the image of the rays along the pupil y axis (tangential) and x axis (sagittal) for each field and wavelength (OpticStudio's Transmission Fan), considering the coatings, Fresnel losses and internal transmittance. Vignetted rays are null. The input polarization is the system's unless set here; unpolarized light is the mean of x and y input polarizations
 
         Settings (only the ones given are passed; the others take the defaults of the definition):
             field: Field number (from 1; all fields if omitted)
             wave: Wavelength number (from 1; every wavelength if omitted)
             points: Number of points on each side of the pupil center (2 n + 1 points from -1 to 1)
-            unpolarized: Unpolarized light (the mean of x and y input polarizations); false uses jx, jy, phase_x and phase_y
-            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
-            jy: Electric field amplitude in y of the input polarization
+            unpolarized: Unpolarized light (the mean of x and y input polarizations) whatever the system's input polarization; not with jx, jy, phase_x or phase_y
+            jx: Electric field amplitude in x of the input polarization (Jones vector; normalized with jy). The system's input polarization if jx, jy, phase_x and phase_y are all omitted; otherwise 0 if omitted
+            jy: Electric field amplitude in y of the input polarization (1 if only some of jx, jy, phase_x and phase_y are given)
             phase_x [deg]: Phase of the x component of the input polarization
             phase_y [deg]: Phase of the y component of the input polarization
 

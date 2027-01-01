@@ -69,6 +69,27 @@ fn answers_of_the_system_before_the_change_are_dropped() {
     assert!(!l.busy(Queued::default()));
 }
 
+/// カードの解析をやめると、そのカードの分だけ取り下げた扱いで届き、頼み直した分とほかのカードは回る。
+/// その後に系が変わって捨てた分は、取り下げた物と分ける
+#[test]
+fn a_stopped_card_is_not_asked_again() {
+    let (mut l, mut cat) = lanes();
+    let card = |id| ask(Pool::Main, Tag::Analyze(id));
+    l.send(card(7), &mut cat);
+    l.send(card(8), &mut cat);
+    l.send(Ask::StopCard(7), &mut cat);
+    l.send(card(7), &mut cat);
+    assert!(matches!(
+        wait(|| l.poll()),
+        Back::Withdrawn(Tag::Analyze(7))
+    ));
+    assert!(matches!(wait(|| l.poll()), Back::Take(d) if d.tag == Tag::Analyze(8)));
+    assert!(matches!(wait(|| l.poll()), Back::Take(d) if d.tag == Tag::Analyze(7)));
+    l.send(card(7), &mut cat);
+    l.send(ask(Pool::Main, Tag::Load), &mut cat);
+    assert!(matches!(wait(|| l.poll()), Back::Dropped(Tag::Analyze(7))));
+}
+
 #[test]
 fn a_figure_that_cannot_be_drawn_is_not_returned() {
     let (mut l, mut cat) = lanes();

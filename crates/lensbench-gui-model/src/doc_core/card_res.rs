@@ -11,6 +11,9 @@ use crate::pace::{took, Coarse};
 /// 頼んでからこれだけたっても返らなければ「計算中」を重ねる（速い解析でちらつかせない）
 const BUSY_AFTER: Duration = Duration::from_millis(250);
 
+/// 頼んでからこれだけたっても返らなければ「止める」を出す
+const STOP_AFTER: Duration = Duration::from_secs(1);
+
 /// 届いた解析の返事
 pub struct Answer {
     pub cmd: String,
@@ -107,6 +110,16 @@ impl CardRes {
     /// 計算中と見せるほど返事を待っているか
     pub fn computing(&self) -> bool {
         self.since.is_some_and(|t| t.elapsed() > BUSY_AFTER)
+    }
+
+    /// 止めるボタンを出すほど返事を待っているか
+    pub fn long_wait(&self) -> bool {
+        self.since.is_some_and(|t| t.elapsed() > STOP_AFTER)
+    }
+
+    /// 本来の格子の返事を待っている（操作中の粗い格子の下書きだけなら、次を頼んでもその結果を先に見せる）
+    pub fn waits_full(&self) -> bool {
+        self.coarse.waits_full()
     }
 
     /// 返事を待っている

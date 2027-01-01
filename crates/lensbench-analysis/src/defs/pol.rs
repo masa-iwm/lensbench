@@ -7,7 +7,7 @@
 
 use super::{figs_pol, figure_fns};
 use lensbench_core::coating::{Coatings, C64};
-use lensbench_core::system::{FieldSel, PolBasis, PolIn, TraceOpts};
+use lensbench_core::system::{FieldSel, InputPolarization, PolBasis, PolIn, TraceOpts};
 use lensbench_core::{Error, Result, SurfSel, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -94,49 +94,99 @@ pub(super) fn wave_one(s: &System, w: Option<usize>) -> Result<usize> {
     Ok(super::wave(s, w)?.unwrap_or(s.primary))
 }
 
-/// 入射の偏光の設定（Jx, Jy と位相 [deg]）の複素数
-fn jones(jx: f64, jy: f64, phx: f64, phy: f64) -> Result<[C64; 2]> {
-    if !(jx * jx + jy * jy > 0.0) || !(phx.is_finite() && phy.is_finite()) {
-        return Err(Error::Invalid(format!(
-            "the input polarization (jx {jx}, jy {jy}) must not be zero"
-        )));
-    }
-    Ok([
-        C64::from_polar(jx, phx.to_radians()),
-        C64::from_polar(jy, phy.to_radians()),
-    ])
-}
-
-/// 入射の偏光の設定（各解析に共通）
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+/// 入射の偏光の設定（各解析に共通）。どれも書かなければ系の入射偏光（`input_pol`）、1 つでも書けばその解析だけの偏光
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct PolInput {
-    /// Electric field amplitude in x of the input polarization (Jones vector; normalized with jy)
-    pub jx: f64,
-    /// Electric field amplitude in y of the input polarization
-    pub jy: f64,
+    /// Electric field amplitude in x of the input polarization (Jones vector; normalized with jy). The system's input polarization if jx, jy, phase_x and phase_y are all omitted; otherwise 0 if omitted
+    pub jx: Option<f64>,
+    /// Electric field amplitude in y of the input polarization (1 if only some of jx, jy, phase_x and phase_y are given)
+    pub jy: Option<f64>,
     /// Phase of the x component of the input polarization
     #[schemars(extend("x-unit" = "deg"))]
-    pub phase_x: f64,
+    pub phase_x: Option<f64>,
     /// Phase of the y component of the input polarization
     #[schemars(extend("x-unit" = "deg"))]
-    pub phase_y: f64,
+    pub phase_y: Option<f64>,
 }
 
-impl Default for PolInput {
-    fn default() -> Self {
-        PolInput {
-            jx: 0.0,
-            jy: 1.0,
-            phase_x: 0.0,
-            phase_y: 0.0,
-        }
-    }
+/// 解析に使った入射の偏光と、その出どころ
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PolUsed {
+    #[serde(flatten)]
+    pub pol: InputPolarization,
+    pub from: PolFrom,
+}
+
+/// 入射の偏光の出どころ
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum PolFrom {
+    /// 系の入射偏光（`input_pol`）
+    System,
+    /// 解析の設定
+    Settings,
+    /// 系は偏光なしだが、1 つの偏光でしか求まらない解析なので y の直線偏光にした
+    Assumed,
 }
 
 impl PolInput {
-    pub(super) fn jones(&self) -> Result<[C64; 2]> {
-        jones(self.jx, self.jy, self.phase_x, self.phase_y)
+    /// 使う偏光（設定に書いた物が先、無ければ系の入射偏光）
+    pub(super) fn used(&self, s: &System) -> Result<PolUsed> {
+        let given = [self.jx, self.jy, self.phase_x, self.phase_y];
+        let (pol, from) = if given.iter().all(Option::is_none) {
+            (s.input_pol, PolFrom::System)
+        } else {
+            let pol = InputPolarization {
+                unpolarized: false,
+                jx: self.jx.unwrap_or(0.0),
+                jy: self.jy.unwrap_or(1.0),
+                phase_x: self.phase_x.unwrap_or(0.0),
+                phase_y: self.phase_y.unwrap_or(0.0),
+            };
+            (pol, PolFrom::Settings)
+        };
+        let (jx, jy) = (pol.jx, pol.jy);
+        let ok = jx * jx + jy * jy > 0.0 && pol.phase_x.is_finite() && pol.phase_y.is_finite();
+        if !pol.unpolarized && !ok {
+            return Err(Error::Invalid(format!(
+                "the input polarization (jx {jx}, jy {jy}) must not be zero"
+            )));
+        }
+        Ok(PolUsed { pol, from })
+    }
+
+    /// 偏光なしも選べる解析の、使う偏光
+    fn used_or(&self, s: &System, unpolarized: bool) -> Result<PolUsed> {
+        if !unpolarized {
+            return self.used(s);
+        }
+        let given = [self.jx, self.jy, self.phase_x, self.phase_y];
+        if given.iter().any(Option::is_some) {
+            return Err(Error::Invalid(
+                "unpolarized light has no jx, jy, phase_x or phase_y; give one or the other".into(),
+            ));
+        }
+        Ok(PolUsed {
+            pol: InputPolarization::default(),
+            from: PolFrom::Settings,
+        })
+    }
+
+    /// 1 つの偏光でしか求まらない解析の、使う偏光と (Ex, Ey)。系が偏光なしなら y の直線偏光
+    pub(super) fn one(&self, s: &System) -> Result<(PolUsed, [C64; 2])> {
+        let mut u = self.used(s)?;
+        if u.pol.unpolarized {
+            u = PolUsed {
+                pol: InputPolarization {
+                    unpolarized: false,
+                    ..Default::default()
+                },
+                from: PolFrom::Assumed,
+            };
+        }
+        let j = u.pol.jones().expect("polarized");
+        Ok((u, j))
     }
 }
 
@@ -202,6 +252,8 @@ pub struct PolPupilMapOut {
     pub minor: Vec<f64>,
     /// 透過率: 瞳の中の点の |Ex|² + |Ey|² + |Ez|² の平均（通らない光線は 0）
     pub transmission: f64,
+    /// 使った入射の偏光
+    pub input: PolUsed,
     pub warnings: Vec<String>,
 }
 
@@ -243,14 +295,14 @@ impl Analysis for PolPupilMap {
         Meta {
             name: "pol-pupil-map",
             about: "Polarization pupil map: the polarization ellipse of the field after a surface across the pupil",
-            help: "Electric field after a surface (the image if omitted) for an input polarization (jx, jy, phase_x, phase_y) on a grid of pupil points (OpticStudio's Polarization Pupil Map): the x and y amplitudes in the surface's local coordinates, the intensity |Ex|² + |Ey|², the phase of Ex minus the phase of Ey, and the orientation and semi-axes of the polarization ellipse. The transmission is the mean of |Ex|² + |Ey|² + |Ez|² over the pupil points (vignetted rays count 0). The coatings are the system's",
+            help: "Electric field after a surface (the image if omitted) for an input polarization (the system's, or jx, jy, phase_x and phase_y; y if the system is unpolarized) on a grid of pupil points (OpticStudio's Polarization Pupil Map): the x and y amplitudes in the surface's local coordinates, the intensity |Ex|² + |Ey|², the phase of Ex minus the phase of Ey, and the orientation and semi-axes of the polarization ellipse. The transmission is the mean of |Ex|² + |Ey|² + |Ez|² over the pupil points (vignetted rays count 0). The coatings are the system's",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &PolPupilMapParams) -> Result<PolPupilMapOut> {
         let s = cx.system;
         let w = wave_one(s, p.wave)?;
         let hxy = field_norm(s, p.field, w)?;
-        let j = p.pol.jones()?;
+        let (input, j) = p.pol.one(s)?;
         let n = p.sampling;
         if !(3..=1025).contains(&n) || n.is_multiple_of(2) {
             return Err(Error::Invalid(format!(
@@ -296,6 +348,7 @@ impl Analysis for PolPupilMap {
             major: nan.clone(),
             minor: nan,
             transmission: 0.0,
+            input,
             warnings: super::coat_notes(s, true)?,
         };
         let mut sum = 0.0;
@@ -331,7 +384,7 @@ pub(super) struct TransmissionParams {
     /// Pupil grid side, up to 1024 (the points of an n × n grid inside the pupil are traced)
     #[schemars(extend("x-min" = 2))]
     pub sampling: usize,
-    /// Unpolarized light (the mean of x and y input polarizations); false uses jx, jy, phase_x and phase_y
+    /// Unpolarized light (the mean of x and y input polarizations) whatever the system's input polarization; not with jx, jy, phase_x or phase_y
     pub unpolarized: bool,
     #[serde(flatten)]
     pub pol: PolInput,
@@ -341,7 +394,7 @@ impl Default for TransmissionParams {
     fn default() -> Self {
         TransmissionParams {
             sampling: 32,
-            unpolarized: true,
+            unpolarized: false,
             pol: PolInput::default(),
         }
     }
@@ -367,6 +420,8 @@ pub struct TransmissionOut {
     /// 波長 [µm]
     pub wavelengths: Vec<f64>,
     pub fields: Vec<TransField>,
+    /// 使った入射の偏光
+    pub input: PolUsed,
     pub warnings: Vec<String>,
 }
 
@@ -399,7 +454,7 @@ impl Analysis for Transmission {
         Meta {
             name: "transmission",
             about: "Transmission: integrated transmission of each field and wavelength, and the chief ray's surface by surface",
-            help: "Transmission of the system considering the coatings, Fresnel losses, internal transmittance, apertures and vignetting (OpticStudio's polarization Transmission): for each field and wavelength the mean intensity |E|² of the rays of an n × n pupil grid (vignetted rays count 0), the mean over the wavelengths with their weights, and for the chief ray the cumulative transmission after each surface and the relative transmission of each surface (the internal transmittance of the medium before it and its boundary). Unpolarized light is the mean of x and y input polarizations",
+            help: "Transmission of the system considering the coatings, Fresnel losses, internal transmittance, apertures and vignetting (OpticStudio's polarization Transmission): for each field and wavelength the mean intensity |E|² of the rays of an n × n pupil grid (vignetted rays count 0), the mean over the wavelengths with their weights, and for the chief ray the cumulative transmission after each surface and the relative transmission of each surface (the internal transmittance of the medium before it and its boundary). The input polarization is the system's unless set here; unpolarized light is the mean of x and y input polarizations",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &TransmissionParams) -> Result<TransmissionOut> {
@@ -410,11 +465,8 @@ impl Analysis for Transmission {
                 p.sampling
             )));
         }
-        let j = if p.unpolarized {
-            None
-        } else {
-            Some(p.pol.jones()?)
-        };
+        let input = p.pol.used_or(s, p.unpolarized)?;
+        let j = input.pol.jones();
         let co = Coatings::for_system(s)?;
         let (px, py) = pupil_grid(p.sampling);
         let nw = s.wavelengths.len();
@@ -473,6 +525,7 @@ impl Analysis for Transmission {
             });
         }
         Ok(TransmissionOut {
+            input,
             wavelengths: s.wavelengths.clone(),
             fields,
             warnings,
@@ -533,7 +586,7 @@ pub(super) struct TransFanParams {
     /// Number of points on each side of the pupil center (2 n + 1 points from -1 to 1)
     #[schemars(extend("x-min" = 1))]
     pub points: usize,
-    /// Unpolarized light (the mean of x and y input polarizations); false uses jx, jy, phase_x and phase_y
+    /// Unpolarized light (the mean of x and y input polarizations) whatever the system's input polarization; not with jx, jy, phase_x or phase_y
     pub unpolarized: bool,
     #[serde(flatten)]
     pub pol: PolInput,
@@ -545,7 +598,7 @@ impl Default for TransFanParams {
             field: None,
             wave: None,
             points: 100,
-            unpolarized: true,
+            unpolarized: false,
             pol: PolInput::default(),
         }
     }
@@ -569,6 +622,8 @@ pub struct TransFanOut {
     /// 正規化瞳座標
     pub p: Vec<f64>,
     pub fans: Vec<TransFanRow>,
+    /// 使った入射の偏光
+    pub input: PolUsed,
     pub warnings: Vec<String>,
 }
 
@@ -582,7 +637,7 @@ impl Analysis for TransmissionFan {
         Meta {
             name: "transmission-fan",
             about: "Transmission fans: transmitted intensity across the tangential and sagittal pupil fans",
-            help: "Transmitted intensity |E|² at the image of the rays along the pupil y axis (tangential) and x axis (sagittal) for each field and wavelength (OpticStudio's Transmission Fan), considering the coatings, Fresnel losses and internal transmittance. Vignetted rays are null. Unpolarized light is the mean of x and y input polarizations",
+            help: "Transmitted intensity |E|² at the image of the rays along the pupil y axis (tangential) and x axis (sagittal) for each field and wavelength (OpticStudio's Transmission Fan), considering the coatings, Fresnel losses and internal transmittance. Vignetted rays are null. The input polarization is the system's unless set here; unpolarized light is the mean of x and y input polarizations",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &TransFanParams) -> Result<TransFanOut> {
@@ -593,11 +648,8 @@ impl Analysis for TransmissionFan {
                 p.points
             )));
         }
-        let j = if p.unpolarized {
-            None
-        } else {
-            Some(p.pol.jones()?)
-        };
+        let input = p.pol.used_or(s, p.unpolarized)?;
+        let j = input.pol.jones();
         let co = Coatings::for_system(s)?;
         let n = p.points;
         let pts: Vec<f64> = (0..=2 * n).map(|i| -1.0 + i as f64 / n as f64).collect();
@@ -641,6 +693,7 @@ impl Analysis for TransmissionFan {
             return Err(Error::Invalid(warnings.join("; ")));
         }
         Ok(TransFanOut {
+            input,
             p: pts,
             fans,
             warnings,
@@ -693,6 +746,8 @@ pub struct PolPhaseOut {
     pub tangential_x: Vec<f64>,
     #[serde(deserialize_with = "crate::nan::v")]
     pub tangential_y: Vec<f64>,
+    /// 使った入射の偏光
+    pub input: PolUsed,
     pub warnings: Vec<String>,
 }
 
@@ -708,14 +763,14 @@ impl Analysis for PolPhase {
         Meta {
             name: "pol-phase",
             about: "Polarization phase aberration: phase of Ex and Ey at the image across the pupil fans, relative to the chief ray",
-            help: "Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0 (null when it is blocked)",
+            help: "Polarization-induced phase aberration (OpticStudio's Phase Aberration): the phase of the x and y components of the electric field at the image (local coordinates; coatings, Fresnel and mirror phases only, without the optical path) along the sagittal (Px) and tangential (Py) pupil fans, relative to the chief ray, in waves. As in OpticStudio the chief ray's phase is the mean of the phases of the two neighbouring rays of each fan, so that a component that is zero on the chief ray still has a reference; the chief ray itself is 0 (null when it is blocked). The input polarization is the system's, or jx, jy, phase_x and phase_y (y if the system is unpolarized)",
         }
     }
     fn run(&self, cx: &Cx<'_>, p: &PolPhaseParams) -> Result<PolPhaseOut> {
         let s = cx.system;
         let w = wave_one(s, p.wave)?;
         let hxy = field_norm(s, p.field, w)?;
-        let j = p.pol.jones()?;
+        let (input, j) = p.pol.one(s)?;
         if !(1..=10000).contains(&p.points) {
             return Err(Error::Invalid(format!(
                 "points {} must be 1 to 10000",
@@ -767,6 +822,7 @@ impl Analysis for PolPhase {
             sagittal_y: sy,
             tangential_x: tx,
             tangential_y: ty,
+            input,
             warnings: super::coat_notes(s, true)?,
         })
     }

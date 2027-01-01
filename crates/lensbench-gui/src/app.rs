@@ -735,6 +735,10 @@ impl Core {
                         });
                 let mut r = AnalyzeReq::new(cfg.cmd.clone(), args);
                 r.args.remove("cmd");
+                // 前に頼んだ分の結果はもう出さないので、終わるのを待たない
+                if (self.d.results.get(&id)).is_some_and(CardRes::waits_full) {
+                    self.withdraw_card(id);
+                }
                 self.call(Tag::Analyze(id), Call::Analyze(Box::new(r)));
                 // 下の行は操作の結果だけ。計算中は要求の数を横に出す
                 self.d.card_sent(id, coarse, web_time::Instant::now());

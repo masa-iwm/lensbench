@@ -55,6 +55,7 @@ mod settings_text;
 mod small_screen;
 mod spaces;
 mod step_fetch;
+mod stopping;
 mod structure;
 mod tables;
 mod typing_keys;

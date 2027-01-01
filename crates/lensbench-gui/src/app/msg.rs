@@ -272,6 +272,17 @@ impl Core {
         self.fx.push(Effect::Ask(Ask::DropQueued));
     }
 
+    /// カード id の待っている・回している解析をやめる
+    pub(super) fn withdraw_card(&mut self, id: u64) {
+        self.fx.push(Effect::Ask(Ask::StopCard(id)));
+    }
+
+    /// 利用者がカード id の計算を止めた（計算し直すまで、止めたと出す）
+    pub(super) fn stop_card(&mut self, id: u64) {
+        self.withdraw_card(id);
+        self.d.card_failed(id, tr("Stopped").to_string());
+    }
+
     /// 何か待っている（まだ出していない要求も）
     pub(super) fn busy(&self) -> bool {
         self.d.lanes.busy(self.fx.queued())

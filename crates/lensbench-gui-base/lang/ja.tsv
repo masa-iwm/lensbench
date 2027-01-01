@@ -4058,3 +4058,5 @@ Distance from the surface	面からの距離
 This analysis keeps its own field and wavelength. Click to follow the conditions bar again	この解析は自分の視野と波長を使います。クリックすると、また条件の帯に従います
 The gap after it is in a group that is OFF, so it is not in the system	後ろの間隔は OFF の群の中にあるので、システムに入っていません
 A stop here would leave the light path {} without a stop. Put it where every light path passes, such as before the beam splitter	ここに絞りを置くと、光路 {} の絞りがなくなります。ビームスプリッターの前など、全部の光路が通る所に置いてください
+Unpolarized input light	入射光は偏光なし
+The light used by every analysis with coatings and polarization. The polarization analyses can set their own in the card	コーティングと偏光を入れる解析の全部に使う入射の光です。偏光の解析はカードで別の偏光にもできます

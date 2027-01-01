@@ -14,7 +14,9 @@ mod sheets;
 
 use lensbench_core::projection::Projection;
 use lensbench_core::pupil::Apodization;
-use lensbench_core::system::{AfocalUnit, Aiming, ApertureKind, FieldKind, FieldNorm, VigInterp};
+use lensbench_core::system::{
+    AfocalUnit, Aiming, ApertureKind, FieldKind, FieldNorm, InputPolarization, VigInterp,
+};
 use lensbench_docedit::names::SysQ;
 use lensbench_docedit::sys_parts::{RowFrom, SysHead, SysParts};
 use lensbench_docedit::sysset::{
@@ -64,6 +66,8 @@ pub struct SysForm {
     pub afocal: Option<AfocalUnit>,
     pub floating_clip: bool,
     pub mech_clip: bool,
+    /// 入射の偏光（状態ごとには変えない）
+    pub input_pol: InputPolarization,
     pub env: Environment,
     /// 定義した視野以外の点のケラレ係数を OpticStudio と同じ求め方にする（既定は連続）
     pub vig_os: bool,
@@ -95,6 +99,7 @@ impl SysForm {
             afocal: c.afocal(),
             floating_clip: c.sys().floating_clip,
             mech_clip: c.sys().mech_clip,
+            input_pol: c.sys().input_pol,
             env: c.sys().environment,
             vig_os: c.sys().vig_interp == Some(VigInterp::OpticStudio),
         }
@@ -133,6 +138,7 @@ impl SysForm {
         c.set_afocal(self.afocal);
         c.sys_mut().floating_clip = self.floating_clip;
         c.sys_mut().mech_clip = self.mech_clip;
+        c.sys_mut().input_pol = self.input_pol;
         c.sys_mut().environment = self.env;
         c.sys_mut().vig_interp = self.vig_os.then_some(VigInterp::OpticStudio);
     }
@@ -276,6 +282,50 @@ pub fn clips() -> Vec<Row<SysForm>> {
             |f, _, on| f.mech_clip = on,
         )
         .hint(tr("Rays leaving the bores of the mechanical parts (tubes, cage plates, mounts) are vignetted in all analyses and stop at the part in the layout. Uncheck to see the vignetting only in the mechanical vignetting analysis; the layout then draws the rays faint after the part")),
+    ]
+}
+
+/// 入射の偏光: 偏光なしか
+pub fn unpolarized() -> Row<SysForm> {
+    Row::check(
+        tr("Unpolarized input light"),
+        |f: &SysForm, _| f.input_pol.unpolarized,
+        |f, _, on| f.input_pol.unpolarized = on,
+    )
+    .hint(tr("The light used by every analysis with coatings and polarization. The polarization analyses can set their own in the card"))
+}
+
+/// 入射の偏光の振幅と位相（偏光なしなら無い）
+pub fn polarization_rows(f: &SysForm) -> Vec<Row<SysForm>> {
+    if f.input_pol.unpolarized {
+        return Vec::new();
+    }
+    // 番号は [`InputPolarization::value`]
+    let row = |i: usize, name, unit, full| {
+        Row::num(
+            (name, unit, f64::NEG_INFINITY),
+            |f: &SysForm, i| f.input_pol.value(i as u8),
+            |f, i, x| f.input_pol.set(i as u8, x),
+        )
+        .at(i)
+        .full(full)
+        .with(|n| n.decimals = Some(6))
+    };
+    vec![
+        row(1, "Jx", "", tr("Input polarization Jx")),
+        row(2, "Jy", "", tr("Input polarization Jy")),
+        row(
+            3,
+            tr("Input polarization X phase"),
+            "°",
+            tr("Input polarization X phase"),
+        ),
+        row(
+            4,
+            tr("Input polarization Y phase"),
+            "°",
+            tr("Input polarization Y phase"),
+        ),
     ]
 }
 

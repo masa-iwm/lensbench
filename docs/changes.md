@@ -5,6 +5,11 @@
 
 ## 次の版（v0.33.0 の後）
 
+- **偏光の解析（`transmission`・`transmission-fan`・`pol-pupil-map`・`pol-phase`・`pol-ray-trace`）の入射の偏光**: 設定に書かなければシステムの
+  入射偏光（`input_pol`）を使う。`input_pol` を書いていないシステム（偏光なし）では、値は前のデフォルトと同じ。偏光を書いたシステムで前と同じ値に
+  するには、`transmission`・`transmission-fan` は `"unpolarized": true`、ほかは `"jx": 0, "jy": 1` を書く。`unpolarized` のデフォルトは
+  `false`（システムに従う）になり、`true` は `jx` などと一緒に書けない。`"unpolarized": false` だけを書いて y の直線偏光にしていたときは
+  `"jy": 1` に書き換える
 - **グリッドの点の書き方**: プロジェクトとシステムファイルの Grid Sag の面・面の誤差のグリッドの `z` と `nodata` を、数・真偽の並びでなく Base64 の文字列で
   書くようになった（`nodata` は、値の無い点が無ければ書かない）。書き出したファイルの点をほかのプログラムで読んでいれば、
   [グリッドの書き方](project-file.md#面) のとおりに読む。並びで書いたファイルはそのまま読める

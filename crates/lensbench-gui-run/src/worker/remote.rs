@@ -526,6 +526,7 @@ impl Shared {
                     replies,
                     ms: r.ms.max(trip),
                     skipped: false,
+                    withdrawn: false,
                     gen: j.gen,
                 }
             }
@@ -599,6 +600,7 @@ fn error_done(j: Job, e: CallErr, ms: f64) -> Done {
         replies,
         ms,
         skipped: false,
+        withdrawn: false,
         gen: j.gen,
     }
 }

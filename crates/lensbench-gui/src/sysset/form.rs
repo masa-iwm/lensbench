@@ -182,6 +182,12 @@ pub(crate) fn ui(ui: &mut Ui, f: &mut SysForm, ex: &mut dyn Extra) -> bool {
         for r in sf::clips() {
             tick(ui, f, &r, None);
         }
+        tick(ui, f, &sf::unpolarized(), None);
+        for r in sf::polarization_rows(f) {
+            line(ui, &r.name, None, |ui, lbl| {
+                num(ui, f, &r, lbl, &mut busy, true)
+            });
+        }
     });
     section(ui, Sec::Fields, |ui| {
         ex.option_rows(ui);

@@ -74,6 +74,13 @@ impl Core {
                     egui::Label::new(RichText::new(t).small()),
                 );
             }
+            if self.d.results.get(&id).is_some_and(CardRes::long_wait) {
+                let at =
+                    egui::Rect::from_center_size(c + egui::vec2(0.0, 54.0), egui::vec2(80.0, 22.0));
+                if ui.put(at, egui::Button::new(tr("Stop"))).clicked() {
+                    self.stop_card(id);
+                }
+            }
         }
     }
 
@@ -147,7 +154,16 @@ impl Core {
             }
             // 解析の知らせる進み具合（視野 × 波長と残りの見込み）
             let t = progress_text(&self.d.lanes.main, id);
+            let long = r.long_wait();
             waiting::show(ui, t.as_deref().unwrap_or(tr("Computing…")));
+            if long
+                && ui
+                    .vertical_centered(|ui| ui.button(tr("Stop")))
+                    .inner
+                    .clicked()
+            {
+                self.stop_card(id);
+            }
             return;
         };
         // 比べる相手（ほかの文書か控えの結果があるときだけ）。表・JSON・保存とコピーは相手の値と差を並べた JSON

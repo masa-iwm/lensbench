@@ -734,9 +734,13 @@ lensbench zernike sys.json --image-at 4 --image-afocal              # 平行光�
 
 ## 偏光の瞳の図・透過率・透過の扇・偏光の位相収差・偏光の光線追跡
 
-コーティング（システムのコーティングファイル）・境界の Fresnel の損失・媒質の内部透過率を入れた偏光追跡の解析。入射の偏光は
-Jones ベクトル `--jx`・`--jy`（規格化する。デフォルトは y の直線偏光）と位相 `--phase-x`・`--phase-y` [deg]。電場の x・y は面の
-ローカル座標。
+コーティング（システムのコーティングファイル）・境界の Fresnel の損失・媒質の内部透過率を入れた偏光追跡の解析。電場の x・y は面のローカル座標。
+
+入射の偏光は、何も書かなければ 5 つともシステムの入射偏光（`input_pol`。デフォルトは偏光なし）で、MTF・点像などの `--polarization` と
+同じ光になる。その解析だけを別の偏光にするには、Jones ベクトル `--jx`・`--jy`（規格化する）と位相 `--phase-x`・`--phase-y` [deg] を書く
+（どれかを書けば、省いた `--jx` は 0、`--jy` は 1、位相は 0）。1 つの偏光でしか求まらない `pol-pupil-map`・`pol-phase`・`pol-ray-trace` は、
+システムが偏光なしなら y の直線偏光で計算する。使った偏光は結果の `input` に出し（`from` は `system` = システム、`settings` = 解析の設定、
+`assumed` = システムが偏光なしなので y とした）、図の下にも書く。
 
 - `pol-pupil-map`（OpticStudio の Polarization Pupil Map 相当）: 面 `--surface`（省くと像面）を通った後の電場を、瞳の
   `--sampling` × `--sampling` 点（奇数、デフォルト 17）のグリッドの、瞳の中の点で出す。点は Px の小さい順、同じ Px では Py の小さい順。
@@ -745,7 +749,7 @@ Jones ベクトル `--jx`・`--jy`（規格化する。デフォルトは y の�
 - `transmission`（同じく Transmission 相当）: 視野・波長ごとに n × n（`--sampling`、デフォルト 32）の瞳のグリッド
   （Px, Py = −1 + 2i/n、OpticStudio と同じく原点に対して非対称）の光線の強度の平均（瞳の外・ケラレた光線は 0）、波長の
   ウェイトでの平均、主光線の各面の後までの累積の透過率（`chief_total`）とその面だけの透過率（`chief_relative`。前の媒質の内部
-  透過率とその面の境界）。デフォルトは偏光なし（入射の x・y の偏光の平均）、`--unpolarized=false` で `--jx` などを使う（`transmission-fan` も同じ）。
+  透過率とその面の境界）。偏光なしは入射の x・y の偏光の平均。システムに偏光を決めてあるときに偏光なしの値を見るには `--unpolarized`（`transmission-fan` も同じ）。
 - `transmission-fan`（同じく Transmission Fan 相当）: 瞳の y 軸（タンジェンシャル）と x 軸（サジタル）の −1〜1 の
   2 `--points` + 1 点（デフォルト 100）の光線の像面での強度 |E|²。視野 `--field`・波長 `--wave` を省くと全部。ケラレた光線は null。
 - `pol-phase`（同じく Phase Aberration 相当）: 像面の電場の x・y 成分の位相を、サジタル（Px）・タンジェンシャル（Py）の扇の

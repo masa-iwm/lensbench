@@ -12,7 +12,7 @@ use lensbench_core::{Error, Result, System};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::pol::{ellipse, wave_one, PolInput};
+use super::pol::{ellipse, wave_one, PolInput, PolUsed};
 use crate::registry::{Analysis, Cx, Meta};
 
 /// 無限遠の物体の最初の道のりは面 1 の頂点の面から測る。向きの z 成分がこれ以下の光線（視野 90°）はその面と交わらないので、
@@ -132,6 +132,8 @@ pub struct PolRayTraceOut {
     pub surfaces: Vec<PrtSurface>,
     /// 像面での強度（入射の |J|² = 1 に対する比）
     pub total: f64,
+    /// 使った入射の偏光
+    pub input: PolUsed,
     pub warnings: Vec<String>,
 }
 
@@ -174,14 +176,14 @@ impl Analysis for PolRayTrace {
         Meta {
             name: "pol-ray-trace",
             about: "Polarization ray trace: the field, s and p vectors and coating coefficients of one ray at each surface",
-            help: "Polarization ray trace of one ray (normalized field hx, hy and pupil px, py) for an input polarization (jx, jy, phase_x, phase_y), surface by surface (OpticStudio's Polarization Ray Trace): the path length, internal transmittance and propagation phase factor exp(−i 2π n τ / λ) from the previous surface, the intersection, directions, normal (the z component negative) and s and p vectors (S = normal × incident direction, P = direction × S), the electric field before and after the boundary in x, y, z and in s and p, the intensity reflection, transmission and absorption, the amplitude coefficients both as in the coating analysis (field_r, field_t) and as applied by the polarization trace (ray_r, ray_t, with the layer phases), and the polarization ellipse of the x and y components. Coordinates are local to each surface unless global. The coatings are the system's. Birefringent and user-defined Jones surfaces are not supported",
+            help: "Polarization ray trace of one ray (normalized field hx, hy and pupil px, py) for an input polarization (the system's, or jx, jy, phase_x and phase_y; y if the system is unpolarized), surface by surface (OpticStudio's Polarization Ray Trace): the path length, internal transmittance and propagation phase factor exp(−i 2π n τ / λ) from the previous surface, the intersection, directions, normal (the z component negative) and s and p vectors (S = normal × incident direction, P = direction × S), the electric field before and after the boundary in x, y, z and in s and p, the intensity reflection, transmission and absorption, the amplitude coefficients both as in the coating analysis (field_r, field_t) and as applied by the polarization trace (ray_r, ray_t, with the layer phases), and the polarization ellipse of the x and y components. Coordinates are local to each surface unless global. The coatings are the system's. Birefringent and user-defined Jones surfaces are not supported",
         }
     }
 
     fn run(&self, cx: &Cx<'_>, p: &PolRayTraceParams) -> Result<PolRayTraceOut> {
         let s = cx.system;
         let w = wave_one(s, p.wave)?;
-        let j = p.pol.jones()?;
+        let (input, j) = p.pol.one(s)?;
         let co = Coatings::for_system(s)?;
         let surfaces = chain(s, &co, w, (p.hx, p.hy), (p.px, p.py), j, p.global)?;
         Ok(PolRayTraceOut {
@@ -193,6 +195,7 @@ impl Analysis for PolRayTrace {
             global: p.global,
             total: surfaces.last().map_or(f64::NAN, |x| x.i_after),
             surfaces,
+            input,
             warnings: Vec::new(),
         })
     }

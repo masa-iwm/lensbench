@@ -329,6 +329,78 @@ fn coating_analyses_carry_the_coating_notes() {
     });
 }
 
+/// 偏光の解析は、設定に偏光を書かなければ系の入射偏光で計算し、何で計算したかを結果に書く。1 つの偏光でしか
+/// 求まらない解析は、系が偏光なしなら y の直線偏光
+#[test]
+fn polarization_analyses_follow_the_system() {
+    let base = a0();
+    let mut x = base.clone();
+    x.edit(|p| {
+        p.input_pol = lensbench_core::system::InputPolarization {
+            unpolarized: false,
+            jx: 1.0,
+            jy: 0.0,
+            ..Default::default()
+        };
+        Ok(())
+    })
+    .unwrap();
+    let a = Analyses::builtin();
+    let run = |s: &lensbench_core::System, name: &str, p: serde_json::Value| {
+        let cx = lensbench_analysis::registry::Cx::new(s);
+        a.get(name).unwrap().run_json(&cx, &p)
+    };
+    let with = |p: &serde_json::Value, q: serde_json::Value| {
+        let mut p = p.clone();
+        let o = q.as_object().unwrap().clone();
+        p.as_object_mut().unwrap().extend(o);
+        p
+    };
+    let (jx, jy) = (json!({"jx": 1.0, "jy": 0.0}), json!({"jx": 0.0, "jy": 1.0}));
+    // 結果の、何で計算したかを除いた分
+    let (values, from) = (
+        |mut v: serde_json::Value| {
+            v.as_object_mut().unwrap().remove("input");
+            v
+        },
+        |v: &serde_json::Value| v["input"]["from"].as_str().unwrap().to_owned(),
+    );
+    for (name, p, one) in [
+        ("transmission", json!({"sampling": 8}), false),
+        ("transmission-fan", json!({"points": 4}), false),
+        ("pol-pupil-map", json!({"field": 2, "sampling": 5}), true),
+        ("pol-phase", json!({"field": 2, "points": 4}), true),
+        ("pol-ray-trace", json!({"hy": 1.0, "px": 0.5}), true),
+    ] {
+        let sys = run(&x, name, p.clone()).unwrap();
+        let set = run(&base, name, with(&p, jx.clone())).unwrap();
+        assert_eq!(
+            (from(&sys), from(&set)),
+            ("system".into(), "settings".into())
+        );
+        assert_eq!(values(sys.clone()), values(set), "{name}");
+        // 設定に書いた偏光が先
+        let y = run(&x, name, with(&p, jy.clone())).unwrap();
+        assert_ne!(values(y.clone()), values(sys), "{name}");
+        let def = run(&base, name, p.clone()).unwrap();
+        if one {
+            assert_eq!(from(&def), "assumed", "{name}");
+            assert_eq!(values(def), values(y), "{name}");
+            continue;
+        }
+        assert_eq!(def["input"]["unpolarized"], true, "{name}");
+        assert_ne!(values(def.clone()), values(y), "{name}");
+        let un = run(&x, name, with(&p, json!({"unpolarized": true}))).unwrap();
+        assert_eq!(values(un), values(def), "{name}");
+        // 偏光なしと Jones ベクトルは一緒に書けない
+        let both = with(&p, json!({"unpolarized": true, "jx": 1.0}));
+        let e = run(&base, name, both).unwrap_err().to_string();
+        assert!(e.contains("unpolarized light has no jx"), "{e}");
+    }
+    let e = run(&base, "transmission", json!({"jy": 0.0})).unwrap_err();
+    assert!(e.to_string().contains("must not be zero"), "{e}");
+}
+
 /// 系の入射偏光（input_pol）は polarization の解析に入る: x と y の直線偏光で値が違い、偏光なしは既定と同じ。
 /// 相対照度の透過率も同じ
 #[test]

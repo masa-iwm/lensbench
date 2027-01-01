@@ -34,6 +34,8 @@ pub enum Ask {
     },
     /// 待っている解析を捨て、回している解析をやめる（[`Worker::drop_queued`]）
     DropQueued,
+    /// カードの待っている・回している解析をやめる（ほかのカードの解析は続ける。[`Worker::withdraw`]）
+    StopCard(u64),
 }
 
 impl Ask {
@@ -45,7 +47,7 @@ impl Ask {
                 ..
             } if v.is_empty() => None,
             Ask::Calc { pool, tag, .. } => Some((*pool, tag)),
-            Ask::DropQueued => None,
+            Ask::DropQueued | Ask::StopCard(_) => None,
         }
     }
 
@@ -99,6 +101,8 @@ pub enum Back {
     Compare(Done),
     /// 系が変わって捨てた（値は無い。まだ要るなら、新しい系で頼み直す）
     Dropped(Tag),
+    /// 利用者が止めたか、同じカードで頼み直したので捨てた（頼み直さない）
+    Withdrawn(Tag),
 }
 
 /// 下書きの返事
@@ -132,6 +136,7 @@ impl Lanes {
     pub fn send(&mut self, ask: Ask, catalog: &mut Worker) {
         let (pool, tag, calls) = match ask {
             Ask::DropQueued => return self.main.drop_queued(),
+            Ask::StopCard(id) => return self.main.withdraw(|t| *t == Tag::Analyze(id)),
             Ask::Calc { pool, tag, calls } => (pool, tag, calls),
         };
         let w = match pool {
@@ -175,6 +180,7 @@ impl Lanes {
         let d = self.main.poll()?;
         Some(match d.tag {
             Tag::Compare(..) => Back::Compare(d),
+            _ if d.withdrawn => Back::Withdrawn(d.tag),
             _ if d.skipped => Back::Dropped(d.tag),
             _ => Back::Take(d),
         })
