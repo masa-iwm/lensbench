@@ -120,7 +120,8 @@ jobs:
   # 毎回 7 分の全ビルドになっていた。release なら main のキャッシュに当たる）。テストと並行の別ジョブ
   gui-windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # ふだんは 25 分前後。依存の更新の直後はキャッシュが効かず、30 分では足りなかった（0.34.0）
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -230,7 +231,8 @@ jobs:
     needs: pr-tested
     if: ${{ !cancelled() && needs.pr-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # ふだんは 30 分前後。依存の更新の直後はキャッシュが効かず、40 分では足りなかった（0.34.0）
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
